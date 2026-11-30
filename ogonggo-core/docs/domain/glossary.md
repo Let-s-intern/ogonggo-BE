@@ -169,7 +169,8 @@
 | 리포트 인사이트 | `AdvertisementReportInsight` | 운영자가 계약 상품의 성과 리포트에 직접 써서 기업 회원에게 보내는 제목·본문. 보내기 전에는 운영자만 봅니다. |
 | 계약 대상 | `AdvertisementContractTarget` | 광고 성과 리포트가 전체 숫자를 셀 공고·부트캠프. 운영자가 계약에 연결하며 비즈니스 공고 계약의 공고는 자동 대상입니다. |
 | 상품 몫 | (리포트 계산) | 계약 상품의 리포트에서 그 상품의 광고 노출 식별자로 들어온 이벤트만 센 숫자. 일반 목록·검색·외부 유입은 어느 상품 몫에도 넣지 않습니다. |
-| 리포트 불가 이유 | `AdvertisementContractReportUnavailableReason` | 기간 미정(`NO_PERIOD`, 계약 상품에 게시 기간이 없음), 집계 대상 아님(`NOT_EXPOSABLE`, 인스타그램·카카오톡처럼 오공고 화면에 노출하지 않는 상품). |
+| 리포트 불가 이유 | `AdvertisementContractReportUnavailableReason` | 기간 미정(`NO_PERIOD`, 계약 상품에 게시 기간이 없음), 집계 대상 아님(`NOT_EXPOSABLE`, 인스타그램·카카오톡처럼 오공고 화면에 노출하지 않는 상품), 운영자가 숨김(`HIDDEN_BY_ADMIN`, 운영자가 그 상품의 비즈니스 리포트를 끔). 운영자가 숨김은 기업 회원용 사용자 API만 쓰고 어드민 응답은 쓰지 않습니다. 여럿이 해당하면 채널 상품, 기간 없음, 운영자 숨김 순으로 먼저 걸립니다. |
+| 리포트 노출 설정 | `AdvertisementContractReportSettings` | 계약 상품마다 운영자가 정하는 비즈니스 리포트(`businessReportVisible`), CSV로 내려받기(`csvDownloadVisible`), PDF로 저장하기(`pdfDownloadVisible`) 노출. 기본은 모두 켜짐이라 기존 상품은 그대로입니다. 비즈니스 리포트를 끄면 CSV, PDF도 꺼진 값으로 저장하고 다시 켜도 끄기 전의 값을 기억하지 않습니다. 비즈니스 리포트가 꺼진 상품만 사용자 API가 리포트·합계·진행 중 광고·CSV에서 거릅니다. CSV, PDF 설정은 버튼 노출 설정일 뿐 서버의 CSV 접근을 막지 않습니다. |
 | 이미지 | `ImageAsset` | 업로드한 이미지. 업로드 중 → 임시 → 첨부 순으로 바뀌고, 쓰이지 않으면 정리 작업이 지웁니다. 어디에 쓰이는지는 모르고, 쓰는 쪽(본문 이미지 노드, 프로필)이 이미지 식별자와 URL을 가집니다. 채용공고·부트캠프의 로고·대표 이미지와 광고 배너 이미지는 URL만 가지며, 저장할 때 그 URL의 이미지를 첨부하고 이미 지워진 이미지 URL이면 막습니다. 이 URL로 쓰이는 이미지는 참조를 풀지 않고 정리 작업도 지우지 않습니다. 배너는 바꾸거나 지울 때 빠진 이미지의 참조를 풉니다. |
 | 이미지 용도 | `ImageAssetUsage` | 프로필(`ogonggo/profile`), 모집글(`ogonggo/side`), 취준고민(`ogonggo/concern`). 업로드할 때 받아 S3 폴더만 정하고, 어디에 붙일 수 있는지는 정하지 않습니다. |
 | 지역 | `Region`, `SubRegion` | 시·도와 시·군·구. 행정 코드를 함께 가집니다. |

@@ -1,9 +1,11 @@
 package com.ogonggo.adminapi.advertisementcontract.presentation
 
 import com.ogonggo.adminapi.advertisementcontract.business.AdminAdvertisementReportService
+import com.ogonggo.adminapi.advertisementcontract.presentation.request.ChangeAdminAdvertisementReportSettingsRequest
 import com.ogonggo.adminapi.advertisementcontract.presentation.request.ReplaceAdminAdvertisementReportInsightsRequest
 import com.ogonggo.adminapi.advertisementcontract.presentation.response.AdminAdvertisementReportInsightResponse
 import com.ogonggo.adminapi.advertisementcontract.presentation.response.AdminAdvertisementReportResponse
+import com.ogonggo.adminapi.advertisementcontract.presentation.response.AdminAdvertisementReportSettingsResponse
 import com.ogonggo.adminapi.advertisementcontract.presentation.response.AdminAdvertisementReportTotalResponse
 import com.ogonggo.adminapi.response.SuccessResponse
 import org.springframework.format.annotation.DateTimeFormat
@@ -43,6 +45,24 @@ class AdminAdvertisementReportController(
         SuccessResponse.ok(
             adminAdvertisementReportService.replaceInsights(contractId, contractProductId, request.toDrafts(), request.published)
                 .map(AdminAdvertisementReportInsightResponse::from),
+        )
+
+    @PutMapping("/products/{contractProductId}/report-settings")
+    override fun changeReportSettings(
+        @PathVariable("contractId") contractId: Long,
+        @PathVariable("contractProductId") contractProductId: Long,
+        @RequestBody request: ChangeAdminAdvertisementReportSettingsRequest,
+    ): ResponseEntity<SuccessResponse<AdminAdvertisementReportSettingsResponse>> =
+        SuccessResponse.ok(
+            AdminAdvertisementReportSettingsResponse.from(
+                adminAdvertisementReportService.changeReportSettings(
+                    contractId,
+                    contractProductId,
+                    checkNotNull(request.businessReportVisible),
+                    checkNotNull(request.csvDownloadVisible),
+                    checkNotNull(request.pdfDownloadVisible),
+                ),
+            ),
         )
 
     @GetMapping("/report-summary")

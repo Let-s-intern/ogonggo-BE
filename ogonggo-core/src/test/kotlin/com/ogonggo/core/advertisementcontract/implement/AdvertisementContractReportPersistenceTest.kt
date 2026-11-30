@@ -10,6 +10,7 @@ import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementReportI
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractProductPeriod
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPromotionTarget
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPurpose
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractReportSettings
 import com.ogonggo.core.advertisementcontract.error.AdvertisementContractErrorCode
 import com.ogonggo.core.advertisementcontract.persistence.AdvertisementContractExposureQueryRepository
 import com.ogonggo.core.advertisementcontract.persistence.AdvertisementContractJpaRepository
@@ -614,6 +615,60 @@ internal class AdvertisementContractReportPersistenceTest @Autowired constructor
         assertEquals("백엔드 개발자", active.single { it.contractProductId == cardProductId }.target?.title)
         assertNull(active.single { it.contractProductId == bannerProductId }.scroll50Rate)
         assertEquals(START.datesUntil(TODAY.plusDays(1)).toList(), active.first().daily.map { it.date })
+    }
+
+    @Test
+    fun `리포트를 끈 상품은 기업 회원의 리포트와 합계와 진행 중 광고에서 빠지고 직접 읽으면 409다`() {
+        // given
+        hide(bannerProductId)
+
+        // when
+        val hidden = assertThrows<BusinessException> { reportReader.read(contract, bannerProductId, null, null, TODAY) }
+        val total = reportReader.readTotal(contract, TODAY)
+        val active = reportReader.readActive(listOf(contract), TODAY)
+
+        // then
+        assertEquals(AdvertisementContractErrorCode.REPORT_HIDDEN_BY_ADMIN, hidden.errorCode)
+        assertEquals(listOf(cardProductId), total.products.map { it.contractProductId })
+        assertEquals(listOf(cardProductId), active.map { it.contractProductId })
+        assertEquals(cardProductId, reportReader.read(contract, cardProductId, null, null, TODAY).product.contractProductId)
+    }
+
+    @Test
+    fun `어드민은 리포트를 끈 상품도 읽고 합계에 넣는다`() {
+        // given
+        hide(bannerProductId)
+
+        // when
+        val report = reportReader.read(contract, bannerProductId, null, null, TODAY, includeDraftInsights = true, includeHidden = true)
+        val total = reportReader.readTotal(contract, TODAY, includeHidden = true)
+
+        // then
+        assertEquals(bannerProductId, report.product.contractProductId)
+        assertEquals(AdvertisementContractReportSettings(false, false, false), report.settings)
+        assertEquals(listOf(bannerProductId, cardProductId), total.products.map { it.contractProductId })
+    }
+
+    @Test
+    fun `CSV와 PDF만 끈 상품은 리포트를 그대로 열고 응답의 설정에 꺼진 값을 담는다`() {
+        // given
+        val product = contractProductRepository.findById(bannerProductId).get()
+        product.changeReportSettings(businessReportVisible = true, csvDownloadVisible = false, pdfDownloadVisible = true)
+        contractProductRepository.save(product)
+
+        // when
+        val report = reportReader.read(contract, bannerProductId, null, null, TODAY)
+
+        // then
+        assertEquals(AdvertisementContractReportSettings(true, false, true), report.settings)
+        assertEquals(listOf(bannerProductId, cardProductId), reportReader.readTotal(contract, TODAY).products.map { it.contractProductId })
+        assertEquals(AdvertisementContractReportSettings.DEFAULT, reportReader.read(contract, cardProductId, null, null, TODAY).settings)
+    }
+
+    private fun hide(contractProductId: Long) {
+        val product = contractProductRepository.findById(contractProductId).get()
+        product.changeReportSettings(businessReportVisible = false, csvDownloadVisible = true, pdfDownloadVisible = true)
+        contractProductRepository.save(product)
     }
 
     private fun profile(userId: Long, wishJob: String?, grade: UserGrade? = null) {

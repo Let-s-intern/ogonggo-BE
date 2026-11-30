@@ -7,6 +7,7 @@ import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractInvoic
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractProduct
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPromotionTarget
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPurpose
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractReportSettings
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractReportUnavailableReason
 import com.ogonggo.core.advertisementproduct.domain.AdvertisementProduct
 import com.ogonggo.core.advertisementproduct.domain.AdvertisementProductCategory
@@ -69,10 +70,20 @@ data class AdvertisementContractProductDto(
     val addedAt: LocalDateTime,
     val reportUnavailableReason: AdvertisementContractReportUnavailableReason? =
         AdvertisementContractReportUnavailableReason.of(category, startDate, endDate),
+    val reportSettings: AdvertisementContractReportSettings = AdvertisementContractReportSettings.DEFAULT,
 ) {
-    /** 성과 리포트를 열 수 있는 상품인지다. */
+    /** 운영자 쪽에서 성과 리포트를 열 수 있는 상품인지다. 운영자가 숨긴 상품도 연다. */
     val reportAvailable: Boolean
         get() = reportUnavailableReason == null
+
+    /** 기업 회원 쪽에서 성과 리포트를 열 수 없는 이유다. [reportUnavailableReason]에 운영자가 숨김([AdvertisementContractReportUnavailableReason.HIDDEN_BY_ADMIN])을 더한다. */
+    val businessReportUnavailableReason: AdvertisementContractReportUnavailableReason?
+        get() = reportUnavailableReason
+            ?: AdvertisementContractReportUnavailableReason.HIDDEN_BY_ADMIN.takeUnless { reportSettings.businessReportVisible }
+
+    /** 기업 회원이 성과 리포트를 열 수 있는 상품인지다. */
+    val businessReportAvailable: Boolean
+        get() = businessReportUnavailableReason == null
 
     companion object {
         fun of(contractProduct: AdvertisementContractProduct, product: AdvertisementProduct) = AdvertisementContractProductDto(
@@ -85,6 +96,7 @@ data class AdvertisementContractProductDto(
             startDate = contractProduct.startDate,
             endDate = contractProduct.endDate,
             addedAt = contractProduct.createdAt,
+            reportSettings = contractProduct.reportSettings,
         )
     }
 }

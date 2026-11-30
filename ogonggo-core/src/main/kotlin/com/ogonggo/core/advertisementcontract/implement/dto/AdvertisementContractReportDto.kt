@@ -1,6 +1,7 @@
 package com.ogonggo.core.advertisementcontract.implement.dto
 
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPromotionTarget
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractReportSettings
 import com.ogonggo.core.advertisementproduct.domain.AdvertisementProductCategory
 import com.ogonggo.core.advertisementproduct.domain.AdvertisementProductPosition
 import com.ogonggo.core.advertisementexposure.domain.AdvertisementExposureTargetType
@@ -16,6 +17,7 @@ import java.time.LocalDate
  * - [targets]는 계약 대상 공고의 전체 숫자다. 유입 경로와 상관없이 세고 경로별로 나눈다.
  * - [rawCountsApproximate]는 원본에서만 세는 값(공유 수, 회원 나눔)이 원본 보관 기간 밖 날을 뺀 값인지다.
  * - 배너 상품은 스크롤 깊이·체류 시간을 보이지 않아 그 값이 null이다.
+ * - [settings]는 비즈니스 리포트·CSV·PDF 노출 설정이다. 비즈니스 리포트가 꺼진 상품이면 CSV, PDF도 꺼진 값이다.
  */
 data class AdvertisementContractReportDto(
     val product: AdvertisementContractReportProductDto,
@@ -32,6 +34,7 @@ data class AdvertisementContractReportDto(
     val audience: AdvertisementContractReportAudienceDto,
     val insights: List<AdvertisementReportInsightDto>,
     val csvRows: List<AdvertisementContractReportCsvRowDto>,
+    val settings: AdvertisementContractReportSettings = AdvertisementContractReportSettings.DEFAULT,
 )
 
 data class AdvertisementContractReportProductDto(

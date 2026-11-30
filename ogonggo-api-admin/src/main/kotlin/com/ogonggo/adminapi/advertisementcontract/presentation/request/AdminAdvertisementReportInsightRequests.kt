@@ -5,6 +5,7 @@ import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementReportI
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Size
 
 data class ReplaceAdminAdvertisementReportInsightsRequest(
@@ -33,4 +34,16 @@ data class AdminAdvertisementReportInsightRequest(
     @field:NotBlank
     @field:Size(max = AdvertisementReportInsight.MAX_BODY_LENGTH)
     val body: String,
+)
+
+data class ChangeAdminAdvertisementReportSettingsRequest(
+    @field:Schema(description = "기업 회원에게 이 상품의 비즈니스 리포트를 보일지. false이면 csvDownloadVisible, pdfDownloadVisible을 무엇으로 보내든 서버가 false로 저장합니다.", requiredMode = Schema.RequiredMode.REQUIRED)
+    @field:NotNull
+    val businessReportVisible: Boolean?,
+    @field:Schema(description = "비즈니스 리포트에 CSV로 내려받기 버튼을 보일지. 버튼 노출 설정이고 서버의 CSV 접근을 막지 않습니다.", requiredMode = Schema.RequiredMode.REQUIRED)
+    @field:NotNull
+    val csvDownloadVisible: Boolean?,
+    @field:Schema(description = "비즈니스 리포트에 PDF로 저장하기 버튼을 보일지. 버튼 노출 설정입니다.", requiredMode = Schema.RequiredMode.REQUIRED)
+    @field:NotNull
+    val pdfDownloadVisible: Boolean?,
 )

@@ -684,6 +684,19 @@ class AdminOpenApiContractTest @Autowired constructor(
         assertEquals(6, document.at("/components/schemas/ReplaceAdminAdvertisementReportInsightsRequest/properties/insights/maxItems").asInt())
         assertEquals(60, document.at("/components/schemas/AdminAdvertisementReportInsightRequest/properties/title/maxLength").asInt())
         assertEquals(500, document.at("/components/schemas/AdminAdvertisementReportInsightRequest/properties/body/maxLength").asInt())
+        val settings = document.at("$base~1products~1{contractProductId}~1report-settings/put")
+        assertEquals("changeAdvertisementReportSettings", settings.at("/operationId").asText())
+        assertTrue(settings.at("/security/0/BearerAuth").isArray)
+        assertTrue(settings.at("/responses/404/description").asText().startsWith("ADVERTISEMENT_CONTRACT_NOT_FOUND"))
+        assertEquals(
+            setOf("businessReportVisible", "csvDownloadVisible", "pdfDownloadVisible"),
+            document.at("/components/schemas/ChangeAdminAdvertisementReportSettingsRequest/properties").fieldNames().asSequence().toSet(),
+        )
+        assertEquals(
+            setOf("businessReportVisible", "csvDownloadVisible", "pdfDownloadVisible"),
+            document.at("/components/schemas/AdminAdvertisementReportSettingsResponse/properties").fieldNames().asSequence().toSet(),
+        )
+        assertTrue(document.at("/components/schemas/AdminAdvertisementReportResponse/properties/settings").isObject)
         assertEquals("getAdvertisementContractProductReport", report.at("/operationId").asText())
         assertEquals("downloadAdvertisementContractProductReportCsv", csv.at("/operationId").asText())
         assertEquals("getAdvertisementContractReportSummary", summary.at("/operationId").asText())

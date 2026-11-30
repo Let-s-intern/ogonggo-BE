@@ -4,6 +4,7 @@ import com.ogonggo.core.advertisementcontract.domain.AdvertisementContract
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractProduct
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractProductPeriod
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPromotionTarget
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractReportSettings
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.advertisementcontract.error.AdvertisementContractErrorCode
@@ -72,6 +73,22 @@ class AdvertisementContractManager internal constructor(
         val contractProduct = readLiveProduct(contract, contractProductId)
         contractProduct.changeEndDate(endDate)
         advertisementContractProductRepository.save(contractProduct)
+    }
+
+    /**
+     * 계약 상품의 비즈니스 리포트, CSV, PDF 노출 설정을 바꾸고 저장한 값을 돌려준다.
+     * 비즈니스 리포트를 끄면 CSV, PDF는 무엇을 보내든 꺼진 값이다. 호출하는 쪽이 계약을 잠그고 부른다.
+     */
+    fun changeProductReportSettings(
+        contract: AdvertisementContract,
+        contractProductId: Long,
+        businessReportVisible: Boolean,
+        csvDownloadVisible: Boolean,
+        pdfDownloadVisible: Boolean,
+    ): AdvertisementContractReportSettings {
+        val contractProduct = readLiveProduct(contract, contractProductId)
+        contractProduct.changeReportSettings(businessReportVisible, csvDownloadVisible, pdfDownloadVisible)
+        return advertisementContractProductRepository.save(contractProduct).reportSettings
     }
 
     private fun readLiveProduct(contract: AdvertisementContract, contractProductId: Long): AdvertisementContractProduct =

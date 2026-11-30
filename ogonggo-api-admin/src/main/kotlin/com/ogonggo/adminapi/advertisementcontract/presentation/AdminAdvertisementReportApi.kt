@@ -1,8 +1,10 @@
 package com.ogonggo.adminapi.advertisementcontract.presentation
 
+import com.ogonggo.adminapi.advertisementcontract.presentation.request.ChangeAdminAdvertisementReportSettingsRequest
 import com.ogonggo.adminapi.advertisementcontract.presentation.request.ReplaceAdminAdvertisementReportInsightsRequest
 import com.ogonggo.adminapi.advertisementcontract.presentation.response.AdminAdvertisementReportInsightResponse
 import com.ogonggo.adminapi.advertisementcontract.presentation.response.AdminAdvertisementReportResponse
+import com.ogonggo.adminapi.advertisementcontract.presentation.response.AdminAdvertisementReportSettingsResponse
 import com.ogonggo.adminapi.advertisementcontract.presentation.response.AdminAdvertisementReportTotalResponse
 import com.ogonggo.adminapi.config.ADMIN_BEARER_AUTH_SCHEME
 import com.ogonggo.adminapi.response.ErrorResponse
@@ -83,6 +85,36 @@ interface AdminAdvertisementReportApi {
         @Positive contractProductId: Long,
         @Valid request: ReplaceAdminAdvertisementReportInsightsRequest,
     ): ResponseEntity<SuccessResponse<List<AdminAdvertisementReportInsightResponse>>>
+
+    @Operation(
+        operationId = "changeAdvertisementReportSettings",
+        summary = "광고 상품 리포트 노출 설정 저장",
+        description = """
+            계약 상품 하나의 비즈니스 리포트, CSV로 내려받기, PDF로 저장하기 노출을 정합니다. 기본은 모두 켜짐입니다.
+            businessReportVisible이 false이면 csvDownloadVisible, pdfDownloadVisible을 무엇으로 보내든 서버가 둘 다 false로 저장하고 응답도 false입니다.
+            다시 켜도 끄기 전의 CSV, PDF 값을 기억하지 않고 보낸 값을 따릅니다.
+            비즈니스 리포트가 꺼진 상품은 사용자 API가 리포트·합계·진행 중 광고·CSV에서 거릅니다. CSV, PDF 설정은 버튼 노출 설정이고 서버의 CSV 접근을 막지 않습니다.
+            어드민의 리포트, CSV는 이 설정과 무관하게 열립니다.
+        """,
+    )
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "200", description = "저장 성공. 규칙이 적용된 저장 값", useReturnTypeSchema = true),
+            ApiResponse(
+                responseCode = "400",
+                description = "BAD_REQUEST: Path ID가 양수가 아니거나 세 값 중 비어 있는 것이 있습니다.",
+                content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+            ),
+            ApiResponse(responseCode = "401", description = "UNAUTHORIZED", content = [Content(schema = Schema(implementation = ErrorResponse::class))]),
+            ApiResponse(responseCode = "403", description = "FORBIDDEN", content = [Content(schema = Schema(implementation = ErrorResponse::class))]),
+            ApiResponse(responseCode = "404", description = NOT_FOUND, content = [Content(schema = Schema(implementation = ErrorResponse::class))]),
+        ],
+    )
+    fun changeReportSettings(
+        @Positive contractId: Long,
+        @Positive contractProductId: Long,
+        @Valid request: ChangeAdminAdvertisementReportSettingsRequest,
+    ): ResponseEntity<SuccessResponse<AdminAdvertisementReportSettingsResponse>>
 
     @Operation(
         operationId = "getAdvertisementContractReportSummary",
