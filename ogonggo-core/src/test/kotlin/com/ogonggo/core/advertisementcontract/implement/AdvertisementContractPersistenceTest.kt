@@ -7,6 +7,7 @@ import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractInvoic
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractProductPeriod
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPromotionTarget
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPurpose
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractReportSettings
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractCompanyPostingAppendDto
@@ -504,6 +505,65 @@ internal class AdvertisementContractPersistenceTest @Autowired constructor(
         listOf(otherProductId, removedId).forEach { contractProductId ->
             val exception = assertThrows(EntityNotFoundException::class.java) {
                 manager.changeProductEndDate(contract, contractProductId, LocalDate.of(2026, 11, 30))
+            }
+            assertEquals(AdvertisementContractErrorCode.ADVERTISEMENT_CONTRACT_PRODUCT_NOT_FOUND, exception.errorCode)
+        }
+    }
+
+    @Test
+    fun `비즈니스 리포트를 끄는 요청은 CSV와 PDF를 켠 채 보내도 꺼진 값으로 저장하고 돌려준다`() {
+        // given
+        val contract = reader.readForUpdate(appendForm(setOf(AdvertisementProductCategory.BANNER)))
+        val product = productReader.read(productAppender.append(productDto("채용공고 홈 상단")))
+        val contractProductId = manager.addProduct(contract, product, PERIOD)
+
+        // when
+        val returned = manager.changeProductReportSettings(
+            contract,
+            contractProductId,
+            businessReportVisible = false,
+            csvDownloadVisible = true,
+            pdfDownloadVisible = true,
+        )
+        repository.flush()
+        entityManager.clear()
+
+        // then
+        assertEquals(AdvertisementContractReportSettings(false, false, false), returned)
+        assertEquals(AdvertisementContractReportSettings(false, false, false), reader.readProducts(checkNotNull(contract.id)).single().reportSettings)
+    }
+
+    @Test
+    fun `새로 붙인 계약 상품은 설정이 모두 켜져 있고 CSV만 끄면 그대로 저장한다`() {
+        // given
+        val contract = reader.readForUpdate(appendForm(setOf(AdvertisementProductCategory.BANNER)))
+        val product = productReader.read(productAppender.append(productDto("채용공고 홈 상단")))
+        val contractProductId = manager.addProduct(contract, product, PERIOD)
+        assertEquals(AdvertisementContractReportSettings.DEFAULT, reader.readProducts(checkNotNull(contract.id)).single().reportSettings)
+
+        // when
+        manager.changeProductReportSettings(contract, contractProductId, businessReportVisible = true, csvDownloadVisible = false, pdfDownloadVisible = true)
+        repository.flush()
+        entityManager.clear()
+
+        // then
+        assertEquals(AdvertisementContractReportSettings(true, false, true), reader.readProducts(checkNotNull(contract.id)).single().reportSettings)
+    }
+
+    @Test
+    fun `다른 계약에 붙였거나 뺀 상품은 리포트 설정을 바꿀 수 없다`() {
+        // given
+        val contract = reader.readForUpdate(appendForm(setOf(AdvertisementProductCategory.BANNER)))
+        val other = reader.readForUpdate(appendForm(setOf(AdvertisementProductCategory.BANNER)))
+        val product = productReader.read(productAppender.append(productDto("채용공고 홈 상단")))
+        val otherProductId = manager.addProduct(other, product, PERIOD)
+        val removedId = manager.addProduct(contract, product, PERIOD)
+        manager.removeProduct(contract, removedId, NOW)
+
+        // when, then
+        listOf(otherProductId, removedId).forEach { contractProductId ->
+            val exception = assertThrows(EntityNotFoundException::class.java) {
+                manager.changeProductReportSettings(contract, contractProductId, businessReportVisible = false, csvDownloadVisible = false, pdfDownloadVisible = false)
             }
             assertEquals(AdvertisementContractErrorCode.ADVERTISEMENT_CONTRACT_PRODUCT_NOT_FOUND, exception.errorCode)
         }

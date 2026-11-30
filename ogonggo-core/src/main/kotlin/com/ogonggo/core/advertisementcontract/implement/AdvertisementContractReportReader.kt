@@ -76,6 +76,8 @@ class AdvertisementContractReportReader internal constructor(
      * - 계약에서 뺐거나 다른 계약의 상품이면 404, 기간이 없거나 채널 상품이면 409 `REPORT_NOT_AVAILABLE`이다.
      * - [from]·[to]는 상품 기간 안으로 자른다. 비우면 상품 기간 전체이고 진행 중이면 [today]까지다. 자른 기간이 비면 400이다.
      * - [includeDraftInsights]가 참이면 기업 회원에게 보내지 않은 임시 저장 인사이트도 준다(운영자용). 거짓이면 보낸 것만 준다.
+     * - 운영자가 비즈니스 리포트를 끈 상품은 [includeHidden]이 거짓이면 409 `REPORT_HIDDEN_BY_ADMIN`이다. 운영자는 참으로 부른다.
+     *   CSV, PDF 설정은 막지 않고 응답의 [AdvertisementContractReportDto.settings]로만 알린다.
      * - 상품의 노출은 계약·상품이 같고 기간이 상품 기간과 겹치는 것이다. 같은 노출을 기간이 다른 두 계약 상품이 나눠 쓰면 날짜로 갈린다.
      */
     fun read(
@@ -85,8 +87,9 @@ class AdvertisementContractReportReader internal constructor(
         to: LocalDate?,
         today: LocalDate,
         includeDraftInsights: Boolean = false,
+        includeHidden: Boolean = false,
     ): AdvertisementContractReportDto {
-        val (contractProduct, product) = readReportable(contract, contractProductId)
+        val (contractProduct, product) = readReportable(contract, contractProductId, includeHidden)
         val measure = measure(contract, contractProduct, product, from, to, today)
         val byDateExposure = measure.sheet.cells.groupBy { it.date to it.exposureId }.mapValues { (_, cells) -> cells.sum() }
         val byExposure = measure.sheet.cells.groupBy { it.exposureId }.mapValues { (_, cells) -> cells.sum() }
@@ -150,15 +153,16 @@ class AdvertisementContractReportReader internal constructor(
                     )
                 }
             },
+            settings = contractProduct.reportSettings,
         )
     }
 
     /**
-     * 대시보드의 진행 중 광고다. 오늘이 상품 기간 안이고 리포트를 열 수 있는 상품을 모두, 끝나는 날이 가까운 순으로 준다.
+     * 대시보드의 진행 중 광고다. 오늘이 상품 기간 안이고 기업 회원에게 리포트를 열 수 있는(운영자가 숨기지 않은) 상품을 모두, 끝나는 날이 가까운 순으로 준다.
      * 숫자는 상품 시작일부터 오늘까지의 상품 몫이다.
      */
     fun readActive(contracts: List<AdvertisementContract>, today: LocalDate): List<AdvertisementContractActiveReportDto> =
-        reportableProductsOf(contracts)
+        reportableProductsOf(contracts, includeHidden = false)
             .filter { (_, contractProduct, _) -> !contractProduct.startDate!!.isAfter(today) && !contractProduct.endDate!!.isBefore(today) }
             .map { (contract, contractProduct, product) ->
                 val measure = measure(contract, contractProduct, product, null, null, today)
@@ -188,10 +192,10 @@ class AdvertisementContractReportReader internal constructor(
 
     /**
      * 계약 전체 합계다. 리포트를 열 수 있는 상품만 각 상품 기간 전체(진행 중이면 오늘까지)로 센 상품 몫을 더한다.
-     * 아직 시작하지 않은 상품은 0이다.
+     * 아직 시작하지 않은 상품은 0이다. 운영자가 숨긴 상품은 [includeHidden]이 거짓이면 뺀다(기업 회원용). 운영자는 참으로 부른다.
      */
-    fun readTotal(contract: AdvertisementContract, today: LocalDate): AdvertisementContractReportTotalDto {
-        val products = reportableProductsOf(listOf(contract)).map { (_, contractProduct, product) ->
+    fun readTotal(contract: AdvertisementContract, today: LocalDate, includeHidden: Boolean = false): AdvertisementContractReportTotalDto {
+        val products = reportableProductsOf(listOf(contract), includeHidden).map { (_, contractProduct, product) ->
             val metric = if (contractProduct.startDate!!.isAfter(today)) {
                 ContentMetricDto.ZERO
             } else {
@@ -226,7 +230,11 @@ class AdvertisementContractReportReader internal constructor(
         )
     }
 
-    private fun readReportable(contract: AdvertisementContract, contractProductId: Long): Pair<AdvertisementContractProduct, AdvertisementProduct> {
+    private fun readReportable(
+        contract: AdvertisementContract,
+        contractProductId: Long,
+        includeHidden: Boolean,
+    ): Pair<AdvertisementContractProduct, AdvertisementProduct> {
         val contractProduct = advertisementContractProductRepository.findByIdAndContractIdAndDeletedAtIsNull(
             contractProductId,
             checkNotNull(contract.id),
@@ -237,18 +245,23 @@ class AdvertisementContractReportReader internal constructor(
         if (AdvertisementContractReportUnavailableReason.of(product.category, contractProduct.startDate, contractProduct.endDate) != null) {
             throw ConflictException(AdvertisementContractErrorCode.REPORT_NOT_AVAILABLE)
         }
+        if (!includeHidden && !contractProduct.businessReportVisible) {
+            throw ConflictException(AdvertisementContractErrorCode.REPORT_HIDDEN_BY_ADMIN)
+        }
         return contractProduct to product
     }
 
-    /** 계약들에 붙은 상품 중 리포트를 열 수 있는 것을 계약·붙인 순서로 준다. */
-    private fun reportableProductsOf(contracts: List<AdvertisementContract>): List<Triple<AdvertisementContract, AdvertisementContractProduct, AdvertisementProduct>> {
+    /** 계약들에 붙은 상품 중 리포트를 열 수 있는 것을 계약·붙인 순서로 준다. 운영자가 숨긴 상품은 [includeHidden]이 참일 때만 준다. */
+    private fun reportableProductsOf(contracts: List<AdvertisementContract>, includeHidden: Boolean): List<Triple<AdvertisementContract, AdvertisementContractProduct, AdvertisementProduct>> {
         val contractProducts = contracts.flatMap { contract ->
             advertisementContractProductRepository.findAllByContractIdAndDeletedAtIsNullOrderByIdAsc(checkNotNull(contract.id)).map { contract to it }
         }
         val products = advertisementProductReader.readAllByIds(contractProducts.map { it.second.productId })
         return contractProducts.mapNotNull { (contract, contractProduct) ->
             val product = products[contractProduct.productId] ?: return@mapNotNull null
-            if (AdvertisementContractReportUnavailableReason.of(product.category, contractProduct.startDate, contractProduct.endDate) != null) {
+            if (AdvertisementContractReportUnavailableReason.of(product.category, contractProduct.startDate, contractProduct.endDate) != null ||
+                (!includeHidden && !contractProduct.businessReportVisible)
+            ) {
                 null
             } else {
                 Triple(contract, contractProduct, product)
