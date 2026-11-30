@@ -1,0 +1,253 @@
+package com.ogonggo.adminapi.saleslead.implement
+
+import com.ogonggo.core.enumeration.EnumField
+import com.ogonggo.core.saleslead.domain.SalesLead
+import com.ogonggo.core.saleslead.domain.SalesLeadCategory
+import com.ogonggo.core.saleslead.domain.SalesLeadContactChannel
+import com.ogonggo.core.saleslead.domain.SalesLeadSource
+import com.ogonggo.core.saleslead.domain.SalesLeadStage
+import com.ogonggo.core.saleslead.implement.dto.SalesLeadActivityAppendDto
+import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
+import com.ogonggo.core.saleslead.implement.dto.SalesLeadImportDto
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.Charset
+import java.nio.charset.CodingErrorAction
+import java.time.Clock
+import java.time.DateTimeException
+import java.time.LocalDate
+import org.springframework.stereotype.Component
+
+/**
+ * 관리자 콘솔이 올린 리드 CSV를 읽어 리드 행으로 바꾼다. 양식은 정해져 있고(열 이름 = 리드 필드) AI로 열을 맞추지 않는다.
+ *
+ * 하나라도 잘못되면 [SalesLeadCsvParseResult.errors]에 모든 문제를 담는다. 호출하는 쪽은 오류가 있으면 아무것도 넣지 않는다.
+ * 되돌리기가 없어 일부만 들어가는 일을 막기 위해서다.
+ */
+@Component
+class SalesLeadCsvParser(
+    private val clock: Clock,
+) {
+
+    fun parse(bytes: ByteArray): SalesLeadCsvParseResult {
+        val records = parseRecords(decode(bytes))
+            .dropLastWhile { record -> record.all { it.isBlank() } }
+        if (records.isEmpty()) {
+            return SalesLeadCsvParseResult.failed("파일이 비어 있습니다.")
+        }
+
+        val header = records.first().map { it.trim() }
+        validateHeader(header)?.let { return SalesLeadCsvParseResult.failed(it) }
+
+        // 행 번호는 헤더를 1행으로 센 레코드 순서다. 빈 행도 번호를 차지한다.
+        val dataRows = records.drop(1).withIndex()
+            .map { (index, cells) -> index + 2 to cells }
+            .filterNot { (_, cells) -> cells.all { it.isBlank() } }
+        if (dataRows.isEmpty()) {
+            return SalesLeadCsvParseResult.failed("헤더 아래에 리드 행이 없습니다.")
+        }
+        if (dataRows.size > MAX_ROWS) {
+            return SalesLeadCsvParseResult.failed("리드 행은 ${MAX_ROWS}행 이하여야 합니다. (지금 ${dataRows.size}행)")
+        }
+
+        val today = LocalDate.now(clock)
+        val errors = mutableListOf<String>()
+        val rows = dataRows.mapNotNull { (rowNumber, cells) ->
+            RowReader(rowNumber, header, cells, errors).read(today)
+        }
+        return SalesLeadCsvParseResult(rows = if (errors.isEmpty()) rows else emptyList(), errors = errors)
+    }
+
+    private fun validateHeader(header: List<String>): String? {
+        val unknown = header.filter { it.isNotEmpty() && it !in COLUMNS }
+        if (unknown.isNotEmpty()) {
+            return "양식에 없는 열이 있습니다: ${unknown.joinToString(", ")}. 사용할 수 있는 열: ${COLUMNS.joinToString(", ")}"
+        }
+        val duplicated = header.filter { it.isNotEmpty() }.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+        if (duplicated.isNotEmpty()) {
+            return "같은 열이 두 번 있습니다: ${duplicated.joinToString(", ")}"
+        }
+        if (COMPANY_NAME !in header) {
+            return "필수 열 '$COMPANY_NAME'이 없습니다."
+        }
+        return null
+    }
+
+    /** 행 하나의 칸을 읽는다. 문제는 [errors]에 모으고, 문제가 있으면 null을 돌려준다. */
+    private class RowReader(
+        private val rowNumber: Int,
+        private val header: List<String>,
+        private val cells: List<String>,
+        private val errors: MutableList<String>,
+    ) {
+        private var failed = false
+
+        fun read(today: LocalDate): SalesLeadImportDto? {
+            if (cells.size > header.size && cells.drop(header.size).any { it.isNotBlank() }) {
+                fail(null, "헤더보다 칸이 많습니다.")
+            }
+
+            val companyName = if (raw(COMPANY_NAME) == null) {
+                fail(COMPANY_NAME, "비어 있습니다.")
+                null
+            } else {
+                text(COMPANY_NAME, SalesLead.MAX_COMPANY_NAME_LENGTH)
+            }
+            val fields = SalesLeadFieldsDto(
+                companyName = companyName.orEmpty(),
+                name = text(NAME, SalesLead.MAX_NAME_LENGTH),
+                title = text(TITLE, SalesLead.MAX_TITLE_LENGTH),
+                contactChannel = enumValue<SalesLeadContactChannel>(CONTACT_CHANNEL),
+                contact = text(CONTACT, SalesLead.MAX_CONTACT_LENGTH),
+                source = enumValue<SalesLeadSource>(SOURCE),
+                category = enumValue<SalesLeadCategory>(CATEGORY),
+                websiteUrl = text(WEBSITE, SalesLead.MAX_WEBSITE_URL_LENGTH),
+                businessNumber = text(BUSINESS_NUMBER, SalesLead.MAX_BUSINESS_NUMBER_LENGTH),
+                stage = enumValue<SalesLeadStage>(STAGE) ?: SalesLeadStage.DISCOVERED,
+                nextActionDate = date(NEXT_ACTION_DATE),
+                nextAction = text(NEXT_ACTION, SalesLead.MAX_NEXT_ACTION_LENGTH),
+                memo = text(MEMO, MAX_TEXT_LENGTH),
+            )
+            // 컨택일만 있고 기록이 없으면 남길 것이 없어 날짜는 버린다.
+            val contactedDate = date(CONTACTED_DATE)
+            val activity = text(ACTIVITY, MAX_TEXT_LENGTH)?.let { SalesLeadActivityAppendDto(contactedDate ?: today, it) }
+
+            return if (failed) null else SalesLeadImportDto(fields, activity)
+        }
+
+        private fun raw(column: String): String? {
+            val index = header.indexOf(column)
+            if (index < 0) return null
+            return cells.getOrNull(index)?.trim()?.takeIf { it.isNotEmpty() }
+        }
+
+        private fun text(column: String, maxLength: Int): String? {
+            val value = raw(column) ?: return null
+            if (value.length > maxLength) {
+                fail(column, "${maxLength}자 이하여야 합니다.")
+                return null
+            }
+            return value
+        }
+
+        private inline fun <reified E> enumValue(column: String): E? where E : Enum<E>, E : EnumField {
+            val value = raw(column) ?: return null
+            val entries = enumValues<E>()
+            return entries.firstOrNull { it.desc == value || it.name.equals(value, ignoreCase = true) }
+                ?: run {
+                    fail(column, "'$value'은(는) 쓸 수 없는 값입니다. (${entries.joinToString(", ") { it.desc }})")
+                    null
+                }
+        }
+
+        private fun date(column: String): LocalDate? {
+            val value = raw(column) ?: return null
+            val match = DATE_PATTERN.matchEntire(value)
+            val parsed = match?.let {
+                val (year, month, day) = it.destructured
+                try {
+                    LocalDate.of(year.toInt(), month.toInt(), day.toInt())
+                } catch (_: DateTimeException) {
+                    null
+                }
+            }
+            if (parsed == null) fail(column, "'$value'은(는) 날짜가 아닙니다. (예: 2025-11-14)")
+            return parsed
+        }
+
+        private fun fail(column: String?, reason: String) {
+            failed = true
+            errors += if (column == null) "${rowNumber}행: $reason" else "${rowNumber}행 $column: $reason"
+        }
+    }
+
+    companion object {
+        const val MAX_ROWS = 2000
+        const val MAX_TEXT_LENGTH = 10_000
+
+        const val COMPANY_NAME = "회사명"
+        const val NAME = "이름"
+        const val TITLE = "직함"
+        const val CONTACT_CHANNEL = "연락 채널"
+        const val CONTACT = "연락처"
+        const val SOURCE = "출처"
+        const val CATEGORY = "카테고리"
+        const val WEBSITE = "웹사이트"
+        const val BUSINESS_NUMBER = "사업자등록번호"
+        const val STAGE = "단계"
+        const val NEXT_ACTION_DATE = "다음 액션일"
+        const val NEXT_ACTION = "다음 액션"
+        const val MEMO = "메모"
+        const val CONTACTED_DATE = "컨택일"
+        const val ACTIVITY = "컨택 기록"
+
+        /** 양식의 열. 순서는 자유다. */
+        val COLUMNS: List<String> = listOf(
+            COMPANY_NAME, NAME, TITLE, CONTACT_CHANNEL, CONTACT, SOURCE, CATEGORY, WEBSITE, BUSINESS_NUMBER,
+            STAGE, NEXT_ACTION_DATE, NEXT_ACTION, MEMO, CONTACTED_DATE, ACTIVITY,
+        )
+
+        /** 엑셀이 저장하며 구분자를 바꾸는 일이 있어 `-`, `.`, `/`를 모두 받는다. 두 자리 연도는 받지 않는다. */
+        private val DATE_PATTERN = Regex("""(\d{4})[-./](\d{1,2})[-./](\d{1,2})\.?""")
+
+        /** 한국어 엑셀이 CSV를 저장하는 기본 인코딩. EUC-KR을 포함한다. */
+        private val MS949: Charset = Charset.forName("MS949")
+
+        /** UTF-8(BOM 포함)로 읽어 보고, UTF-8이 아니면 엑셀 기본 저장인 MS949로 읽는다. */
+        internal fun decode(bytes: ByteArray): String {
+            val utf8 = Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+            val text = try {
+                utf8.decode(ByteBuffer.wrap(bytes)).toString()
+            } catch (_: CharacterCodingException) {
+                String(bytes, MS949)
+            }
+            return text.removePrefix("﻿")
+        }
+
+        /** RFC 4180 CSV를 레코드로 나눈다. 큰따옴표 안의 쉼표·줄바꿈과 `""` 이스케이프를 처리한다. */
+        internal fun parseRecords(text: String): List<List<String>> {
+            val records = mutableListOf<List<String>>()
+            var record = mutableListOf<String>()
+            val cell = StringBuilder()
+            var quoted = false
+            var i = 0
+            while (i < text.length) {
+                val c = text[i]
+                if (quoted) {
+                    when {
+                        c == '"' && text.getOrNull(i + 1) == '"' -> { cell.append('"'); i++ }
+                        c == '"' -> quoted = false
+                        else -> cell.append(c)
+                    }
+                } else {
+                    when (c) {
+                        '"' -> quoted = true
+                        ',' -> { record += cell.toString(); cell.clear() }
+                        '\r' -> Unit
+                        '\n' -> { record += cell.toString(); cell.clear(); records += record; record = mutableListOf() }
+                        else -> cell.append(c)
+                    }
+                }
+                i++
+            }
+            if (cell.isNotEmpty() || record.isNotEmpty()) {
+                record += cell.toString()
+                records += record
+            }
+            return records
+        }
+    }
+}
+
+data class SalesLeadCsvParseResult(
+    /** 오류가 하나라도 있으면 비어 있다. */
+    val rows: List<SalesLeadImportDto>,
+    /** 사람이 읽는 문제 설명. `3행 연락 채널: ...`처럼 행 번호와 열을 담는다. */
+    val errors: List<String>,
+) {
+    companion object {
+        fun failed(reason: String): SalesLeadCsvParseResult = SalesLeadCsvParseResult(emptyList(), listOf(reason))
+    }
+}
