@@ -279,6 +279,85 @@ class AdvertisementContractDomainTest {
             creativeMethod = AdvertisementContractCreativeMethod.REQUEST_PRODUCTION,
         )
 
+    @Test
+    fun `새 계약 상품은 비즈니스 리포트, CSV, PDF가 모두 켜져 있다`() {
+        // given, when
+        val product = contractProduct()
+
+        // then
+        assertEquals(AdvertisementContractReportSettings.DEFAULT, product.reportSettings)
+        assertEquals(true, product.reportSettings.businessReportVisible)
+        assertEquals(true, product.reportSettings.csvDownloadVisible)
+        assertEquals(true, product.reportSettings.pdfDownloadVisible)
+    }
+
+    @Test
+    fun `비즈니스 리포트를 끄면 CSV와 PDF를 켠 채 보내도 둘 다 꺼진 값으로 저장한다`() {
+        // given
+        val product = contractProduct()
+
+        // when
+        product.changeReportSettings(businessReportVisible = false, csvDownloadVisible = true, pdfDownloadVisible = true)
+
+        // then
+        assertEquals(false, product.businessReportVisible)
+        assertEquals(false, product.csvDownloadVisible)
+        assertEquals(false, product.pdfDownloadVisible)
+        assertEquals(AdvertisementContractReportSettings(false, false, false), product.reportSettings)
+    }
+
+    @Test
+    fun `비즈니스 리포트가 켜져 있으면 CSV와 PDF는 보낸 값대로 저장한다`() {
+        // given
+        val product = contractProduct()
+
+        // when
+        product.changeReportSettings(businessReportVisible = true, csvDownloadVisible = false, pdfDownloadVisible = true)
+
+        // then
+        assertEquals(AdvertisementContractReportSettings(true, false, true), product.reportSettings)
+    }
+
+    @Test
+    fun `비즈니스 리포트를 다시 켜도 끄기 전의 CSV, PDF 값을 기억하지 않고 보낸 값을 따른다`() {
+        // given
+        val product = contractProduct()
+        product.changeReportSettings(businessReportVisible = true, csvDownloadVisible = false, pdfDownloadVisible = true)
+        product.changeReportSettings(businessReportVisible = false, csvDownloadVisible = true, pdfDownloadVisible = true)
+
+        // when
+        product.changeReportSettings(businessReportVisible = true, csvDownloadVisible = true, pdfDownloadVisible = true)
+
+        // then
+        assertEquals(AdvertisementContractReportSettings.DEFAULT, product.reportSettings)
+    }
+
+    @Test
+    fun `리포트가 꺼졌는데 CSV나 PDF가 켜진 설정 값은 만들 수 없다`() {
+        listOf(Triple(false, true, false), Triple(false, false, true), Triple(false, true, true)).forEach { (business, csv, pdf) ->
+            assertThrows(IllegalArgumentException::class.java) { AdvertisementContractReportSettings(business, csv, pdf) }
+        }
+    }
+
+    @Test
+    fun `리포트를 열 수 없는 이유는 채널 상품, 기간 없음, 운영자 숨김 순으로 먼저 걸린다`() {
+        val start = LocalDate.of(2026, 11, 2)
+        val end = LocalDate.of(2026, 11, 5)
+        val banner = AdvertisementProductCategory.BANNER
+
+        assertEquals(null, AdvertisementContractReportUnavailableReason.of(banner, start, end))
+        assertEquals(
+            AdvertisementContractReportUnavailableReason.HIDDEN_BY_ADMIN,
+            AdvertisementContractReportUnavailableReason.of(banner, start, end, businessReportVisible = false),
+        )
+        assertEquals(
+            AdvertisementContractReportUnavailableReason.NO_PERIOD,
+            AdvertisementContractReportUnavailableReason.of(banner, null, null, businessReportVisible = false),
+        )
+        assertEquals(3, AdvertisementContractReportUnavailableReason.HIDDEN_BY_ADMIN.code)
+        assertEquals("운영자가 숨김", AdvertisementContractReportUnavailableReason.HIDDEN_BY_ADMIN.desc)
+    }
+
     private fun contractProduct() = AdvertisementContractProduct(
         contractId = 1L,
         productId = 2L,

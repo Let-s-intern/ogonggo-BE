@@ -62,9 +62,38 @@ class AdvertisementContractProduct internal constructor(
     var endDate: LocalDate? = period.endDate
         protected set
 
+    /** 이 상품의 성과 리포트를 기업 회원에게 보일지다. 끄면 [csvDownloadVisible]과 [pdfDownloadVisible]도 꺼진다. */
+    @Column(name = "business_report_visible", nullable = false)
+    var businessReportVisible: Boolean = true
+        protected set
+
+    /** 비즈니스 리포트에 CSV로 내려받기 버튼을 보일지다. 버튼 노출 설정이고 서버의 CSV 접근을 막지 않는다. */
+    @Column(name = "report_csv_visible", nullable = false)
+    var csvDownloadVisible: Boolean = true
+        protected set
+
+    /** 비즈니스 리포트에 PDF로 저장하기 버튼을 보일지다. 버튼 노출 설정이다. PDF는 브라우저에서 만든다. */
+    @Column(name = "report_pdf_visible", nullable = false)
+    var pdfDownloadVisible: Boolean = true
+        protected set
+
     @Column(name = "deleted_at")
     var deletedAt: LocalDateTime? = null /* 계약에서 뺀 일시 */
         protected set
+
+    val reportSettings: AdvertisementContractReportSettings
+        get() = AdvertisementContractReportSettings(businessReportVisible, csvDownloadVisible, pdfDownloadVisible)
+
+    /**
+     * 비즈니스 리포트, CSV, PDF 노출 설정을 바꾼다. [businessReportVisible]이 거짓이면 CSV와 PDF는 무엇을 보내든 꺼진 값으로 저장한다.
+     * 다시 켤 때 끄기 전의 값은 기억하지 않고 보낸 값을 따른다.
+     */
+    fun changeReportSettings(businessReportVisible: Boolean, csvDownloadVisible: Boolean, pdfDownloadVisible: Boolean) {
+        val settings = AdvertisementContractReportSettings.of(businessReportVisible, csvDownloadVisible, pdfDownloadVisible)
+        this.businessReportVisible = settings.businessReportVisible
+        this.csvDownloadVisible = settings.csvDownloadVisible
+        this.pdfDownloadVisible = settings.pdfDownloadVisible
+    }
 
     /**
      * 게시 종료일만 바꾼다(계약 연장·단축). 시작일과 노출 기간은 그대로 둔다.
@@ -92,5 +121,34 @@ data class AdvertisementContractProductPeriod(
         if (startDate.isAfter(endDate)) {
             throw InvalidValueException(AdvertisementContractErrorCode.ADVERTISEMENT_CONTRACT_PRODUCT_PERIOD_INVALID)
         }
+    }
+}
+
+/**
+ * 계약 상품의 성과 리포트 노출 설정이다. 비즈니스 리포트가 꺼져 있으면 CSV와 PDF도 꺼져 있다.
+ * 만들 때 값을 바로잡아 주는 쪽은 [of]다. 생성자는 어긋난 값을 거부한다.
+ */
+data class AdvertisementContractReportSettings(
+    val businessReportVisible: Boolean,
+    val csvDownloadVisible: Boolean,
+    val pdfDownloadVisible: Boolean,
+) {
+    init {
+        require(businessReportVisible || (!csvDownloadVisible && !pdfDownloadVisible)) {
+            "비즈니스 리포트가 꺼지면 CSV와 PDF도 꺼져야 합니다."
+        }
+    }
+
+    companion object {
+        /** 이미 있는 상품과 새 상품의 설정이다. 모두 켜짐이다. */
+        val DEFAULT = AdvertisementContractReportSettings(true, true, true)
+
+        /** 비즈니스 리포트가 꺼져 있으면 CSV, PDF를 꺼진 값으로 바로잡는다. */
+        fun of(businessReportVisible: Boolean, csvDownloadVisible: Boolean, pdfDownloadVisible: Boolean) =
+            AdvertisementContractReportSettings(
+                businessReportVisible = businessReportVisible,
+                csvDownloadVisible = businessReportVisible && csvDownloadVisible,
+                pdfDownloadVisible = businessReportVisible && pdfDownloadVisible,
+            )
     }
 }
