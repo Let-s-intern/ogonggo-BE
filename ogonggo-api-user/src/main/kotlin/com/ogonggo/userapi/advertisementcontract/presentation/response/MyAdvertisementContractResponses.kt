@@ -161,9 +161,9 @@ data class MyAdvertisementContractProductResponse(
     val startDate: LocalDate?,
     @field:Schema(description = "게시 종료일(이 날까지 게시). 게시 기간은 데이터 집계 기간이며 리포트는 이 기간의 데이터만 보여 줍니다. 기간을 넣기 전에 붙인 상품은 null", nullable = true)
     val endDate: LocalDate?,
-    @field:Schema(description = "성과 리포트를 열 수 있는 상품인지")
+    @field:Schema(description = "성과 리포트를 열 수 있는 상품인지. 운영자가 비즈니스 리포트를 숨긴 상품은 false")
     val reportAvailable: Boolean,
-    @field:Schema(description = "리포트를 열 수 없는 이유. 기간 없음(NO_PERIOD), 채널 상품(NOT_EXPOSABLE). 열 수 있으면 null", nullable = true)
+    @field:Schema(description = "리포트를 열 수 없는 이유. 기간 없음(NO_PERIOD), 채널 상품(NOT_EXPOSABLE), 운영자가 숨김(HIDDEN_BY_ADMIN). 열 수 있으면 null", nullable = true)
     val reportUnavailableReason: AdvertisementContractReportUnavailableReason?,
 ) {
     companion object {

@@ -1,6 +1,7 @@
 package com.ogonggo.userapi.advertisementcontract.presentation
 
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPromotionTarget
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractReportSettings
 import com.ogonggo.core.advertisementcontract.error.AdvertisementContractErrorCode
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractActiveDailyDto
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractActiveReportDto
@@ -130,6 +131,35 @@ class MyAdvertisementReportControllerTest @Autowired constructor(
         assertEquals(1 + REPORT.csvRows.size, lines.size)
         assertEquals("2026-11-01,31,\"공고, 광고\",100,2,1,1,0,0,0,50.0,", lines[1])
         assertEquals("2026-11-02,31,\"공고, 광고\",100,2,1,1,0,0,0,,", lines[2])
+    }
+
+    @Test
+    fun `리포트 응답의 설정은 CSV와 PDF 버튼 노출만 담고 CSV 파일은 CSV 설정이 꺼져도 그대로 준다`() {
+        // given
+        Mockito.`when`(myAdvertisementReportService.getReport(USER_ID, CONTRACT_ID, PRODUCT_ID, null, null))
+            .thenReturn(REPORT.copy(settings = AdvertisementContractReportSettings(true, false, true)))
+
+        // when, then
+        mockMvc.perform(get(REPORT_PATH).with(authenticatedUser()))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.settings.csvDownloadVisible").value(false))
+            .andExpect(jsonPath("$.data.settings.pdfDownloadVisible").value(true))
+            .andExpect(jsonPath("$.data.settings.businessReportVisible").doesNotExist())
+        mockMvc.perform(get("$REPORT_PATH.csv").with(authenticatedUser())).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `비즈니스 리포트를 끈 상품은 리포트와 CSV를 직접 요청해도 409 REPORT_HIDDEN_BY_ADMIN이다`() {
+        // given
+        Mockito.`when`(myAdvertisementReportService.getReport(USER_ID, CONTRACT_ID, PRODUCT_ID, null, null))
+            .thenThrow(ConflictException(AdvertisementContractErrorCode.REPORT_HIDDEN_BY_ADMIN))
+
+        // when, then
+        listOf(REPORT_PATH, "$REPORT_PATH.csv").forEach { path ->
+            mockMvc.perform(get(path).with(authenticatedUser()))
+                .andExpect(status().isConflict)
+                .andExpect(jsonPath("$.code").value("REPORT_HIDDEN_BY_ADMIN"))
+        }
     }
 
     @Test

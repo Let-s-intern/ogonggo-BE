@@ -1,6 +1,7 @@
 package com.ogonggo.userapi.advertisementcontract.presentation.response
 
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPromotionTarget
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractReportSettings
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractActiveReportDto
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractReportDailyDto
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractReportDto
@@ -57,6 +58,8 @@ data class MyAdvertisementReportResponse(
     val audience: MyAdvertisementReportAudienceResponse,
     @field:Schema(description = "운영자가 써서 보낸 인사이트. 보내지 않은 임시 저장은 나오지 않는다. 없으면 빈 배열")
     val insights: List<MyAdvertisementReportInsightResponse>,
+    @field:Schema(description = "비즈니스 리포트의 CSV, PDF 버튼 노출 설정. false이면 운영자가 그 버튼을 끈 것입니다. 서버의 CSV 다운로드는 이 값으로 막지 않습니다")
+    val settings: MyAdvertisementReportSettingsResponse,
 ) {
     companion object {
         fun from(report: AdvertisementContractReportDto) = MyAdvertisementReportResponse(
@@ -73,6 +76,21 @@ data class MyAdvertisementReportResponse(
             byJobField = report.byJobField.map(MyAdvertisementReportJobFieldResponse::from),
             audience = MyAdvertisementReportAudienceResponse.from(report.audience),
             insights = report.insights.map(MyAdvertisementReportInsightResponse::from),
+            settings = MyAdvertisementReportSettingsResponse.from(report.settings),
+        )
+    }
+}
+
+data class MyAdvertisementReportSettingsResponse(
+    @field:Schema(description = "CSV로 내려받기 버튼을 보일지")
+    val csvDownloadVisible: Boolean,
+    @field:Schema(description = "PDF로 저장하기 버튼을 보일지")
+    val pdfDownloadVisible: Boolean,
+) {
+    companion object {
+        fun from(settings: AdvertisementContractReportSettings) = MyAdvertisementReportSettingsResponse(
+            csvDownloadVisible = settings.csvDownloadVisible,
+            pdfDownloadVisible = settings.pdfDownloadVisible,
         )
     }
 }

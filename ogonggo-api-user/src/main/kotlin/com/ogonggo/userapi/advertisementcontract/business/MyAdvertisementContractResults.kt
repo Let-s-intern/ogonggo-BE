@@ -149,8 +149,8 @@ data class MyAdvertisementContractProductResult(
                 productDeleted = product.productDeleted,
                 startDate = product.startDate,
                 endDate = product.endDate,
-                reportAvailable = product.reportAvailable,
-                reportUnavailableReason = product.reportUnavailableReason,
+                reportAvailable = product.businessReportAvailable,
+                reportUnavailableReason = product.businessReportUnavailableReason,
             )
     }
 }

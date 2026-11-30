@@ -401,14 +401,19 @@ class UserOpenApiContractTest @Autowired constructor(
         assertTrue(csv.at("/responses/200/content/text~1csv").isObject)
         listOf(report, csv).forEach { operation ->
             assertTrue(operation.at("/responses/409/description").asText().startsWith("REPORT_NOT_AVAILABLE"))
+            assertTrue(operation.at("/responses/409/description").asText().contains("REPORT_HIDDEN_BY_ADMIN"))
             assertTrue(operation.at("/responses/404/description").asText().startsWith("ADVERTISEMENT_CONTRACT_NOT_FOUND"))
             assertEquals("date", operation.parameter("from").at("/schema/format").asText())
         }
         assertEquals(
             setOf(
-                "product", "from", "to", "collectedSince", "uniqueCountsApproximate", "rawCountsApproximate", "summary", "daily", "exposures", "targets", "byJobField", "audience", "insights",
+                "product", "from", "to", "collectedSince", "uniqueCountsApproximate", "rawCountsApproximate", "summary", "daily", "exposures", "targets", "byJobField", "audience", "insights", "settings",
             ),
             reportSchema.at("/properties").fieldNames().asSequence().toSet(),
+        )
+        assertEquals(
+            setOf("csvDownloadVisible", "pdfDownloadVisible"),
+            document.at("/components/schemas/MyAdvertisementReportSettingsResponse/properties").fieldNames().asSequence().toSet(),
         )
         assertEquals(
             setOf("reach", "avgFrequency", "adClickVisitors", "targetJobFields", "targetMatch", "byGrade"),
