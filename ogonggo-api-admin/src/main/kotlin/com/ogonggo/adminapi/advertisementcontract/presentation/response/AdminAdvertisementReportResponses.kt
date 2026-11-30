@@ -1,6 +1,7 @@
 package com.ogonggo.adminapi.advertisementcontract.presentation.response
 
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPromotionTarget
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractReportSettings
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractReportDailyDto
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractReportDto
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractReportExposureDto
@@ -55,6 +56,8 @@ data class AdminAdvertisementReportResponse(
     val audience: AdminAdvertisementReportAudienceResponse,
     @field:Schema(description = "운영자가 쓴 인사이트. 임시 저장도 보이며 published 로 기업 회원에게 보냈는지 가린다")
     val insights: List<AdminAdvertisementReportInsightResponse>,
+    @field:Schema(description = "이 상품의 비즈니스 리포트, CSV, PDF 노출 설정. 비즈니스 리포트가 꺼져 있으면 CSV, PDF도 false. 어드민 리포트는 설정과 무관하게 열린다")
+    val settings: AdminAdvertisementReportSettingsResponse,
 ) {
     companion object {
         fun from(report: AdvertisementContractReportDto) = AdminAdvertisementReportResponse(
@@ -71,6 +74,24 @@ data class AdminAdvertisementReportResponse(
             byJobField = report.byJobField.map(AdminAdvertisementReportJobFieldResponse::from),
             audience = AdminAdvertisementReportAudienceResponse.from(report.audience),
             insights = report.insights.map(AdminAdvertisementReportInsightResponse::from),
+            settings = AdminAdvertisementReportSettingsResponse.from(report.settings),
+        )
+    }
+}
+
+data class AdminAdvertisementReportSettingsResponse(
+    @field:Schema(description = "기업 회원에게 비즈니스 리포트를 보이는지")
+    val businessReportVisible: Boolean,
+    @field:Schema(description = "비즈니스 리포트에 CSV로 내려받기 버튼을 보이는지. 비즈니스 리포트가 꺼져 있으면 false")
+    val csvDownloadVisible: Boolean,
+    @field:Schema(description = "비즈니스 리포트에 PDF로 저장하기 버튼을 보이는지. 비즈니스 리포트가 꺼져 있으면 false")
+    val pdfDownloadVisible: Boolean,
+) {
+    companion object {
+        fun from(settings: AdvertisementContractReportSettings) = AdminAdvertisementReportSettingsResponse(
+            businessReportVisible = settings.businessReportVisible,
+            csvDownloadVisible = settings.csvDownloadVisible,
+            pdfDownloadVisible = settings.pdfDownloadVisible,
         )
     }
 }

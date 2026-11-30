@@ -5,6 +5,7 @@ import com.ogonggo.adminapi.auth.business.AdminAuthService
 import com.ogonggo.adminapi.auth.presentation.AdminAuthenticationFilter.Companion.ADMIN_AUTHORITY
 import com.ogonggo.adminapi.config.AdminSecurityConfiguration
 import com.ogonggo.adminapi.error.AdminApiExceptionHandler
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractReportSettings
 import com.ogonggo.core.advertisementcontract.error.AdvertisementContractErrorCode
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractReportAudienceDto
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractReportCsvRowDto
@@ -71,6 +72,9 @@ class AdminAdvertisementReportControllerTest @Autowired constructor(
             .andExpect(jsonPath("$.data.audience.targetMatch.members").value(0))
             .andExpect(jsonPath("$.data.insights[0].published").value(true))
             .andExpect(jsonPath("$.data.insights[1].published").value(false))
+            .andExpect(jsonPath("$.data.settings.businessReportVisible").value(true))
+            .andExpect(jsonPath("$.data.settings.csvDownloadVisible").value(true))
+            .andExpect(jsonPath("$.data.settings.pdfDownloadVisible").value(true))
         val csv = mockMvc.perform(admin(get("$PATH.csv"))).andExpect(status().isOk).andReturn().response
         val lines = String(csv.contentAsByteArray, StandardCharsets.UTF_8).removePrefix("﻿").trimEnd('\n').split("\n")
         assertEquals(1 + REPORT.csvRows.size, lines.size)
@@ -95,6 +99,71 @@ class AdminAdvertisementReportControllerTest @Autowired constructor(
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data[0].title").value("제목"))
             .andExpect(jsonPath("$.data[0].published").value(true))
+    }
+
+    @Test
+    fun `관리자는 비즈니스 리포트를 끄면서 CSV와 PDF를 켠 채 보내도 응답은 둘 다 꺼진 값이다`() {
+        // given
+        Mockito.`when`(adminAdvertisementReportService.changeReportSettings(1L, 7L, false, true, true))
+            .thenReturn(AdvertisementContractReportSettings(false, false, false))
+
+        // when
+        mockMvc.perform(
+            admin(
+                put("/api/v1/admin/advertisement-contracts/1/products/7/report-settings")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"businessReportVisible":false,"csvDownloadVisible":true,"pdfDownloadVisible":true}"""),
+            ),
+        )
+            // then
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.businessReportVisible").value(false))
+            .andExpect(jsonPath("$.data.csvDownloadVisible").value(false))
+            .andExpect(jsonPath("$.data.pdfDownloadVisible").value(false))
+        Mockito.verify(adminAdvertisementReportService).changeReportSettings(1L, 7L, false, true, true)
+    }
+
+    @Test
+    fun `관리자는 비즈니스 리포트를 켠 채 CSV만 끌 수 있다`() {
+        // given
+        Mockito.`when`(adminAdvertisementReportService.changeReportSettings(1L, 7L, true, false, true))
+            .thenReturn(AdvertisementContractReportSettings(true, false, true))
+
+        // when
+        mockMvc.perform(
+            admin(
+                put("/api/v1/admin/advertisement-contracts/1/products/7/report-settings")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"businessReportVisible":true,"csvDownloadVisible":false,"pdfDownloadVisible":true}"""),
+            ),
+        )
+            // then
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.businessReportVisible").value(true))
+            .andExpect(jsonPath("$.data.csvDownloadVisible").value(false))
+            .andExpect(jsonPath("$.data.pdfDownloadVisible").value(true))
+    }
+
+    @Test
+    fun `리포트 설정은 세 값이 모두 있어야 하고 계약에 붙지 않은 상품은 404, 토큰이 없으면 401이다`() {
+        // given
+        Mockito.`when`(adminAdvertisementReportService.changeReportSettings(1L, 8L, true, true, true))
+            .thenThrow(EntityNotFoundException(AdvertisementContractErrorCode.ADVERTISEMENT_CONTRACT_PRODUCT_NOT_FOUND))
+        val path = "/api/v1/admin/advertisement-contracts/1/products/7/report-settings"
+
+        // when, then
+        listOf("""{"businessReportVisible":true,"csvDownloadVisible":true}""", """{"csvDownloadVisible":true,"pdfDownloadVisible":true}""", "{}").forEach { body ->
+            mockMvc.perform(admin(put(path).contentType(MediaType.APPLICATION_JSON).content(body))).andExpect(status().isBadRequest)
+        }
+        mockMvc.perform(
+            admin(
+                put("/api/v1/admin/advertisement-contracts/1/products/8/report-settings").contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"businessReportVisible":true,"csvDownloadVisible":true,"pdfDownloadVisible":true}"""),
+            ),
+        ).andExpect(status().isNotFound)
+        mockMvc.perform(
+            put(path).contentType(MediaType.APPLICATION_JSON).content("""{"businessReportVisible":true,"csvDownloadVisible":true,"pdfDownloadVisible":true}"""),
+        ).andExpect(status().isUnauthorized)
     }
 
     @Test
