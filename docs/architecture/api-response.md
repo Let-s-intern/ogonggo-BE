@@ -2,7 +2,7 @@
 
 - 상태: Accepted
 - 결정일: 2026-08-27
-- 최종 변경일: 2026-11-24
+- 최종 변경일: 2026-11-30
 - 적용 범위: `ogonggo-api-user`, `ogonggo-api-admin` 관리자 콘솔 API
 - 예상 독자: API를 개발하거나 사용하는 서버·클라이언트 개발자
 - 리뷰 상태: 팀 리뷰 필요
@@ -344,6 +344,43 @@ Controller는 외부 `page`에서 1을 빼 API Service에 전달합니다. core�
 - 플래그가 하나도 없으면 `items`는 빈 배열입니다.
 - 관리자 콘솔 목록(`GET /api/v1/admin/feature-flags`)도 같은 모양이며 항목에 `description`, `updatedAt`, `updatedBy`(바꾼 적이 없으면 `null`)가 더해집니다. 켜고 끄는 `PATCH /api/v1/admin/feature-flags/{key}`는 200과 `data: null`입니다.
 
+### 영업 리드
+
+관리자 콘솔 영업 리드(결정일: 2026-11-30, LC-3686 / 리뷰 상태: 팀 리뷰 필요). 경로와 상태 코드는 [REST API 설계의 영업 리드](rest-api-design.md#영업-리드)에 있습니다.
+
+- 목록 `GET /api/v1/admin/sales-leads`는 콘솔 공통 `PageResponse`이고 등록 역순(`id DESC`)이며 `sort`는 받지 않습니다. 필터는 `stage`(`SalesLeadStage`), 검색어 `keyword`는 회사명·담당자 이름·연락처를 봅니다. 항목에는 리드의 모든 칸과 `lastContactedDate`(삭제되지 않은 컨택 기록 중 가장 늦은 날, 없으면 `null`)를 싣고 메모·컨택 기록은 싣지 않습니다. 마지막 컨택일은 저장하지 않고 조회할 때 기록에서 셉니다.
+- 상세·추가·수정 응답은 같은 모양이며 목록 항목에 `memo`와 `activities`(연락한 날이 늦은 순)를 더합니다.
+- 단계 탭 숫자 `GET /api/v1/admin/sales-leads/stage-counts`는 `{ "total": 9, "counts": { "DISCOVERED": 2, "CONTACTED": 3, ... } }`입니다. 모든 단계를 정의 순서대로 담고 리드가 없는 단계는 0입니다. 검색어와 상관없는 전체 숫자입니다.
+- 컨택 기록 추가는 201과 기록 하나(`id`, `contactedDate`, `content`, `registeredAt`)를 돌려줍니다.
+- 담당자 이름(`name`)은 회사만 있는 리드면 `null`입니다. 연락처(`contact`)는 이메일·전화·프로필 URL 중 하나이고 무엇인지는 `contactChannel`이 알려 줍니다.
+
+CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. 한 행이 리드 한 명이고 첫 줄은 열 이름이며 순서는 자유, 없는 열은 빈 값입니다. 양식에 없는 열 이름이나 같은 열이 두 번 있으면 오타를 잡으려고 파일 전체를 거절합니다.
+
+| 열 이름 | 들어가는 곳 | 값 규칙 |
+| --- | --- | --- |
+| 회사명 | `companyName` | 필수, 150자 이하 |
+| 이름 | `name` | 50자 이하 |
+| 직함 | `title` | 50자 이하 |
+| 연락 채널 | `contactChannel` | `SalesLeadContactChannel` |
+| 연락처 | `contact` | 255자 이하. 중복 판정에 씀 |
+| 출처 | `source` | `SalesLeadSource` |
+| 카테고리 | `category` | `SalesLeadCategory` |
+| 웹사이트 | `websiteUrl` | 2048자 이하 |
+| 사업자등록번호 | `businessNumber` | 20자 이하, 받은 그대로 |
+| 단계 | `stage` | `SalesLeadStage`, 비우면 발굴 |
+| 다음 액션일 | `nextActionDate` | 날짜 |
+| 다음 액션 | `nextAction` | 100자 이하 |
+| 메모 | `memo` | 10,000자 이하 |
+| 컨택일 | 컨택 기록의 `contactedDate` | 날짜. 컨택 기록이 있는데 비면 올린 날. 기록이 없으면 버림 |
+| 컨택 기록 | 컨택 기록의 `content` | 10,000자 이하. 있으면 기록 하나를 만듦 |
+
+- 선택지 열은 enum의 `desc`(화면 라벨, 예: `미팅·제안`)나 `name`(예: `MEETING`)을 받습니다.
+- 날짜는 `2025-11-14`, `2025.11.14`, `2025/11/14`를 받습니다. 엑셀이 저장하며 구분자를 바꾸는 일이 있어서입니다. 두 자리 연도는 받지 않습니다.
+- 칸의 앞뒤 공백은 지우고 빈 칸은 없는 값입니다. 모든 칸이 빈 행은 건너뜁니다. 리드 행은 2,000개까지입니다.
+- 인코딩은 UTF-8로 읽어 보고 아니면 엑셀 기본 저장인 MS949(EUC-KR 포함)로 읽습니다. UTF-8의 BOM은 지웁니다.
+- 오류 message의 행 번호는 헤더를 1행으로 센 CSV 레코드 순서입니다. 칸 안 줄바꿈이 있으면 엑셀의 줄 번호와 다를 수 있습니다.
+- 양식 파일은 프런트의 정적 파일로 둡니다.
+
 ### 광고 성과 리포트 CSV
 
 `.../products/{contractProductId}/report.csv`(사용자·관리자)는 성공 응답 봉투 없이 `text/csv; charset=UTF-8` 본문을 돌려줍니다. 엑셀이 UTF-8로 열도록 맨 앞에 BOM을 붙이고 `Content-Disposition: attachment`로 내려받게 합니다. 파일 다운로드라 JSON으로 감싸면 브라우저가 그대로 저장할 수 없기 때문입니다. 오류는 다른 API와 같은 JSON 오류 응답입니다(결정일: 2026-11-19, LC-3647 / 리뷰 상태: 팀 리뷰 필요). 경로와 상태 코드는 [REST API 설계의 광고 성과 리포트](rest-api-design.md#광고-성과-리포트)에 있습니다.
@@ -371,6 +408,7 @@ Controller는 외부 `page`에서 1을 빼 API Service에 전달합니다. core�
 | `GET /api/v1/admin/general-members` | `status`, `joinedFrom`, `joinedTo`, `role`(`USER`·`MENTOR`·`ADMIN`). `sort`는 받지 않습니다([관리자 회원 조회](#관리자-회원-조회) 참고) | 닉네임, 이메일 |
 | `GET /api/v1/admin/company-members` | `status`, `joinedFrom`, `joinedTo` | 회사명, 담당자 이름 |
 | `GET /api/v1/admin/advertisement-inquiries` | `inquiryType`, `campaignCode`, `status`(여러 값), `memberType`, `inflowChannel`, `companyNameSource`, `createdFrom`, `createdTo`. `sort`는 받지 않습니다([B2B 광고 문의](#b2b-광고-문의) 참고) | 없음 |
+| `GET /api/v1/admin/sales-leads` | `stage`(`SalesLeadStage`). `sort`는 받지 않습니다([영업 리드](#영업-리드) 참고) | 회사명, 담당자 이름, 연락처 |
 
 - `visibility`는 게시 상태 네 값을 둘로 접습니다. `PUBLISHED`만 `VISIBLE`이고 나머지는 `HIDDEN`입니다.
 - 사이드·스터디 모집글 목록은 임시저장을 싣지 않으므로 `HIDDEN`은 운영자가 숨긴 모집글입니다. 항목에는 작성자 `authorUserId`와 프로필 닉네임 `authorNickname`(프로필이 없으면 `null`)을 싣고, 조회·북마크·댓글 수를 함께 줍니다. 상세·수정·삭제 API는 아직 두지 않았습니다.

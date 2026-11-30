@@ -2,7 +2,7 @@
 
 - 상태: Accepted
 - 결정일: 2026-08-27
-- 최종 변경일: 2026-11-24
+- 최종 변경일: 2026-11-30
 - 적용 범위: `ogonggo-api-user`, `ogonggo-api-admin`
 - 예상 독자: 사용자·관리자 API를 개발하거나 연동하는 팀원
 - 리뷰 상태: 팀 리뷰 필요
@@ -271,6 +271,28 @@ PATCH /api/v1/admin/feature-flags/{key}        관리자 콘솔 켜기·끄기
 - 켜고 끄기는 본문 `{ "enabled": true }` 하나만 받는 PATCH입니다. 관리자 id를 `updated_by`에 남기고 200과 `data: null`로 응답하며(3절), 바뀐 값은 목록을 다시 조회해 확인합니다. 같은 요청을 반복해도 결과가 같습니다. 이미 그 값이어도 바꾼 관리자는 요청한 관리자로 남습니다. `enabled`가 없거나 참·거짓이 아니면 400 `BAD_REQUEST`, 없는 key는 404 `FEATURE_FLAG_NOT_FOUND`입니다. 설명과 key는 바꿀 수 없습니다.
 - 새 플래그를 등록하는 API는 두지 않습니다. 플래그는 코드가 그 key를 읽어야 효과가 있어서 새 플래그에는 어차피 클라이언트 배포가 따릅니다. 어드민에서 만들면 오타 난 key가 아무 효과 없이 남습니다. 새 플래그는 그 플래그를 쓰는 기능의 PR에 `insert` SQL로 넣습니다.
 - 응답 계약은 [API 성공 응답의 기능 플래그](api-response.md#기능-플래그)를 따릅니다.
+
+### 영업 리드
+
+```text
+GET    /api/v1/admin/sales-leads                                   목록
+GET    /api/v1/admin/sales-leads/stage-counts                      단계 탭 숫자
+GET    /api/v1/admin/sales-leads/{salesLeadId}                     상세(메모·컨택 기록 포함)
+POST   /api/v1/admin/sales-leads                                   추가
+PUT    /api/v1/admin/sales-leads/{salesLeadId}                     수정
+DELETE /api/v1/admin/sales-leads/{salesLeadId}                     삭제
+POST   /api/v1/admin/sales-leads/{salesLeadId}/activities          컨택 기록 추가
+DELETE /api/v1/admin/sales-leads/{salesLeadId}/activities/{activityId}  컨택 기록 삭제
+POST   /api/v1/admin/sales-leads/csv-import                        CSV 업로드(multipart `file`)
+```
+
+- 결정일: 2026-11-30 (LC-3686) / 리뷰 상태: 팀 리뷰 필요
+- 운영자가 영업 대상 담당자를 관리하는 관리자 콘솔 기능입니다. 리드 하나가 담당자 한 명이며 세일즈·고객사·오공고 기업 회원과 연관을 두지 않습니다. 회사도 글자로만 둡니다.
+- 수정은 PUT으로 리드 정보를 통째로 바꿉니다. 수정 폼이 모든 칸을 함께 저장하고, 다음 액션일처럼 날짜·선택지 칸도 비울 수 있어야 해서 3절의 PUT 조건(전체 교체가 실제로 필요할 때)에 해당합니다. 단계 이동도 같은 PUT입니다. 단계 사이에 전이 규칙이 없어 명령 경로를 두지 않습니다(4절).
+- 추가는 회사명·담당자 이름·단계가 필수이고, 수정은 CSV로 만든 회사만 있는 리드를 고칠 수 있게 이름을 비울 수 있습니다. 추가는 같은 연락처의 리드가 있어도 막지 않습니다.
+- 컨택 기록은 고치는 경로 없이 지우고 다시 씁니다. 다른 리드의 기록 식별자를 보내면 없는 기록과 같이 404 `SALES_LEAD_ACTIVITY_NOT_FOUND`입니다.
+- CSV 업로드는 정해진 양식만 받습니다. 한 행이라도 잘못되면 아무것도 넣지 않고 400 `BAD_REQUEST`의 message에 `[file] 3행 연락 채널: ...`처럼 모든 문제를 담습니다(앞 50건, 나머지는 건수만). 가져오기 내역과 되돌리기가 없어 일부만 들어가는 일을 막기 위해서입니다. 연락처가 같은 리드(대소문자 무시)가 이미 있거나 파일 앞 행과 같으면 그 행은 건너뜁니다. 리드 여러 건을 만들지만 하나를 가리킬 식별자가 없어 201이 아니라 200과 `{ createdCount, skippedCount }`로 응답합니다. 양식은 [API 성공 응답의 영업 리드](api-response.md#영업-리드)에 있습니다.
+- 업로드 파일 크기는 관리자 API의 multipart 기본 한도(1MB)를 따르며 넘으면 400 `BAD_REQUEST`입니다. 2,000행을 넣기에 충분하다고 보았습니다.
 
 ### 광고 문의
 
