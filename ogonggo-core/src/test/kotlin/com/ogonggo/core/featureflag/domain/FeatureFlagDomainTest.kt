@@ -11,7 +11,7 @@ class FeatureFlagDomainTest {
 
     @Test
     fun `key는 소문자 snake_case여야 한다`() {
-        listOf("ad_report_cost_efficiency", "flag", "flag_2", "a1_b2").forEach { key ->
+        listOf("ad_report_cost_efficiency", "ad_report_source_breakdown", "flag", "flag_2", "a1_b2").forEach { key ->
             assertEquals(key, FeatureFlag(flagKey = key, enabled = true, description = "설명").flagKey)
         }
 
