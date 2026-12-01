@@ -2,7 +2,6 @@ package com.ogonggo.core.contentdailystat.implement
 
 import com.ogonggo.core.contentdailystat.implement.dto.CompanyPostDailyMetricDto
 import com.ogonggo.core.contentdailystat.implement.dto.CompanyPostMetricDto
-import com.ogonggo.core.contentdailystat.persistence.CardImpressionStartRepository
 import com.ogonggo.core.contentdailystat.persistence.ContentDailyStatQueryRepository
 import com.ogonggo.core.contentevent.domain.ContentEvent
 import com.ogonggo.core.contentevent.domain.ContentEventSource
@@ -28,7 +27,6 @@ import java.time.LocalDateTime
     ContentMetricReader::class,
     ContentDailyStatManager::class,
     ContentDailyStatQueryRepository::class,
-    CardImpressionStartRepository::class,
 )
 internal class CompanyPostMetricReaderPersistenceTest @Autowired constructor(
     private val companyPostMetricReader: CompanyPostMetricReader,
@@ -321,6 +319,28 @@ internal class CompanyPostMetricReaderPersistenceTest @Autowired constructor(
 
         // then
         assertEquals(emptyList<CompanyPostMetricDto>(), result.posts)
+    }
+
+    @Test
+    fun `공고 카드 노출 수집 시작일은 일별 집계와 원본 가운데 이른 날이고 광고 노출과 조회는 세지 않는다`() {
+        // given
+        val today = DAY.plusDays(5)
+        // 광고 노출과 조회는 더 이른 날에 있어도 수집 시작일이 아니다.
+        saveEvent(ContentEventType.IMPRESSION, ContentEventTargetType.JOB, JOB_ID, DAY.minusDays(4).atTime(9, 0), exposureId = EXPOSURE_ID)
+        saveEvent(ContentEventType.VIEW, ContentEventTargetType.JOB, JOB_ID, DAY.minusDays(4).atTime(9, 1), exposureId = null)
+        val noCardImpression = companyPostMetricReader.read(listOf(jobTarget), DAY, today, today = today).cardImpressionCollectedSince
+        // 집계한 날의 첫 카드 노출
+        saveEvent(ContentEventType.CARD_IMPRESSION, ContentEventTargetType.JOB, JOB_ID, DAY.atTime(10, 0), exposureId = null)
+        contentDailyStatManager.rebuild(DAY, today)
+        val fromStats = companyPostMetricReader.read(listOf(jobTarget), DAY, today, today = today).cardImpressionCollectedSince
+        // 아직 집계하지 않은 더 이른 날의 원본
+        saveEvent(ContentEventType.CARD_IMPRESSION, ContentEventTargetType.JOB, JOB_ID, DAY.minusDays(2).atTime(10, 0), exposureId = null)
+        val fromRaw = companyPostMetricReader.read(listOf(jobTarget), DAY, today, today = today).cardImpressionCollectedSince
+
+        // then
+        assertNull(noCardImpression)
+        assertEquals(DAY, fromStats)
+        assertEquals(DAY.minusDays(2), fromRaw)
     }
 
     /** 채용공고 JOB_ID는 광고 노출 2, 카드 노출 3, 조회 1, 지원하기 클릭 1이다. 같은 번호의 부트캠프는 카드 노출 1뿐이다. */

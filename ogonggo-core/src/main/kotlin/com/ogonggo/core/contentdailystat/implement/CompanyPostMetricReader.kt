@@ -4,7 +4,6 @@ import com.ogonggo.core.contentdailystat.implement.dto.CompanyPostDailyMetricDto
 import com.ogonggo.core.contentdailystat.implement.dto.CompanyPostMetricDto
 import com.ogonggo.core.contentdailystat.implement.dto.CompanyPostMetricSheetDto
 import com.ogonggo.core.contentdailystat.implement.dto.ContentMetricScope
-import com.ogonggo.core.contentdailystat.persistence.CardImpressionStartRepository
 import com.ogonggo.core.contentevent.domain.ContentEventTargetType
 import org.springframework.stereotype.Component
 import java.time.LocalDate
@@ -19,7 +18,6 @@ import java.time.temporal.ChronoUnit
 @Component
 class CompanyPostMetricReader internal constructor(
     private val contentMetricReader: ContentMetricReader,
-    private val cardImpressionStartRepository: CardImpressionStartRepository,
 ) {
 
     companion object {
@@ -41,7 +39,7 @@ class CompanyPostMetricReader internal constructor(
      */
     fun read(posts: List<Post>, from: LocalDate?, to: LocalDate?, today: LocalDate): CompanyPostMetricSheetDto {
         val last = minOf(to ?: today, today)
-        val collectedSince = cardImpressionStartRepository.findFirstDate()
+        val collectedSince = contentMetricReader.readCardImpressionSince()
         val first = from ?: maxOf(minOf(collectedSince ?: contentMetricReader.readCollectedSince(today), last), last.minusDays(MAX_DAYS - 1L))
         require(!first.isAfter(last)) { "시작일은 종료일보다 늦을 수 없습니다." }
         require(ChronoUnit.DAYS.between(first, last) < MAX_DAYS) { "읽는 기간은 ${MAX_DAYS}일을 넘을 수 없습니다." }
