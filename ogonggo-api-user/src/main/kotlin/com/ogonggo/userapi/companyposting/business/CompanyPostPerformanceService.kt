@@ -15,6 +15,7 @@ import com.ogonggo.userapi.user.implement.requireActive
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
 /**
  * 기업회원이 자기 채용공고와 부트캠프의 성과(노출, 조회, 지원하기 클릭)를 읽는다.
@@ -35,6 +36,9 @@ class CompanyPostPerformanceService(
         val today = LocalDate.now(clock)
         if (from != null && (from.isAfter(today) || (to != null && from.isAfter(to)))) {
             throw BusinessException(UserApiErrorCode.BAD_REQUEST, "시작일은 종료일이나 오늘보다 늦을 수 없습니다.")
+        }
+        if (from != null && ChronoUnit.DAYS.between(from, minOf(to ?: today, today)) >= CompanyPostMetricReader.MAX_DAYS) {
+            throw BusinessException(UserApiErrorCode.BAD_REQUEST, "읽는 기간은 ${CompanyPostMetricReader.MAX_DAYS}일을 넘을 수 없습니다.")
         }
         val ownedJobIds = ownedJobIds(userId, jobIds.distinct())
         val ownedBootcampIds = ownedBootcampIds(userId, bootcampIds.distinct())
@@ -73,8 +77,13 @@ class CompanyPostPerformanceService(
         return bootcampIds.filter { it in owned }
     }
 
-    private fun itemOf(metric: CompanyPostMetricDto) =
-        CompanyPostPerformanceItem(metric.targetId, metric.impressions, metric.views, metric.ctaClicks)
+    private fun itemOf(metric: CompanyPostMetricDto) = CompanyPostPerformanceItem(
+        id = metric.targetId,
+        impressions = metric.impressions,
+        views = metric.views,
+        ctaClicks = metric.ctaClicks,
+        daily = metric.daily.map { CompanyPostPerformanceDaily(it.date, it.impressions, it.views, it.ctaClicks) },
+    )
 
     private fun verifyCompany(userId: Long) {
         val account = userReader.read(userId)

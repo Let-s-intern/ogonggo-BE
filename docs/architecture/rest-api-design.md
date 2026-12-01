@@ -598,9 +598,11 @@ GET /api/v1/users/me/posting-performance?jobIds=&bootcampIds=&from=&to=
 
 - 결정일: 2026-12-01 (LC-3695) / 리뷰 상태: 팀 리뷰 필요
 - 기업회원 대시보드가 보이는 최근 공고 몇 건의 노출, 조회, 지원하기 클릭을 읽는 조회입니다. `/users/me/jobs` 목록 응답에 칸을 더하지 않은 것은 목록이 한 번에 100건을 받아 단계를 세는데 성과는 보이는 몇 건에만 필요하기 때문입니다. 읽을 공고 번호를 `jobIds`, `bootcampIds`(쉼표로 구분, 각각 20개까지)로 보냅니다.
-- 채용공고와 부트캠프는 번호가 따로 매겨져 있어 같은 번호가 있을 수 있으므로 응답도 `jobs`, `bootcamps`로 나눕니다. 각 항목은 `id`, `impressions`, `views`, `ctaClicks`입니다. 지원 전환율은 `ctaClicks` 나누기 `views`로 클라이언트가 계산합니다.
+- 채용공고와 부트캠프는 번호가 따로 매겨져 있어 같은 번호가 있을 수 있으므로 응답도 `jobs`, `bootcamps`로 나눕니다. 각 항목은 `id`, `impressions`, `views`, `ctaClicks`, `daily`입니다. 지원 전환율은 `ctaClicks` 나누기 `views`로 클라이언트가 계산합니다.
 - 본인이 올렸고 삭제하지 않은 공고만 읽습니다. 남의 공고, 삭제한 공고, 없는 번호는 오류 없이 결과에서 빠지며 응답으로 공고의 존재 여부를 알아낼 수 없습니다. 기업 회원이 아니면 403 `COMPANY_ROLE_REQUIRED`입니다.
 - `from`·`to`는 비우면 공고 카드 노출을 모으기 시작한 날(`impressionCollectedSince`)부터 오늘까지입니다. `to`가 오늘보다 뒤이면 오늘로 자릅니다. `from`이 `to`나 오늘보다 늦으면 400 `BAD_REQUEST`입니다.
+- 읽는 기간은 31일까지입니다(LC-3697). `from`을 비웠을 때 수집 시작일부터 오늘까지가 31일보다 길면 오늘에서 거슬러 31일만 읽고, `from`을 직접 보냈는데 `to`(없으면 오늘)까지가 31일을 넘으면 400 `BAD_REQUEST`입니다. 응답의 `from`·`to`가 실제로 읽은 기간입니다. 일별 값이 공고 수만큼 곱해져 응답에 실리기 때문에 둔 상한입니다.
+- 항목마다 `daily`(LC-3697)가 읽은 기간의 모든 날짜를 오래된 날부터 `date`, `impressions`, `views`, `ctaClicks`로 줍니다. 이벤트가 없는 날도 0으로 있어 클라이언트가 빈 날을 채우지 않아도 됩니다. `impressions`는 `impressionCollectedSince`보다 앞 날짜가 null입니다. `views`와 `ctaClicks`는 `daily`의 합이고, `impressions`는 null이 아닐 때 `daily` 노출의 합입니다. 기간이 수집 시작일 앞에 걸치면 항목의 `impressions`는 null이지만 `daily`의 수집 시작일 이후 날짜에는 노출이 있습니다.
 - `impressions`는 이 공고를 대상으로 한 광고 노출과 광고가 아닌 자리의 공고 카드 노출(`CARD_IMPRESSION`)의 합이고 광고 리포트의 공고 전체 열과 같은 정의입니다. `from`이 `impressionCollectedSince`보다 앞이면 그 앞날의 노출을 센 적이 없어 null이며 0과 다릅니다. 조회와 지원하기 클릭은 값을 줍니다.
 
 ### 관리자 부트캠프 전체 수정

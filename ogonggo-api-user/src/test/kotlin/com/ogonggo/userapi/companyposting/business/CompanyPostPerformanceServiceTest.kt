@@ -3,6 +3,7 @@ package com.ogonggo.userapi.companyposting.business
 import com.ogonggo.core.bootcamp.domain.Bootcamp
 import com.ogonggo.core.bootcamp.implement.BootcampReader
 import com.ogonggo.core.contentdailystat.implement.CompanyPostMetricReader
+import com.ogonggo.core.contentdailystat.implement.dto.CompanyPostDailyMetricDto
 import com.ogonggo.core.contentdailystat.implement.dto.CompanyPostMetricDto
 import com.ogonggo.core.contentdailystat.implement.dto.CompanyPostMetricSheetDto
 import com.ogonggo.core.contentevent.domain.ContentEventTargetType
@@ -75,8 +76,8 @@ class CompanyPostPerformanceServiceTest {
         val result = service.getPerformance(USER_ID, listOf(7L), listOf(7L), FROM, TO)
 
         // then
-        assertEquals(CompanyPostPerformanceItem(7L, 10L, 4L, 1L), result.jobs.single())
-        assertEquals(CompanyPostPerformanceItem(7L, null, 9L, 3L), result.bootcamps.single())
+        assertEquals(CompanyPostPerformanceItem(7L, 10L, 4L, 1L, emptyList()), result.jobs.single())
+        assertEquals(CompanyPostPerformanceItem(7L, null, 9L, 3L, emptyList()), result.bootcamps.single())
         assertEquals(COLLECTED_SINCE, result.impressionCollectedSince)
         assertEquals(FROM to TO, result.from to result.to)
     }
@@ -130,6 +131,58 @@ class CompanyPostPerformanceServiceTest {
         // then
         assertEquals(emptyList<CompanyPostPerformanceItem>(), result.jobs + result.bootcamps)
         assertEquals(COLLECTED_SINCE, result.impressionCollectedSince)
+    }
+
+    @Test
+    fun `공고마다 일별 값을 그대로 주고 조회와 지원하기 클릭 합계는 일별 값의 합과 같다`() {
+        // given
+        givenAccount(UserRole.COMPANY)
+        val owned = job(1L, USER_ID)
+        Mockito.`when`(jobReader.readAllIncludingDeleted(listOf(1L))).thenReturn(listOf(owned))
+        val daily = listOf(
+            CompanyPostDailyMetricDto(LocalDate.of(2026, 12, 1), null, 2, 1),
+            CompanyPostDailyMetricDto(LocalDate.of(2026, 12, 2), 10, 3, 0),
+            CompanyPostDailyMetricDto(LocalDate.of(2026, 12, 3), 0, 0, 0),
+        )
+        val posts = listOf(CompanyPostMetricReader.Post(ContentEventTargetType.JOB, 1L))
+        givenSheet(posts, CompanyPostMetricDto(ContentEventTargetType.JOB, 1L, null, views = 5, ctaClicks = 1, daily = daily))
+
+        // when
+        val item = service.getPerformance(USER_ID, listOf(1L), emptyList(), FROM, TO).jobs.single()
+
+        // then
+        assertEquals(
+            listOf(
+                CompanyPostPerformanceDaily(LocalDate.of(2026, 12, 1), null, 2, 1),
+                CompanyPostPerformanceDaily(LocalDate.of(2026, 12, 2), 10, 3, 0),
+                CompanyPostPerformanceDaily(LocalDate.of(2026, 12, 3), 0, 0, 0),
+            ),
+            item.daily,
+        )
+        assertEquals(item.views, item.daily.sumOf { it.views })
+        assertEquals(item.ctaClicks, item.daily.sumOf { it.ctaClicks })
+    }
+
+    @Test
+    fun `읽는 기간이 31일을 넘으면 400이고 31일까지는 읽는다`() {
+        // given
+        givenAccount(UserRole.COMPANY)
+        val sheet = CompanyPostMetricSheetDto(TODAY.minusDays(30), TODAY, COLLECTED_SINCE, emptyList())
+        Mockito.`when`(companyPostMetricReader.read(emptyList(), TODAY.minusDays(30), null, TODAY)).thenReturn(sheet)
+
+        // when
+        val tooLong = assertThrows(BusinessException::class.java) {
+            service.getPerformance(USER_ID, emptyList(), emptyList(), TODAY.minusDays(31), null)
+        }
+        val tooLongWithTo = assertThrows(BusinessException::class.java) {
+            service.getPerformance(USER_ID, emptyList(), emptyList(), TODAY.minusDays(40), TODAY.minusDays(8))
+        }
+        val allowed = service.getPerformance(USER_ID, emptyList(), emptyList(), TODAY.minusDays(30), null)
+
+        // then
+        assertEquals(UserApiErrorCode.BAD_REQUEST, tooLong.errorCode)
+        assertEquals(UserApiErrorCode.BAD_REQUEST, tooLongWithTo.errorCode)
+        assertEquals(TODAY.minusDays(30), allowed.from)
     }
 
     @Test
@@ -199,7 +252,7 @@ class CompanyPostPerformanceServiceTest {
     }
 
     private fun metric(type: ContentEventTargetType, id: Long, impressions: Long?, views: Long, ctaClicks: Long) =
-        CompanyPostMetricDto(type, id, impressions, views, ctaClicks)
+        CompanyPostMetricDto(type, id, impressions, views, ctaClicks, daily = emptyList())
 
     private fun job(id: Long, ownerUserId: Long, deleted: Boolean = false): Job {
         val job = Mockito.mock(Job::class.java)
