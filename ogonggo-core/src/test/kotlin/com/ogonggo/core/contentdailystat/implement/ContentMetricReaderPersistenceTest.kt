@@ -49,6 +49,28 @@ internal class ContentMetricReaderPersistenceTest @Autowired constructor(
     }
 
     @Test
+    fun `공고 카드 노출은 오늘 칸에서도 일별 집계와 같은 값이고 광고 노출 칸에 들어가지 않는다`() {
+        // given
+        val target = ContentMetricScope.Target(ContentEventTargetType.JOB, JOB_ID)
+        save(card(at(9, 0)))
+        save(card(at(9, 30)))
+        save(card(at(10, 0), browser = "b"))
+        save(view(at(11, 0)))
+
+        // when
+        val today = contentMetricReader.read(target, DAY, DAY, today = DAY).period
+        contentDailyStatManager.rebuild(DAY, DAY.plusDays(1))
+        val aggregated = contentMetricReader.read(target, DAY, DAY, today = DAY.plusDays(1)).period
+        val adScope = contentMetricReader.read(scope, DAY, DAY, today = DAY.plusDays(1)).period
+
+        // then
+        assertEquals(3L to 2L, today.cardImpressions to today.uniqueCardImpressions)
+        assertEquals(today.cardImpressions to today.uniqueCardImpressions, aggregated.cardImpressions to aggregated.uniqueCardImpressions)
+        assertEquals(0L to 0L, today.impressions to today.uniqueImpressions)
+        assertEquals(0L to 0L, adScope.cardImpressions to adScope.uniqueCardImpressions)
+    }
+
+    @Test
     fun `다른 노출로 연 조회와 비회원 키의 조회도 범위 밖이면 직전 조회로만 보고 회원 키 조회와 한 방문자로 가른다`() {
         // given
         save(view(at(10, 0), exposureId = OTHER_EXPOSURE_ID, browser = "a"))
@@ -150,6 +172,19 @@ internal class ContentMetricReaderPersistenceTest @Autowired constructor(
         userId = userId,
         visitorId = browser,
         source = source,
+        scrollPercent = null,
+        durationMs = null,
+        occurredAt = occurredAt,
+    )
+
+    private fun card(occurredAt: LocalDateTime, browser: String = "a") = ContentEvent(
+        eventType = ContentEventType.CARD_IMPRESSION,
+        targetType = ContentEventTargetType.JOB,
+        targetId = JOB_ID,
+        exposureId = null,
+        userId = null,
+        visitorId = browser,
+        source = ContentEventSource.LIST,
         scrollPercent = null,
         durationMs = null,
         occurredAt = occurredAt,

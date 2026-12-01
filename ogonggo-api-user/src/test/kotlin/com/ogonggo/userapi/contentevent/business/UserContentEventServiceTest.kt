@@ -94,6 +94,38 @@ class UserContentEventServiceTest {
         Mockito.verifyNoInteractions(publisher)
     }
 
+    /** 상한은 요청 수로 센다. 카드 40장의 노출 이벤트는 10건씩 4요청이라 모두 가드를 지나 저장된다. */
+    @Test
+    fun `카드 40장의 노출 이벤트를 10건씩 4요청으로 보내면 모두 저장한다`() {
+        // given
+        val batches = (1..40).map { cardImpression(it.toLong()) }.chunked(10)
+        batches.forEach { batch ->
+            val dtos = batch.map(::toDto)
+            Mockito.`when`(validator.filterStorable(dtos, NOW)).thenReturn(dtos)
+            Mockito.`when`(reader.filterCountableViews(dtos, NOW)).thenReturn(emptyList())
+        }
+
+        // when
+        batches.forEach { service.collect(null, command().copy(events = it)) }
+
+        // then
+        batches.forEach { Mockito.verify(appender).appendAll(it.map(::toDto), NOW) }
+        Mockito.verifyNoInteractions(publisher)
+    }
+
+    private fun cardImpression(targetId: Long) =
+        CollectContentEventCommand(ContentEventType.CARD_IMPRESSION, ContentEventTargetType.JOB, targetId, null, ContentEventSource.LIST, null, null)
+
+    private fun toDto(command: CollectContentEventCommand) = ContentEventAppendDto(
+        eventType = command.type,
+        targetType = command.targetType,
+        targetId = command.targetId,
+        exposureId = command.exposureId,
+        userId = null,
+        visitorId = "5f0c2e9e-1b7a-4c1e-9a43-0d2f3b6c7a11",
+        source = command.source,
+    )
+
     private val requested = dto(ContentEventTargetType.JOB, 15818L)
 
     private fun dto(targetType: ContentEventTargetType, targetId: Long) = ContentEventAppendDto(

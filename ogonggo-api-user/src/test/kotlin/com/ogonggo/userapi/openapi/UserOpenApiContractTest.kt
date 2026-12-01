@@ -295,11 +295,12 @@ class UserOpenApiContractTest @Autowired constructor(
         assertTrue(operation.at("/responses/202").isObject)
         assertTrue(operation.at("/responses/202/content").isMissingNode)
         assertTrue(operation.at("/responses/400/description").asText().startsWith("BAD_REQUEST"))
+        assertTrue(operation.at("/responses/400/description").asText().contains("알 수 없는 이벤트 종류"))
         assertEquals(36, request.at("/properties/visitorId/maxLength").asInt())
         assertEquals(1, request.at("/properties/events/minItems").asInt())
         assertEquals(20, request.at("/properties/events/maxItems").asInt())
         assertEquals(
-            setOf("VIEW", "CTA_CLICK", "SCROLL", "IMPRESSION", "AD_CLICK", "SHARE"),
+            setOf("VIEW", "CTA_CLICK", "SCROLL", "IMPRESSION", "AD_CLICK", "SHARE", "CARD_IMPRESSION"),
             event.at("/properties/type/enum").map { it.asText() }.toSet(),
         )
         assertEquals(

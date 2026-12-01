@@ -1,5 +1,6 @@
 package com.ogonggo.userapi.contentevent.implement
 
+import com.ogonggo.userapi.contentevent.presentation.request.CreateContentEventsRequest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -55,6 +56,31 @@ class ContentEventRequestGuardTest {
         assertTrue(guard.isAllowed(VISITOR_ID, IP, BROWSER))
     }
 
+    /**
+     * 웹은 공고 카드 노출을 10건씩 묶어 보낸다. 카드 40장이면 4요청이고 상한은 요청 수로 센다(이벤트 수가 아니다).
+     * 한 페이지 조회마다 카드 노출 이벤트가 40건이어도 한 분에 열다섯 페이지는 상한 안이다.
+     */
+    @Test
+    fun `카드가 40장인 페이지의 노출 이벤트는 10건씩 4요청이라 방문자 상한에 닿지 않는다`() {
+        // given
+        val guard = ContentEventRequestGuard(clockAt(START))
+        val requestsPerPage = (CARDS_PER_PAGE + EVENTS_PER_REQUEST - 1) / EVENTS_PER_REQUEST
+        val pagesPerMinute = ContentEventRequestGuard.MAX_REQUESTS_PER_VISITOR / requestsPerPage
+
+        // when
+        val onePage = (1..requestsPerPage).map { guard.isAllowed(VISITOR_ID, IP, BROWSER) }
+        val restOfMinute = (1 until pagesPerMinute).flatMap { (1..requestsPerPage).map { guard.isAllowed(VISITOR_ID, IP, BROWSER) } }
+        val overflow = guard.isAllowed(VISITOR_ID, IP, BROWSER)
+
+        // then
+        assertEquals(4, requestsPerPage)
+        assertTrue(EVENTS_PER_REQUEST <= CreateContentEventsRequest.MAX_EVENTS)
+        assertTrue(onePage.all { it })
+        assertEquals(15, pagesPerMinute)
+        assertTrue(restOfMinute.all { it })
+        assertFalse(overflow)
+    }
+
     @Test
     fun `같은 IP가 1분에 상한을 넘게 보내면 방문자가 달라도 받지 않는다`() {
         val guard = ContentEventRequestGuard(clockAt(START))
@@ -80,6 +106,8 @@ class ContentEventRequestGuardTest {
         const val VISITOR_ID = "5f0c2e9e-1b7a-4c1e-9a43-0d2f3b6c7a11"
         const val OTHER_VISITOR_ID = "6a1d3f0f-2c8b-4d2f-8b54-1e3a4c7d8b22"
         const val IP = "203.0.113.7"
+        const val CARDS_PER_PAGE = 40
+        const val EVENTS_PER_REQUEST = 10
         const val BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"
     }
 }

@@ -6,7 +6,8 @@ package com.ogonggo.core.contentdailystat.implement.dto
  * - 조회수는 같은 방문자가 같은 대상을 1분 안에 다시 연 것을 뺀 값이다.
  * - 순 방문자 수는 이 범위 안에서 센 값이라, 여러 범위를 더하면 같은 방문자가 두 번 셀 수 있다.
  * - 스크롤 도달 수는 상세를 연 순 방문자 중 그 깊이까지 내린 방문자 수다. 방문자마다 가장 깊이 내린 값으로 센다.
- * - 순 노출수([uniqueImpressions])는 같은 방문자가 같은 노출을 하루(KST)에 여러 번 봐도 한 번으로 센 노출수다. 날짜를 더하면 하루 한 번씩 센 값이 된다.
+ * - 광고 노출([impressions])과 공고 카드 노출([cardImpressions])은 따로 센다. 카드 노출은 광고가 아닌 자리에서 공고 카드가 보인 것이다.
+ * - 순 노출수([uniqueImpressions], [uniqueCardImpressions])는 같은 방문자가 같은 노출을 하루(KST)에 여러 번 봐도 한 번으로 센 노출수다. 날짜를 더하면 하루 한 번씩 센 값이 된다.
  */
 data class ContentMetricDto(
     val views: Long = 0,
@@ -26,6 +27,8 @@ data class ContentMetricDto(
     val impressions: Long = 0,
     val uniqueImpressions: Long = 0,
     val adClicks: Long = 0,
+    val cardImpressions: Long = 0,
+    val uniqueCardImpressions: Long = 0,
 ) {
     operator fun plus(other: ContentMetricDto) = ContentMetricDto(
         views = views + other.views,
@@ -45,6 +48,8 @@ data class ContentMetricDto(
         impressions = impressions + other.impressions,
         uniqueImpressions = uniqueImpressions + other.uniqueImpressions,
         adClicks = adClicks + other.adClicks,
+        cardImpressions = cardImpressions + other.cardImpressions,
+        uniqueCardImpressions = uniqueCardImpressions + other.uniqueCardImpressions,
     )
 
     /** 방문자 수로 세는 값(순 방문자·CTA 방문자·스크롤 도달)만 [exact]의 값으로 바꾼다. 더한 값으로는 낼 수 없는 값이다. */

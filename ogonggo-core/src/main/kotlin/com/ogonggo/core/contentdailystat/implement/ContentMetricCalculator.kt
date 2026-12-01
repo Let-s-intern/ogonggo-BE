@@ -45,16 +45,22 @@ internal object ContentMetricCalculator {
 
     fun statKeyOf(row: ContentEventRow) = ContentStatKey(row.targetType, row.targetId, row.exposureId, row.source)
 
-    /** 광고 노출·클릭 수와 순 노출수를 집계 행 키마다 묶는다. [uniqueImpressions]는 하루 범위로 센 값이어야 한다. */
+    /**
+     * 광고 노출·클릭 수, 공고 카드 노출 수와 순 노출수를 집계 행 키마다 묶는다.
+     * [uniqueImpressions]는 하루 범위로 센 값이어야 하고 광고 노출([ContentEventType.IMPRESSION])과 공고 카드 노출([ContentEventType.CARD_IMPRESSION])이 함께 들어 있다.
+     */
     fun adMetricsByKey(counts: List<ContentAdEventCount>, uniqueImpressions: List<ContentAdEventCount>): Map<ContentStatKey, ContentMetricDto> {
-        val unique = uniqueImpressions.groupBy(::keyOf).mapValues { (_, keyCounts) -> keyCounts.sumOf { it.count } }
+        val unique = uniqueImpressions.groupBy(::keyOf)
         val totals = counts.groupBy(::keyOf)
         return (totals.keys + unique.keys).associateWith { key ->
             val keyCounts = totals[key].orEmpty()
+            val keyUniques = unique[key].orEmpty()
             ContentMetricDto(
                 impressions = keyCounts.filter { it.eventType == ContentEventType.IMPRESSION }.sumOf { it.count },
-                uniqueImpressions = unique[key] ?: 0L,
+                uniqueImpressions = keyUniques.filter { it.eventType == ContentEventType.IMPRESSION }.sumOf { it.count },
                 adClicks = keyCounts.filter { it.eventType == ContentEventType.AD_CLICK }.sumOf { it.count },
+                cardImpressions = keyCounts.filter { it.eventType == ContentEventType.CARD_IMPRESSION }.sumOf { it.count },
+                uniqueCardImpressions = keyUniques.filter { it.eventType == ContentEventType.CARD_IMPRESSION }.sumOf { it.count },
             )
         }
     }

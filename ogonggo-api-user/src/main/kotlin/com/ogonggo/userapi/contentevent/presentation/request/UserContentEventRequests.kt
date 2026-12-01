@@ -37,11 +37,11 @@ data class CreateContentEventsRequest(
 
 data class ContentEventRequest(
     val type: ContentEventType,
-    @Schema(description = "VIEW·CTA_CLICK·SCROLL·SHARE는 필수. 대상 없는 배너의 IMPRESSION·AD_CLICK은 null")
+    @Schema(description = "VIEW·CTA_CLICK·SCROLL·SHARE·CARD_IMPRESSION은 필수(CARD_IMPRESSION은 JOB·BOOTCAMP만). 대상 없는 배너의 IMPRESSION·AD_CLICK은 null")
     val targetType: ContentEventTargetType?,
     @field:Positive
     val targetId: Long?,
-    @Schema(description = "광고 노출 식별자. IMPRESSION·AD_CLICK은 필수이고, 상세 이벤트는 광고로 들어왔을 때만 보낸다")
+    @Schema(description = "광고 노출 식별자. IMPRESSION·AD_CLICK은 필수이고, 상세 이벤트는 광고로 들어왔을 때만 보낸다. CARD_IMPRESSION에는 보내지 않는다")
     @field:Positive
     val exposureId: Long?,
     val source: ContentEventSource,

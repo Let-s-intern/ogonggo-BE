@@ -107,6 +107,53 @@ class ContentEventValidatorTest {
         assertEquals(listOf(matched, bannerClick, viewFromBanner), storable)
     }
 
+    @Test
+    fun `공고 카드 노출은 공개 중인 채용공고와 부트캠프만 저장한다`() {
+        // given
+        Mockito.`when`(jobReader.readPublished(HIDDEN_JOB_ID)).thenThrow(EntityNotFoundException(JobErrorCode.JOB_NOT_FOUND))
+        Mockito.`when`(bootcampReader.readPublic(MISSING_BOOTCAMP_ID, NOW))
+            .thenThrow(EntityNotFoundException(BootcampErrorCode.BOOTCAMP_NOT_FOUND))
+        val job = cardImpression(ContentEventTargetType.JOB, JOB_ID)
+        val hiddenJob = cardImpression(ContentEventTargetType.JOB, HIDDEN_JOB_ID)
+        val bootcamp = cardImpression(ContentEventTargetType.BOOTCAMP, BOOTCAMP_ID)
+        val missingBootcamp = cardImpression(ContentEventTargetType.BOOTCAMP, MISSING_BOOTCAMP_ID)
+
+        // when
+        val storable = validator.filterStorable(listOf(job, hiddenJob, bootcamp, missingBootcamp), NOW)
+
+        // then
+        assertEquals(listOf(job, bootcamp), storable)
+    }
+
+    @Test
+    fun `공고 카드 노출은 취준고민과 모집글이면 공개 중이어도 저장하지 않는다`() {
+        val concern = cardImpression(ContentEventTargetType.CONCERN, CONCERN_ID)
+        val post = cardImpression(ContentEventTargetType.RECRUITMENT_POST, POST_ID)
+        val job = cardImpression(ContentEventTargetType.JOB, JOB_ID)
+
+        assertEquals(listOf(job), validator.filterStorable(listOf(concern, post, job), NOW))
+        Mockito.verifyNoInteractions(concernReader, recruitmentPostReader)
+    }
+
+    @Test
+    fun `공고 카드 노출은 대상이 없거나 광고 노출 id가 붙었으면 저장하지 않는다`() {
+        // given
+        val jobPostingExposure = exposure(AdvertisementExposureTargetType.JOB, JOB_ID)
+        Mockito.`when`(exposureRepository.findByIdAndDeletedAtIsNull(AD_CARD_EXPOSURE_ID)).thenReturn(jobPostingExposure)
+        val noTarget = cardImpression(ContentEventTargetType.JOB, JOB_ID).copy(targetType = null, targetId = null)
+        val withExposure = cardImpression(ContentEventTargetType.JOB, JOB_ID).copy(exposureId = AD_CARD_EXPOSURE_ID)
+        val plain = cardImpression(ContentEventTargetType.JOB, JOB_ID)
+
+        // when
+        val storable = validator.filterStorable(listOf(noTarget, withExposure, plain), NOW)
+
+        // then
+        assertEquals(listOf(plain), storable)
+    }
+
+    private fun cardImpression(targetType: ContentEventTargetType, targetId: Long) =
+        view(targetType, targetId).copy(eventType = ContentEventType.CARD_IMPRESSION)
+
     private fun exposure(targetType: AdvertisementExposureTargetType?, targetId: Long?): AdvertisementExposure =
         Mockito.mock(AdvertisementExposure::class.java).also {
             Mockito.`when`(it.targetType).thenReturn(targetType)
@@ -128,6 +175,7 @@ class ContentEventValidatorTest {
         const val JOB_ID = 15818L
         const val OTHER_JOB_ID = 15819L
         const val HIDDEN_JOB_ID = 20L
+        const val BOOTCAMP_ID = 29L
         const val CONCERN_ID = 40L
         const val HIDDEN_CONCERN_ID = 41L
         const val POST_ID = 50L

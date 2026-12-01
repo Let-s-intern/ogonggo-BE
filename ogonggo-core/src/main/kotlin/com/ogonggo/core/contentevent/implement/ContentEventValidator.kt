@@ -26,6 +26,7 @@ class ContentEventValidator internal constructor(
      *
      * - 종류에 필요한 대상·노출이 없거나, 스크롤이 아닌데 스크롤 값이 있으면 버린다.
      * - 대상이 없거나 지금 사용자에게 보이지 않으면(게시 중이 아님) 버린다.
+     * - 공고 카드 노출은 채용공고·부트캠프가 대상이고 광고 노출이 없을 때만 남긴다. 취준고민·모집글이 대상이거나 광고 노출이 붙으면 버린다.
      * - 노출이 없거나 지워졌으면 버린다. 노출이 공고를 띄우는 광고 공고이면 이벤트의 대상과 같아야 한다.
      *
      * 한 요청 안에서 같은 대상·노출은 한 번만 읽는다.
@@ -44,6 +45,7 @@ class ContentEventValidator internal constructor(
         (event.targetType == null) == (event.targetId == null) &&
             (!event.eventType.requiresTarget || event.targetId != null) &&
             (!event.eventType.requiresExposure || event.exposureId != null) &&
+            event.eventType.accepts(event.targetType, event.exposureId) &&
             (event.eventType == ContentEventType.SCROLL || (event.scrollPercent == null && event.durationMs == null))
 
     private fun isVisible(targetType: ContentEventTargetType, targetId: Long, now: LocalDateTime): Boolean =
