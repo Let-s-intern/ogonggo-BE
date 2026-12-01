@@ -3,6 +3,7 @@ package com.ogonggo.userapi.companyposting.presentation
 import com.ogonggo.core.error.ForbiddenException
 import com.ogonggo.core.user.error.UserErrorCode
 import com.ogonggo.userapi.auth.implement.OgonggoTokenProvider
+import com.ogonggo.userapi.companyposting.business.CompanyPostPerformanceDaily
 import com.ogonggo.userapi.companyposting.business.CompanyPostPerformanceItem
 import com.ogonggo.userapi.companyposting.business.CompanyPostPerformanceResult
 import com.ogonggo.userapi.companyposting.business.CompanyPostPerformanceService
@@ -43,8 +44,8 @@ class CompanyPostPerformanceControllerTest @Autowired constructor(
                 from = FROM,
                 to = TO,
                 impressionCollectedSince = LocalDate.of(2026, 12, 2),
-                jobs = listOf(CompanyPostPerformanceItem(1L, 120L, 30L, 4L), CompanyPostPerformanceItem(2L, null, 7L, 0L)),
-                bootcamps = listOf(CompanyPostPerformanceItem(3L, 0L, 0L, 0L)),
+                jobs = listOf(CompanyPostPerformanceItem(1L, 120L, 30L, 4L, emptyList()), CompanyPostPerformanceItem(2L, null, 7L, 0L, emptyList())),
+                bootcamps = listOf(CompanyPostPerformanceItem(3L, 0L, 0L, 0L, emptyList())),
             ),
         )
 
@@ -63,6 +64,32 @@ class CompanyPostPerformanceControllerTest @Autowired constructor(
             .andExpect(jsonPath("$.data.jobs[0].ctaClicks").value(4))
             .andExpect(jsonPath("$.data.jobs[1].impressions").value(nullValue()))
             .andExpect(jsonPath("$.data.bootcamps[0].impressions").value(0))
+    }
+
+    @Test
+    fun `공고마다 일별 값을 날짜 순으로 주고 노출을 모르는 날은 null이다`() {
+        // given
+        val daily = listOf(
+            CompanyPostPerformanceDaily(LocalDate.of(2026, 12, 1), null, 2L, 1L),
+            CompanyPostPerformanceDaily(LocalDate.of(2026, 12, 2), 10L, 3L, 0L),
+            CompanyPostPerformanceDaily(LocalDate.of(2026, 12, 3), 0L, 0L, 0L),
+        )
+        Mockito.`when`(companyPostPerformanceService.getPerformance(USER_ID, listOf(1L), emptyList(), FROM, TO)).thenReturn(
+            CompanyPostPerformanceResult(FROM, TO, LocalDate.of(2026, 12, 2), listOf(CompanyPostPerformanceItem(1L, null, 5L, 1L, daily)), emptyList()),
+        )
+
+        // when
+        mockMvc.perform(get(PATH).param("jobIds", "1").param("from", "2026-12-01").param("to", "2026-12-03").with(authenticatedUser()))
+            // then
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.jobs[0].daily.length()").value(3))
+            .andExpect(jsonPath("$.data.jobs[0].daily[0].date").value("2026-12-01"))
+            .andExpect(jsonPath("$.data.jobs[0].daily[0].impressions").value(nullValue()))
+            .andExpect(jsonPath("$.data.jobs[0].daily[0].views").value(2))
+            .andExpect(jsonPath("$.data.jobs[0].daily[0].ctaClicks").value(1))
+            .andExpect(jsonPath("$.data.jobs[0].daily[1].impressions").value(10))
+            .andExpect(jsonPath("$.data.jobs[0].daily[2].date").value("2026-12-03"))
+            .andExpect(jsonPath("$.data.jobs[0].daily[2].impressions").value(0))
     }
 
     @Test

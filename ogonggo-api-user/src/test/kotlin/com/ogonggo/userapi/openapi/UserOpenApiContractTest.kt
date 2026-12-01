@@ -516,8 +516,12 @@ class UserOpenApiContractTest @Autowired constructor(
         assertEquals("date", performance.parameter("to").at("/schema/format").asText())
         assertFalse(performance.parameter("from")["required"].asBoolean())
         assertEquals(setOf("from", "to", "impressionCollectedSince", "jobs", "bootcamps"), response.fieldNames().asSequence().toSet())
-        assertEquals(setOf("id", "impressions", "views", "ctaClicks"), item.fieldNames().asSequence().toSet())
+        assertEquals(setOf("id", "impressions", "views", "ctaClicks", "daily"), item.fieldNames().asSequence().toSet())
         assertTrue(item.at("/impressions/nullable").asBoolean())
+        val daily = document.at("/components/schemas/CompanyPostPerformanceDailyResponse/properties")
+        assertEquals(setOf("date", "impressions", "views", "ctaClicks"), daily.fieldNames().asSequence().toSet())
+        assertEquals("date", daily.at("/date/format").asText())
+        assertTrue(daily.at("/impressions/nullable").asBoolean())
         assertTrue(response.at("/impressionCollectedSince/nullable").asBoolean())
     }
 
