@@ -301,6 +301,27 @@ POST   /api/v1/admin/sales-leads/csv-import                        CSV 업로드
 - CSV 업로드는 정해진 양식만 받습니다. 한 행이라도 잘못되면 아무것도 넣지 않고 400 `BAD_REQUEST`의 message에 `[file] 3행 연락 채널: ...`처럼 모든 문제를 담습니다(앞 50건, 나머지는 건수만). 가져오기 내역과 되돌리기가 없어 일부만 들어가는 일을 막기 위해서입니다. 연락처가 같은 리드(대소문자 무시)가 이미 있거나 파일 앞 행과 같으면 그 행은 건너뜁니다. 리드 여러 건을 만들지만 하나를 가리킬 식별자가 없어 201이 아니라 200과 `{ createdCount, skippedCount }`로 응답합니다. 양식은 [API 성공 응답의 영업 리드](api-response.md#영업-리드)에 있습니다.
 - 업로드 파일 크기는 관리자 API의 multipart 기본 한도(1MB)를 따르며 넘으면 400 `BAD_REQUEST`입니다. 2,000행을 넣기에 충분하다고 보았습니다.
 
+### 고객사
+
+```text
+GET    /api/v1/admin/customers                                     목록(검색 포함)
+GET    /api/v1/admin/customers/filter-counts                       필터 칩 숫자
+GET    /api/v1/admin/customers/{customerId}                        상세
+POST   /api/v1/admin/customers                                     추가(같은 회사 사람 추가 포함)
+PUT    /api/v1/admin/customers/{customerId}                        수정(고정 메모 포함)
+DELETE /api/v1/admin/customers/{customerId}                        삭제
+PUT    /api/v1/admin/customers/{customerId}/member-link            오공고 회원 연결
+DELETE /api/v1/admin/customers/{customerId}/member-link            오공고 회원 연결 끊기
+```
+
+- 결정일: 2026-12-01 (LC-3685) / 리뷰 상태: 팀 리뷰 필요
+- 운영자가 거래하는 고객사 담당자를 관리하는 관리자 콘솔 기능입니다. 한 행이 담당자 한 명이고 회사는 글자로만 둡니다. 영업 리드와 연관을 두지 않습니다. 리드가 고객사로 이어지는지, 타임라인을 리드 컨택 기록과 같이 둘지 정해지지 않아서입니다. 그래서 `마지막 컨택`은 늘 `null`이고 목록은 등록 역순만 지원합니다.
+- 검색은 새 경로 없이 목록의 `keyword`로, 같은 회사 사람 추가는 회사명을 채운 `POST`로 합니다. 같은 회사 담당자는 상세의 `sameCompanyCustomers`로 줍니다.
+- 수정은 리드와 같은 이유로 PUT으로 통째로 바꿉니다(3절). 담당 관리자(`managerUserId`)는 관리자 회원이어야 하며 아니면 400 `BAD_REQUEST`(`[managerUserId]`)입니다.
+- 삭제는 소프트 삭제이고 이미 삭제한 고객사여도 200입니다. 회원 연결도 함께 지웁니다.
+- 회원 연결은 담당자당 하나라 PUT이고 `{ "userId": 7 }`로 잇거나 바꿉니다. 끊기는 연결이 없어도 200입니다. 회원이 없거나 기업 회원이 아니면 404 `USER_NOT_FOUND`입니다. 리드와 달리 후보 아님은 두지 않습니다.
+- 오공고 가입·진행 중 딜·누적 거래액은 저장하지 않고 조회할 때 셉니다. 회사명은 법인 표기·공백을 빼고 견줘야 해 SQL로 거르지 않고, 삭제되지 않은 고객사를 전부 읽어 메모리에서 거르고 나눕니다. 고객사가 수십~수백 건이라 충분하다고 보았고, 천 건을 넘기면 정규화한 회사명 칼럼을 두는 쪽으로 바꿉니다. 응답 계약은 [API 성공 응답의 고객사](api-response.md#고객사)에 있습니다.
+
 ### 광고 문의
 
 ```text
