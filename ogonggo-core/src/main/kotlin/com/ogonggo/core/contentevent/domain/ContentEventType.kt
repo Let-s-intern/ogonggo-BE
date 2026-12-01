@@ -22,4 +22,13 @@ enum class ContentEventType(
     AD_CLICK(5, "광고 클릭", requiresTarget = false, requiresExposure = true),
     SHARE(6, "공유", requiresTarget = true, requiresExposure = false),
     CARD_IMPRESSION(7, "공고 카드 노출", requiresTarget = true, requiresExposure = false),
+    ;
+
+    /**
+     * 종류가 대상 종류·광고 노출에 거는 제약을 지키는지다. 필수 여부는 [requiresTarget], [requiresExposure]가 따로 본다.
+     * 공고 카드 노출은 채용공고나 부트캠프만 가리키고 광고 노출이 붙지 않는다.
+     */
+    fun accepts(targetType: ContentEventTargetType?, exposureId: Long?): Boolean =
+        this != CARD_IMPRESSION ||
+            (exposureId == null && (targetType == ContentEventTargetType.JOB || targetType == ContentEventTargetType.BOOTCAMP))
 }

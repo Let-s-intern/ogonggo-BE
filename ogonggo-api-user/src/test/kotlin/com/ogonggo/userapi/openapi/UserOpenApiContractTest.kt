@@ -299,7 +299,7 @@ class UserOpenApiContractTest @Autowired constructor(
         assertEquals(1, request.at("/properties/events/minItems").asInt())
         assertEquals(20, request.at("/properties/events/maxItems").asInt())
         assertEquals(
-            setOf("VIEW", "CTA_CLICK", "SCROLL", "IMPRESSION", "AD_CLICK", "SHARE"),
+            setOf("VIEW", "CTA_CLICK", "SCROLL", "IMPRESSION", "AD_CLICK", "SHARE", "CARD_IMPRESSION"),
             event.at("/properties/type/enum").map { it.asText() }.toSet(),
         )
         assertEquals(

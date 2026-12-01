@@ -89,6 +89,59 @@ class UserContentEventControllerTest @Autowired constructor(
     }
 
     @Test
+    fun `공고 카드 노출 이벤트를 받는다`() {
+        // given
+        val body = """
+            {
+              "visitorId": "$VISITOR_ID",
+              "events": [
+                { "type": "CARD_IMPRESSION", "targetType": "JOB", "targetId": 15818, "source": "LIST" },
+                { "type": "CARD_IMPRESSION", "targetType": "BOOTCAMP", "targetId": 7, "source": "OTHER" }
+              ]
+            }
+        """.trimIndent()
+
+        // when & then
+        mockMvc.perform(post(PATH).header(HttpHeaders.USER_AGENT, USER_AGENT).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isAccepted)
+
+        Mockito.verify(userContentEventService).collect(
+            null,
+            COMMAND.copy(
+                events = listOf(
+                    CollectContentEventCommand(ContentEventType.CARD_IMPRESSION, ContentEventTargetType.JOB, 15818L, null, ContentEventSource.LIST, null, null),
+                    CollectContentEventCommand(ContentEventType.CARD_IMPRESSION, ContentEventTargetType.BOOTCAMP, 7L, null, ContentEventSource.OTHER, null, null),
+                ),
+            ),
+        )
+    }
+
+    /**
+     * 알 수 없는 이벤트 종류는 그 건만 버려지지 않고 요청 전체가 400이다. 같은 요청의 정상 이벤트도 저장되지 않는다.
+     * 새 종류를 보내는 웹이 이 BE보다 먼저 배포되면 그 요청의 조회·지원하기 클릭도 잃는다. 그래서 BE가 먼저 나간다.
+     */
+    @Test
+    fun `알 수 없는 이벤트 종류가 하나라도 섞이면 요청 전체를 400으로 거부하고 아무것도 넘기지 않는다`() {
+        // given
+        val body = """
+            {
+              "visitorId": "$VISITOR_ID",
+              "events": [
+                { "type": "VIEW", "targetType": "JOB", "targetId": 15818, "source": "LIST" },
+                { "type": "SOME_FUTURE_TYPE", "targetType": "JOB", "targetId": 15818, "source": "LIST" }
+              ]
+            }
+        """.trimIndent()
+
+        // when & then
+        mockMvc.perform(post(PATH).header(HttpHeaders.USER_AGENT, USER_AGENT).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+
+        Mockito.verifyNoInteractions(userContentEventService)
+    }
+
+    @Test
     fun `이벤트가 없거나 20건을 넘거나 방문자 식별자가 없으면 400으로 응답한다`() {
         val event = """{"type":"VIEW","targetType":"JOB","targetId":15818,"source":"LIST"}"""
         listOf(

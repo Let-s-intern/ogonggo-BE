@@ -71,6 +71,9 @@ internal class ContentEvent(
         require(!eventType.requiresTarget || targetId != null) { "${eventType.name} 이벤트는 대상이 있어야 합니다." }
         require(exposureId == null || exposureId > 0) { "광고 노출 식별자는 양수여야 합니다." }
         require(!eventType.requiresExposure || exposureId != null) { "${eventType.name} 이벤트는 광고 노출이 있어야 합니다." }
+        require(eventType.accepts(targetType, exposureId)) {
+            "${eventType.name} 이벤트는 채용공고나 부트캠프를 가리켜야 하고 광고 노출이 없어야 합니다."
+        }
         require(userId == null || userId > 0) { "회원 식별자는 양수여야 합니다." }
         require(visitorId.isNotBlank() && visitorId.length <= MAX_VISITOR_ID_LENGTH) {
             "방문자 식별자는 ${MAX_VISITOR_ID_LENGTH}자 이하여야 합니다."

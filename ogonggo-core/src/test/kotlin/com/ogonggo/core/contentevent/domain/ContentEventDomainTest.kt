@@ -58,6 +58,23 @@ class ContentEventDomainTest {
     }
 
     @Test
+    fun `공고 카드 노출에 광고 노출 id가 있거나 대상이 채용공고나 부트캠프가 아니면 만들 수 없다`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            event(ContentEventType.CARD_IMPRESSION, exposureId = 12L)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            event(ContentEventType.CARD_IMPRESSION, targetType = ContentEventTargetType.CONCERN)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            event(ContentEventType.CARD_IMPRESSION, targetType = ContentEventTargetType.RECRUITMENT_POST)
+        }
+
+        val bootcamp = event(ContentEventType.CARD_IMPRESSION, targetType = ContentEventTargetType.BOOTCAMP)
+
+        assertEquals(ContentEventTargetType.BOOTCAMP, bootcamp.targetType)
+    }
+
+    @Test
     fun `대상 종류와 식별자는 함께 있어야 한다`() {
         assertThrows(IllegalArgumentException::class.java) {
             event(ContentEventType.IMPRESSION, targetType = ContentEventTargetType.JOB, targetId = null, exposureId = 12L)
