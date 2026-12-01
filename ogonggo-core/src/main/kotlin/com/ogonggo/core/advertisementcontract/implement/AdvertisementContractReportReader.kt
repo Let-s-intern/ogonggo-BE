@@ -47,6 +47,7 @@ import com.ogonggo.core.contentevent.domain.ContentEventTargetType
 import com.ogonggo.core.error.ConflictException
 import com.ogonggo.core.error.EntityNotFoundException
 import com.ogonggo.core.error.InvalidValueException
+import com.ogonggo.core.job.domain.Job
 import com.ogonggo.core.job.domain.JobField
 import com.ogonggo.core.job.implement.JobBookmarkReader
 import com.ogonggo.core.job.implement.JobReader
@@ -314,27 +315,24 @@ class AdvertisementContractReportReader internal constructor(
     }
 
     private fun targetReportOf(target: AdvertisementContractTargetDto, from: LocalDate, to: LocalDate, today: LocalDate): AdvertisementContractReportTargetDto {
-        val sheet = contentMetricReader.read(
-            ContentMetricScope.Target(ContentEventTargetType.valueOf(target.targetType.name), target.targetId),
-            from,
-            to,
-            today,
-            detailed = false,
-        )
+        val scope = ContentMetricScope.Target(ContentEventTargetType.valueOf(target.targetType.name), target.targetId)
+        val sheet = contentMetricReader.read(scope, from, to, today, detailed = false)
         val bySource = sheet.cells.groupBy { it.source }.mapValues { (_, cells) -> cells.sum() }
         val total = sheet.period
+        val exposure = contentMetricReader.readTargetExposure(scope, total, from, to, today)
+        val (publicationStartAt, publicationEndAt) = publicationPeriodOf(target)
         return AdvertisementContractReportTargetDto(
             targetType = target.targetType,
             targetId = target.targetId,
             title = target.title,
+            publicationStartAt = publicationStartAt,
+            publicationEndAt = publicationEndAt,
             total = AdvertisementContractReportTargetTotalDto(
+                impressions = exposure.impressions,
+                reach = exposure.reach,
+                avgFrequency = exposure.impressions?.let { impressions -> exposure.reach?.let { ContentMetricDto.ratio(impressions, it) } },
                 saves = savesOf(target, from, to),
-                shares = contentMetricReader.readShares(
-                    ContentMetricScope.Target(ContentEventTargetType.valueOf(target.targetType.name), target.targetId),
-                    from,
-                    to,
-                    today,
-                ),
+                shares = contentMetricReader.readShares(scope, from, to, today),
                 views = total.views,
                 uniqueVisitors = total.uniqueVisitors,
                 memberViews = total.memberViews,
@@ -349,6 +347,19 @@ class AdvertisementContractReportReader internal constructor(
             },
         )
     }
+
+    /** 대상 공고가 게시된 기간이다. 공고 행이 아예 없으면 둘 다 null이다. 지운 공고도 읽는다. */
+    private fun publicationPeriodOf(target: AdvertisementContractTargetDto): Pair<LocalDate?, LocalDate?> =
+        try {
+            when (target.targetType) {
+                AdvertisementContractPromotionTarget.JOB -> publicationPeriodOf(jobReader.readIncludingDeleted(target.targetId))
+                AdvertisementContractPromotionTarget.BOOTCAMP -> bootcampReader.readIncludingDeleted(target.targetId).let {
+                    it.publicationStartAt?.toLocalDate() to it.publicationEndAt?.toLocalDate()
+                }
+            }
+        } catch (exception: EntityNotFoundException) {
+            null to null
+        }
 
     private fun audienceOf(measure: ProductMeasure, scope: ContentMetricScope, activities: List<ContentMemberActivityDto>, today: LocalDate): AdvertisementContractReportAudienceDto {
         val reach = contentMetricReader.readAdReach(scope, measure.from, measure.to, today)
@@ -429,6 +440,16 @@ class AdvertisementContractReportReader internal constructor(
     companion object {
         private const val NO_JOB_FIELD_LABEL = "직무 미설정"
         private const val NO_GRADE_LABEL = "학년 미설정"
+
+        /**
+         * 채용공고가 오공고에 게시된 기간이다. 시작은 사용자에게 보인 날, 끝은 직접 마감한 날과 모집 종료일 중 이른 날이고 없으면 null이다.
+         * 모집 기간(`recruitmentStartAt`)은 공고가 보이기 전의 값일 수 있어 쓰지 않는다.
+         */
+        internal fun publicationPeriodOf(job: Job): Pair<LocalDate, LocalDate?> {
+            val start = job.publicRegisteredAt().toLocalDate()
+            val end = listOfNotNull(job.closedAt, job.recruitmentEndAt).minOrNull()?.toLocalDate()
+            return start to end?.let { maxOf(it, start) }
+        }
 
         internal fun summaryOf(metric: ContentMetricDto, hidesScroll: Boolean) = AdvertisementContractReportSummaryDto(
             impressions = metric.impressions,

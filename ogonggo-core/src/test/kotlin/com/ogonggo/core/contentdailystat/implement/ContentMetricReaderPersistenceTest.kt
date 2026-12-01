@@ -10,6 +10,7 @@ import com.ogonggo.core.contentevent.domain.ContentEventType
 import com.ogonggo.core.contentevent.persistence.ContentEventJpaRepository
 import com.ogonggo.core.jpa.CoreJpaConfiguration
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
@@ -154,6 +155,102 @@ internal class ContentMetricReaderPersistenceTest @Autowired constructor(
         assertEquals(2L, period.ctaUniqueMembers)
     }
 
+    @Test
+    fun `공고 전체 노출은 이 공고의 광고 노출과 공고 카드 노출의 합이고 도달은 두 이벤트의 서로 다른 방문자다`() {
+        // given
+        val target = ContentMetricScope.Target(ContentEventTargetType.JOB, JOB_ID)
+        save(card(at(9, 0), browser = "a"))
+        save(card(at(9, 30), browser = "a"))
+        save(card(at(10, 0), browser = "c"))
+        save(adImpression(at(11, 0), browser = "a"))
+        save(adImpression(at(11, 5), browser = "b"))
+        save(card(at(12, 0), browser = "z", targetId = OTHER_JOB_ID))
+        save(adImpression(at(12, 0), browser = "y", targetId = OTHER_JOB_ID, exposureId = OTHER_EXPOSURE_ID))
+        contentDailyStatManager.rebuild(DAY, DAY.plusDays(1))
+        val period = contentMetricReader.read(target, DAY, DAY, today = DAY.plusDays(1), detailed = false).period
+
+        // when
+        val exposure = contentMetricReader.readTargetExposure(target, period, DAY, DAY, today = DAY.plusDays(1))
+
+        // then
+        assertEquals(5L, exposure.impressions)
+        assertEquals(3L, exposure.reach)
+    }
+
+    @Test
+    fun `같은 방문자가 두 이벤트와 두 날에 걸쳐 봐도 도달은 한 번이고 오늘 칸도 같은 값이다`() {
+        // given
+        val target = ContentMetricScope.Target(ContentEventTargetType.JOB, JOB_ID)
+        save(card(at(9, 0), browser = "a"))
+        save(adImpression(at(9, 5), browser = "a"))
+        save(card(DAY.plusDays(1).atTime(9, 0), browser = "a"))
+        save(card(DAY.plusDays(1).atTime(9, 10), browser = "b"))
+        val today = DAY.plusDays(1)
+
+        // when
+        val period = contentMetricReader.read(target, DAY, today, today = today, detailed = false).period
+        val exposure = contentMetricReader.readTargetExposure(target, period, DAY, today, today = today)
+
+        // then
+        assertEquals(4L, exposure.impressions)
+        assertEquals(2L, exposure.reach)
+    }
+
+    @Test
+    fun `첫 공고 카드 노출의 날 앞 날짜가 걸린 기간은 노출과 도달이 null이고 그날부터는 값이 있다`() {
+        // given
+        val target = ContentMetricScope.Target(ContentEventTargetType.JOB, JOB_ID)
+        save(adImpression(DAY.minusDays(2).atTime(9, 0), browser = "a"))
+        save(card(at(9, 0), browser = "a"))
+        contentDailyStatManager.rebuild(DAY.minusDays(2), DAY.plusDays(1))
+        val today = DAY.plusDays(1)
+
+        // when
+        val before = contentMetricReader.readTargetExposure(target, contentMetricReader.read(target, DAY.minusDays(2), DAY, today = today, detailed = false).period, DAY.minusDays(2), DAY, today)
+        val from = contentMetricReader.readTargetExposure(target, contentMetricReader.read(target, DAY, DAY, today = today, detailed = false).period, DAY, DAY, today)
+
+        // then
+        assertNull(before.impressions)
+        assertNull(before.reach)
+        assertEquals(1L, from.impressions)
+        assertEquals(1L, from.reach)
+        assertEquals(DAY, contentMetricReader.readCardImpressionSince())
+    }
+
+    @Test
+    fun `공고 카드 노출을 한 번도 모으지 않았으면 노출과 도달은 null이고 수집 시작일도 없다`() {
+        // given
+        val target = ContentMetricScope.Target(ContentEventTargetType.JOB, JOB_ID)
+        save(adImpression(at(9, 0), browser = "a"))
+        val period = contentMetricReader.read(target, DAY, DAY, today = DAY, detailed = false).period
+
+        // when
+        val exposure = contentMetricReader.readTargetExposure(target, period, DAY, DAY, today = DAY)
+
+        // then
+        assertNull(exposure.impressions)
+        assertNull(exposure.reach)
+        assertNull(contentMetricReader.readCardImpressionSince())
+    }
+
+    @Test
+    fun `원본 보관 기간보다 앞날이 걸리면 노출은 집계로 주고 도달만 null이다`() {
+        // given
+        val target = ContentMetricScope.Target(ContentEventTargetType.JOB, JOB_ID)
+        save(card(at(9, 0), browser = "a"))
+        save(adImpression(at(9, 5), browser = "b"))
+        contentDailyStatManager.rebuild(DAY, DAY.plusDays(1))
+        val today = DAY.plusDays(400)
+        val period = contentMetricReader.read(target, DAY, DAY, today = today, detailed = false).period
+
+        // when
+        val exposure = contentMetricReader.readTargetExposure(target, period, DAY, DAY, today)
+
+        // then
+        assertEquals(2L, exposure.impressions)
+        assertNull(exposure.reach)
+    }
+
     private fun save(event: ContentEvent) = contentEventRepository.save(event)
 
     private fun at(hour: Int, minute: Int): LocalDateTime = DAY.atTime(hour, minute)
@@ -177,10 +274,28 @@ internal class ContentMetricReaderPersistenceTest @Autowired constructor(
         occurredAt = occurredAt,
     )
 
-    private fun card(occurredAt: LocalDateTime, browser: String = "a") = ContentEvent(
+    private fun adImpression(
+        occurredAt: LocalDateTime,
+        browser: String = "a",
+        targetId: Long = JOB_ID,
+        exposureId: Long = EXPOSURE_ID,
+    ) = ContentEvent(
+        eventType = ContentEventType.IMPRESSION,
+        targetType = ContentEventTargetType.JOB,
+        targetId = targetId,
+        exposureId = exposureId,
+        userId = null,
+        visitorId = browser,
+        source = ContentEventSource.AD_CARD,
+        scrollPercent = null,
+        durationMs = null,
+        occurredAt = occurredAt,
+    )
+
+    private fun card(occurredAt: LocalDateTime, browser: String = "a", targetId: Long = JOB_ID) = ContentEvent(
         eventType = ContentEventType.CARD_IMPRESSION,
         targetType = ContentEventTargetType.JOB,
-        targetId = JOB_ID,
+        targetId = targetId,
         exposureId = null,
         userId = null,
         visitorId = browser,
@@ -212,6 +327,7 @@ internal class ContentMetricReaderPersistenceTest @Autowired constructor(
     private companion object {
         val DAY: LocalDate = LocalDate.of(2026, 11, 18)
         const val JOB_ID = 15818L
+        const val OTHER_JOB_ID = 15819L
         const val EXPOSURE_ID = 31L
         const val OTHER_EXPOSURE_ID = 32L
     }

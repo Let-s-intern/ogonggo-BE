@@ -100,15 +100,34 @@ data class AdvertisementContractReportExposureDto(
     val adClickRate: Double?,
 )
 
+/**
+ * 계약 대상 공고 하나다. [publicationStartAt]~[publicationEndAt]은 그 공고가 오공고에 게시된 기간(날짜)이다.
+ *
+ * - 채용공고는 사용자에게 보인 날(기업회원 공고는 처음 승인한 날, 그 밖에는 들어온 날)부터 직접 마감한 날과 모집 종료일 중 이른 날까지다.
+ *   마감 정보가 없는 상시 채용은 끝이 null이다. 끝이 시작보다 앞서면 시작과 같게 둔다.
+ * - 부트캠프는 공개 기간이다. 값이 없으면 null이다.
+ * - 공고 행이 아예 없으면 둘 다 null이다.
+ */
 data class AdvertisementContractReportTargetDto(
     val targetType: AdvertisementContractPromotionTarget,
     val targetId: Long,
     val title: String,
+    val publicationStartAt: LocalDate?,
+    val publicationEndAt: LocalDate?,
     val total: AdvertisementContractReportTargetTotalDto,
     val bySource: List<AdvertisementContractReportSourceDto>,
 )
 
+/**
+ * 계약 대상 공고 하나 전체의 숫자다. 유입 경로와 광고 여부를 따지지 않고 센다.
+ *
+ * - [impressions]는 이 공고의 광고 노출과 공고 카드 노출의 합, [reach]는 두 이벤트의 서로 다른 방문자, [avgFrequency]는 노출수 ÷ [reach]다.
+ * - 첫 공고 카드 노출의 날 앞 날짜가 기간에 걸리면 셋 다 null이다. [reach]·[avgFrequency]는 원본 보관 기간보다 앞날이 걸려도 null이다.
+ */
 data class AdvertisementContractReportTargetTotalDto(
+    val impressions: Long?,
+    val reach: Long?,
+    val avgFrequency: Double?,
     val saves: Long,
     val shares: Long,
     val views: Long,

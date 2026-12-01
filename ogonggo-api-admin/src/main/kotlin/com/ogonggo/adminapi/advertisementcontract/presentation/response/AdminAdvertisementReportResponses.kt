@@ -250,6 +250,10 @@ data class AdminAdvertisementReportTargetResponse(
     val targetId: Long,
     @field:Schema(description = "조회 시점의 공고·부트캠프 제목")
     val title: String,
+    @field:Schema(description = "공고가 오공고에 게시된 첫날. 채용공고는 사용자에게 보인 날(기업회원 공고는 처음 승인한 날), 부트캠프는 공개 시작일. 값이 없거나 공고 행이 없으면 null", nullable = true)
+    val publicationStartAt: LocalDate?,
+    @field:Schema(description = "공고 게시 마지막 날. 채용공고는 직접 마감한 날과 모집 종료일 중 이른 날(상시 채용은 null), 부트캠프는 공개 종료일. 값이 없으면 null", nullable = true)
+    val publicationEndAt: LocalDate?,
     val total: AdminAdvertisementReportTargetTotalResponse,
     @field:Schema(description = "유입 경로별 조회·CTA 클릭. 경로 enum 순서로 모두 있고 없으면 0")
     val bySource: List<AdminAdvertisementReportSourceResponse>,
@@ -259,6 +263,8 @@ data class AdminAdvertisementReportTargetResponse(
             targetType = target.targetType,
             targetId = target.targetId,
             title = target.title,
+            publicationStartAt = target.publicationStartAt,
+            publicationEndAt = target.publicationEndAt,
             total = AdminAdvertisementReportTargetTotalResponse.from(target.total),
             bySource = target.bySource.map(AdminAdvertisementReportSourceResponse::from),
         )
@@ -266,6 +272,12 @@ data class AdminAdvertisementReportTargetResponse(
 }
 
 data class AdminAdvertisementReportTargetTotalResponse(
+    @field:Schema(description = "공고 전체 노출수. 이 공고의 광고 노출과 광고가 아닌 자리의 공고 카드 노출의 합. 공고 카드 노출을 모으기 전 날짜가 기간에 걸리면 null", nullable = true)
+    val impressions: Long?,
+    @field:Schema(description = "공고 전체 도달. 두 노출을 본 서로 다른 사람. 공고 카드 노출을 모으기 전 날짜나 원본 보관 기간(365일)보다 앞날이 기간에 걸리면 null", nullable = true)
+    val reach: Long?,
+    @field:Schema(description = "공고 전체 평균 빈도. 노출수 ÷ 도달(소수 첫째 자리). 노출수나 도달이 null이거나 도달이 0이면 null", nullable = true)
+    val avgFrequency: Double?,
     @field:Schema(description = "기간 안에 저장했고 지금도 저장 중인 사람 수. 저장을 풀면 빠진다")
     val saves: Long,
     @field:Schema(description = "공유 수. 원본 보관 기간(365일)보다 앞인 날은 빠진다")
@@ -282,6 +294,9 @@ data class AdminAdvertisementReportTargetTotalResponse(
 ) {
     companion object {
         fun from(total: AdvertisementContractReportTargetTotalDto) = AdminAdvertisementReportTargetTotalResponse(
+            impressions = total.impressions,
+            reach = total.reach,
+            avgFrequency = total.avgFrequency,
             saves = total.saves,
             shares = total.shares,
             views = total.views,

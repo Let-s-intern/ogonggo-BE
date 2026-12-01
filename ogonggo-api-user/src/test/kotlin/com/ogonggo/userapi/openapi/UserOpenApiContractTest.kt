@@ -426,6 +426,12 @@ class UserOpenApiContractTest @Autowired constructor(
             document.at("/components/schemas/MyAdvertisementReportTargetTotalResponse/properties").fieldNames().asSequence()
                 .toSet().intersect(setOf("saves", "shares")),
         )
+        listOf("impressions", "reach", "avgFrequency").forEach {
+            assertTrue(document.at("/components/schemas/MyAdvertisementReportTargetTotalResponse/properties/$it/nullable").asBoolean(), it)
+        }
+        listOf("publicationStartAt", "publicationEndAt").forEach {
+            assertTrue(document.at("/components/schemas/MyAdvertisementReportTargetResponse/properties/$it/nullable").asBoolean(), it)
+        }
         assertTrue(document.at("/components/schemas/MyAdvertisementReportSummaryResponse/properties/scrollFunnel/nullable").asBoolean())
         assertTrue(document.at("/components/schemas/MyAdvertisementReportJobFieldResponse/properties/jobField/nullable").asBoolean())
     }

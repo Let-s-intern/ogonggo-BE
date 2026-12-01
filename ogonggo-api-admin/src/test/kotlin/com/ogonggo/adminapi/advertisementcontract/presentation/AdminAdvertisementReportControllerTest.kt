@@ -17,6 +17,9 @@ import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContrac
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractReportExposureDto
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractReportProductDto
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractReportProductSumDto
+import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractReportTargetDto
+import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractReportTargetTotalDto
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPromotionTarget
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractReportTotalDto
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractReportTotalSumDto
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractReportSummaryDto
@@ -70,6 +73,11 @@ class AdminAdvertisementReportControllerTest @Autowired constructor(
             .andExpect(jsonPath("$.data.daily[0].reach").value(60))
             .andExpect(jsonPath("$.data.audience.reach").value(org.hamcrest.Matchers.nullValue()))
             .andExpect(jsonPath("$.data.audience.targetMatch.members").value(0))
+            .andExpect(jsonPath("$.data.targets[0].publicationStartAt").value("2026-11-01"))
+            .andExpect(jsonPath("$.data.targets[0].publicationEndAt").value("2026-11-30"))
+            .andExpect(jsonPath("$.data.targets[0].total.impressions").value(org.hamcrest.Matchers.nullValue()))
+            .andExpect(jsonPath("$.data.targets[0].total.reach").value(org.hamcrest.Matchers.nullValue()))
+            .andExpect(jsonPath("$.data.targets[0].total.avgFrequency").value(org.hamcrest.Matchers.nullValue()))
             .andExpect(jsonPath("$.data.insights[0].published").value(true))
             .andExpect(jsonPath("$.data.insights[1].published").value(false))
             .andExpect(jsonPath("$.data.settings.businessReportVisible").value(true))
@@ -237,7 +245,17 @@ class AdminAdvertisementReportControllerTest @Autowired constructor(
             summary = AdvertisementContractReportSummaryDto(100, 80, 2, 0.02, 1, 1, 0, 0, 0, 0, 0, 0.0, null, null, null),
             daily = listOf(AdvertisementContractReportDailyDto(FROM, 100, 80, 60, 2, 1, 1, 0, 0, 0, null, null)),
             exposures = listOf(AdvertisementContractReportExposureDto(12L, "11월 홈 상단", 100, 2, 0.02)),
-            targets = emptyList(),
+            targets = listOf(
+                AdvertisementContractReportTargetDto(
+                    targetType = AdvertisementContractPromotionTarget.BOOTCAMP,
+                    targetId = 701L,
+                    title = "부트캠프",
+                    publicationStartAt = LocalDate.of(2026, 11, 1),
+                    publicationEndAt = LocalDate.of(2026, 11, 30),
+                    total = AdvertisementContractReportTargetTotalDto(null, null, null, 0, 0, 0, 0, 0, 0, 0, null, null),
+                    bySource = emptyList(),
+                ),
+            ),
             byJobField = emptyList(),
             audience = AdvertisementContractReportAudienceDto(
                 reach = null,

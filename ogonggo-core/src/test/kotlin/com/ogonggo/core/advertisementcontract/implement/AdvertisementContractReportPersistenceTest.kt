@@ -27,6 +27,8 @@ import com.ogonggo.core.advertisementproduct.domain.AdvertisementProductPosition
 import com.ogonggo.core.advertisementproduct.implement.AdvertisementProductReader
 import com.ogonggo.core.advertisementproduct.persistence.AdvertisementProductJpaRepository
 import com.ogonggo.core.advertisementproduct.persistence.AdvertisementProductQueryRepository
+import com.ogonggo.core.bootcamp.domain.Bootcamp
+import com.ogonggo.core.bootcamp.error.BootcampErrorCode
 import com.ogonggo.core.bootcamp.implement.BootcampBookmarkReader
 import com.ogonggo.core.bootcamp.implement.BootcampReader
 import com.ogonggo.core.contentdailystat.implement.ContentDailyStatManager
@@ -38,6 +40,7 @@ import com.ogonggo.core.contentevent.domain.ContentEventTargetType
 import com.ogonggo.core.contentevent.domain.ContentEventType
 import com.ogonggo.core.contentevent.persistence.ContentEventJpaRepository
 import com.ogonggo.core.error.BusinessException
+import com.ogonggo.core.error.EntityNotFoundException
 import com.ogonggo.core.job.domain.Job
 import com.ogonggo.core.job.implement.JobBookmarkReader
 import com.ogonggo.core.job.implement.JobReader
@@ -111,6 +114,8 @@ internal class AdvertisementContractReportPersistenceTest @Autowired constructor
         Mockito.`when`(job.title).thenReturn("백엔드 개발자")
         Mockito.`when`(job.companyName).thenReturn("뱅크")
         Mockito.`when`(job.jobField).thenReturn(JobField.IT_DEVELOPMENT)
+        Mockito.`when`(job.publicRegisteredAt()).thenReturn(LocalDateTime.of(2026, 11, 5, 10, 0))
+        Mockito.`when`(job.recruitmentEndAt).thenReturn(LocalDateTime.of(2026, 11, 30, 23, 59))
         Mockito.`when`(jobReader.readIncludingDeleted(JOB_ID)).thenReturn(job)
 
         contract = contractRepository.save(form())
@@ -466,6 +471,114 @@ internal class AdvertisementContractReportPersistenceTest @Autowired constructor
     }
 
     @Test
+    fun `공고 전체 열의 노출은 광고 노출과 공고 카드 노출의 합이고 광고 구좌 노출은 그 안에 든다`() {
+        // given
+        contractTargetRepository.save(AdvertisementContractTarget(checkNotNull(contract.id), AdvertisementContractPromotionTarget.JOB, JOB_ID))
+        val day = START.plusDays(2)
+        event(ContentEventType.IMPRESSION, day.atTime(9, 0), "a", cardExposureId, ContentEventSource.AD_CARD)
+        event(ContentEventType.IMPRESSION, day.atTime(9, 5), "b", cardExposureId, ContentEventSource.AD_CARD)
+        event(ContentEventType.CARD_IMPRESSION, day.atTime(10, 0), "a", null, ContentEventSource.LIST)
+        event(ContentEventType.CARD_IMPRESSION, day.plusDays(1).atTime(10, 0), "c", null, ContentEventSource.SEARCH)
+        event(ContentEventType.CARD_IMPRESSION, day.atTime(10, 0), "a", null, ContentEventSource.OTHER)
+
+        // when
+        val report = reportReader.read(contract, cardProductId, day, null, TODAY)
+        val total = report.targets.single().total
+
+        // then
+        assertEquals(5L, total.impressions)
+        assertEquals(3L, total.reach)
+        assertEquals(1.7, total.avgFrequency)
+        assertEquals(2L, report.summary.impressions)
+        assertEquals(true, report.summary.impressions <= checkNotNull(total.impressions))
+        assertEquals(report.summary.impressions, report.exposures.sumOf { it.impressions })
+    }
+
+    @Test
+    fun `공고 카드 노출을 모으기 전 날짜가 걸린 기간과 한 번도 모으지 않은 기간은 공고 전체 노출과 도달과 평균 빈도가 null이다`() {
+        // given
+        contractTargetRepository.save(AdvertisementContractTarget(checkNotNull(contract.id), AdvertisementContractPromotionTarget.JOB, JOB_ID))
+        event(ContentEventType.IMPRESSION, START.atTime(9, 0), "a", cardExposureId, ContentEventSource.AD_CARD)
+        val none = reportReader.read(contract, cardProductId, null, null, TODAY).targets.single().total
+        event(ContentEventType.CARD_IMPRESSION, START.plusDays(2).atTime(10, 0), "a", null, ContentEventSource.LIST)
+
+        // when
+        val straddling = reportReader.read(contract, cardProductId, null, null, TODAY).targets.single().total
+        val after = reportReader.read(contract, cardProductId, START.plusDays(2), null, TODAY).targets.single().total
+
+        // then
+        assertEquals(listOf(null, null, null), listOf(none.impressions, none.reach, none.avgFrequency))
+        assertEquals(listOf(null, null, null), listOf(straddling.impressions, straddling.reach, straddling.avgFrequency))
+        assertEquals(1L, after.impressions)
+        assertEquals(1L, after.reach)
+        assertEquals(1.0, after.avgFrequency)
+    }
+
+    @Test
+    fun `채용공고의 게시 기간은 사용자에게 보인 날부터 직접 마감한 날과 모집 종료일 중 이른 날까지이다`() {
+        // given
+        contractTargetRepository.save(AdvertisementContractTarget(checkNotNull(contract.id), AdvertisementContractPromotionTarget.JOB, JOB_ID))
+        val closedEarly = Mockito.mock(Job::class.java)
+        Mockito.`when`(closedEarly.title).thenReturn("조기 마감 공고")
+        Mockito.`when`(closedEarly.companyName).thenReturn("뱅크")
+        Mockito.`when`(closedEarly.publicRegisteredAt()).thenReturn(LocalDateTime.of(2026, 11, 7, 9, 0))
+        Mockito.`when`(closedEarly.closedAt).thenReturn(LocalDateTime.of(2026, 11, 20, 18, 0))
+        Mockito.`when`(closedEarly.recruitmentEndAt).thenReturn(LocalDateTime.of(2026, 11, 30, 23, 59))
+        Mockito.`when`(jobReader.readIncludingDeleted(CLOSED_JOB_ID)).thenReturn(closedEarly)
+        val alwaysOpen = Mockito.mock(Job::class.java)
+        Mockito.`when`(alwaysOpen.title).thenReturn("상시 채용 공고")
+        Mockito.`when`(alwaysOpen.companyName).thenReturn("뱅크")
+        Mockito.`when`(alwaysOpen.publicRegisteredAt()).thenReturn(LocalDateTime.of(2026, 11, 8, 9, 0))
+        Mockito.`when`(jobReader.readIncludingDeleted(OPEN_JOB_ID)).thenReturn(alwaysOpen)
+        contractTargetRepository.save(AdvertisementContractTarget(checkNotNull(contract.id), AdvertisementContractPromotionTarget.JOB, CLOSED_JOB_ID))
+        contractTargetRepository.save(AdvertisementContractTarget(checkNotNull(contract.id), AdvertisementContractPromotionTarget.JOB, OPEN_JOB_ID))
+
+        // when
+        val targets = reportReader.read(contract, cardProductId, null, null, TODAY).targets.associateBy { it.targetId }
+
+        // then
+        assertEquals(LocalDate.of(2026, 11, 5) to LocalDate.of(2026, 11, 30), targets.getValue(JOB_ID).let { it.publicationStartAt to it.publicationEndAt })
+        assertEquals(LocalDate.of(2026, 11, 7) to LocalDate.of(2026, 11, 20), targets.getValue(CLOSED_JOB_ID).let { it.publicationStartAt to it.publicationEndAt })
+        assertEquals(LocalDate.of(2026, 11, 8), targets.getValue(OPEN_JOB_ID).publicationStartAt)
+        assertNull(targets.getValue(OPEN_JOB_ID).publicationEndAt)
+    }
+
+    @Test
+    fun `이미 마감된 채로 들어온 공고의 게시 기간은 끝이 시작보다 앞서지 않고 부트캠프는 공개 기간이며 값이 없으면 null이다`() {
+        // given
+        val lateJob = Mockito.mock(Job::class.java)
+        Mockito.`when`(lateJob.title).thenReturn("들어오기 전 마감 공고")
+        Mockito.`when`(lateJob.companyName).thenReturn("뱅크")
+        Mockito.`when`(lateJob.publicRegisteredAt()).thenReturn(LocalDateTime.of(2026, 11, 9, 9, 0))
+        Mockito.`when`(lateJob.recruitmentEndAt).thenReturn(LocalDateTime.of(2026, 11, 2, 23, 59))
+        Mockito.`when`(jobReader.readIncludingDeleted(CLOSED_JOB_ID)).thenReturn(lateJob)
+        val bootcamp = Mockito.mock(Bootcamp::class.java)
+        Mockito.`when`(bootcamp.title).thenReturn("부트캠프")
+        Mockito.`when`(bootcamp.companyName).thenReturn("학원")
+        Mockito.`when`(bootcamp.publicationStartAt).thenReturn(LocalDateTime.of(2026, 11, 1, 0, 0))
+        Mockito.`when`(bootcamp.publicationEndAt).thenReturn(LocalDateTime.of(2026, 11, 30, 23, 59))
+        Mockito.`when`(bootcampReader.readIncludingDeleted(BOOTCAMP_ID)).thenReturn(bootcamp)
+        val unlimited = Mockito.mock(Bootcamp::class.java)
+        Mockito.`when`(unlimited.title).thenReturn("기간 없는 부트캠프")
+        Mockito.`when`(unlimited.companyName).thenReturn("학원")
+        Mockito.`when`(bootcampReader.readIncludingDeleted(UNLIMITED_BOOTCAMP_ID)).thenReturn(unlimited)
+        Mockito.`when`(bootcampReader.readIncludingDeleted(MISSING_BOOTCAMP_ID)).thenThrow(EntityNotFoundException(BootcampErrorCode.BOOTCAMP_NOT_FOUND))
+        contractTargetRepository.save(AdvertisementContractTarget(checkNotNull(contract.id), AdvertisementContractPromotionTarget.JOB, CLOSED_JOB_ID))
+        listOf(BOOTCAMP_ID, UNLIMITED_BOOTCAMP_ID, MISSING_BOOTCAMP_ID).forEach {
+            contractTargetRepository.save(AdvertisementContractTarget(checkNotNull(contract.id), AdvertisementContractPromotionTarget.BOOTCAMP, it))
+        }
+
+        // when
+        val targets = reportReader.read(contract, cardProductId, null, null, TODAY).targets.associateBy { it.targetId }
+
+        // then
+        assertEquals(LocalDate.of(2026, 11, 9) to LocalDate.of(2026, 11, 9), targets.getValue(CLOSED_JOB_ID).let { it.publicationStartAt to it.publicationEndAt })
+        assertEquals(LocalDate.of(2026, 11, 1) to LocalDate.of(2026, 11, 30), targets.getValue(BOOTCAMP_ID).let { it.publicationStartAt to it.publicationEndAt })
+        assertEquals(null to null, targets.getValue(UNLIMITED_BOOTCAMP_ID).let { it.publicationStartAt to it.publicationEndAt })
+        assertEquals(null to null, targets.getValue(MISSING_BOOTCAMP_ID).let { it.publicationStartAt to it.publicationEndAt })
+    }
+
+    @Test
     fun `타깃 직무 일치율은 공고를 연 회원 중 희망 직군이 광고 공고의 직군과 겹치는 회원이고 학년은 공고를 연 회원만 센다`() {
         // given
         profile(1L, "백엔드/서버 개발", UserGrade.FOURTH)
@@ -730,6 +843,11 @@ internal class AdvertisementContractReportPersistenceTest @Autowired constructor
 
     private companion object {
         const val JOB_ID = 15818L
+        const val CLOSED_JOB_ID = 15819L
+        const val OPEN_JOB_ID = 15820L
+        const val BOOTCAMP_ID = 701L
+        const val UNLIMITED_BOOTCAMP_ID = 702L
+        const val MISSING_BOOTCAMP_ID = 703L
         val START: LocalDate = LocalDate.of(2026, 11, 10)
         val END: LocalDate = LocalDate.of(2026, 11, 30)
         val TODAY: LocalDate = LocalDate.of(2026, 11, 19)

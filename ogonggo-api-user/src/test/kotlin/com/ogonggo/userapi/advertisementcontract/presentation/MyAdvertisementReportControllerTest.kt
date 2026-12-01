@@ -103,6 +103,11 @@ class MyAdvertisementReportControllerTest @Autowired constructor(
             .andExpect(jsonPath("$.data.audience.targetMatch.rate").value(0.6667))
             .andExpect(jsonPath("$.data.audience.byGrade[0].grade").value("FOURTH"))
             .andExpect(jsonPath("$.data.audience.byGrade[1].label").value("학년 미설정"))
+            .andExpect(jsonPath("$.data.targets[0].publicationStartAt").value("2026-11-05"))
+            .andExpect(jsonPath("$.data.targets[0].publicationEndAt").value(org.hamcrest.Matchers.nullValue()))
+            .andExpect(jsonPath("$.data.targets[0].total.impressions").value(120))
+            .andExpect(jsonPath("$.data.targets[0].total.reach").value(40))
+            .andExpect(jsonPath("$.data.targets[0].total.avgFrequency").value(3.0))
             .andExpect(jsonPath("$.data.targets[0].total.saves").value(3))
             .andExpect(jsonPath("$.data.targets[0].total.shares").value(1))
             .andExpect(jsonPath("$.data.insights[0].title").value("마감 전 재노출을 제안해요"))
@@ -259,7 +264,9 @@ class MyAdvertisementReportControllerTest @Autowired constructor(
                     targetType = AdvertisementContractPromotionTarget.JOB,
                     targetId = 15818L,
                     title = "백엔드 개발자",
-                    total = AdvertisementContractReportTargetTotalDto(3, 1, 10, 8, 4, 2, 2, 40.0, 30.0),
+                    publicationStartAt = LocalDate.of(2026, 11, 5),
+                    publicationEndAt = null,
+                    total = AdvertisementContractReportTargetTotalDto(120, 40, 3.0, 3, 1, 10, 8, 4, 2, 2, 40.0, 30.0),
                     bySource = ContentEventSource.entries.map { AdvertisementContractReportSourceDto(it, 1, 0) },
                 ),
             ),
