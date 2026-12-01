@@ -697,6 +697,12 @@ class AdminOpenApiContractTest @Autowired constructor(
             document.at("/components/schemas/AdminAdvertisementReportSettingsResponse/properties").fieldNames().asSequence().toSet(),
         )
         assertTrue(document.at("/components/schemas/AdminAdvertisementReportResponse/properties/settings").isObject)
+        listOf("impressions", "reach", "avgFrequency").forEach {
+            assertTrue(document.at("/components/schemas/AdminAdvertisementReportTargetTotalResponse/properties/$it/nullable").asBoolean(), it)
+        }
+        listOf("publicationStartAt", "publicationEndAt").forEach {
+            assertTrue(document.at("/components/schemas/AdminAdvertisementReportTargetResponse/properties/$it/nullable").asBoolean(), it)
+        }
         assertEquals("getAdvertisementContractProductReport", report.at("/operationId").asText())
         assertEquals("downloadAdvertisementContractProductReportCsv", csv.at("/operationId").asText())
         assertEquals("getAdvertisementContractReportSummary", summary.at("/operationId").asText())
