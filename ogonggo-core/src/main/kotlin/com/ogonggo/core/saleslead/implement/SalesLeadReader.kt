@@ -11,6 +11,7 @@ import com.ogonggo.core.saleslead.implement.dto.SalesLeadPageDto
 import com.ogonggo.core.saleslead.persistence.SalesLeadActivityJpaRepository
 import com.ogonggo.core.saleslead.persistence.SalesLeadJpaRepository
 import com.ogonggo.core.saleslead.persistence.SalesLeadQueryRepository
+import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Component
 
@@ -19,6 +20,7 @@ class SalesLeadReader internal constructor(
     private val salesLeadRepository: SalesLeadJpaRepository,
     private val salesLeadActivityRepository: SalesLeadActivityJpaRepository,
     private val salesLeadQueryRepository: SalesLeadQueryRepository,
+    private val salesLeadMemberReader: SalesLeadMemberReader,
 ) {
 
     fun read(salesLeadId: Long): SalesLead =
@@ -36,10 +38,21 @@ class SalesLeadReader internal constructor(
 
     fun readManagementPage(condition: SalesLeadManagementSearchCondition, page: Int, size: Int): SalesLeadPageDto {
         validatePageRequest(page, size)
-        val result = salesLeadQueryRepository.findManagementPage(condition, PageRequest.of(page, size))
+        val pageable = PageRequest.of(page, size)
+        val result = if (condition.memberStatus == null) {
+            salesLeadQueryRepository.findManagementPage(condition, pageable)
+        } else {
+            val salesLeadIds = salesLeadMemberReader.readAllStatuses().filterValues { it == condition.memberStatus }.keys
+            if (salesLeadIds.isEmpty()) {
+                PageImpl(emptyList(), pageable, 0)
+            } else {
+                salesLeadQueryRepository.findManagementPage(condition, pageable, salesLeadIds)
+            }
+        }
         return SalesLeadPageDto(
             salesLeads = result.content,
             lastContactedDates = salesLeadQueryRepository.findLastContactedDates(result.content.mapNotNull { it.id }),
+            memberStatuses = salesLeadMemberReader.readStatuses(result.content),
             page = result.number,
             size = result.size,
             totalElements = result.totalElements,

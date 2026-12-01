@@ -106,6 +106,18 @@ class AdminSalesLeadControllerTest @Autowired constructor(
         Mockito.verifyNoInteractions(adminSalesLeadService)
     }
 
+    @Test
+    fun `회원 연결과 후보 아님은 회원 식별자가 필수다`() {
+        // when & then
+        listOf("{}", """{"userId": 0}""").forEach { body ->
+            mockMvc.perform(admin(put("$PATH/1/member-link").contentType(MediaType.APPLICATION_JSON).content(body)))
+                .andExpect(status().isBadRequest)
+            mockMvc.perform(admin(post("$PATH/1/member-candidate-dismissals").contentType(MediaType.APPLICATION_JSON).content(body)))
+                .andExpect(status().isBadRequest)
+        }
+        Mockito.verifyNoInteractions(adminSalesLeadService)
+    }
+
     private fun stubImport(answer: (ByteArray) -> AdminSalesLeadCsvImportResult) {
         Mockito.`when`(adminSalesLeadService.importCsv(Mockito.any(ByteArray::class.java) ?: ByteArray(0)))
             .thenAnswer { invocation -> answer(invocation.getArgument(0)) }

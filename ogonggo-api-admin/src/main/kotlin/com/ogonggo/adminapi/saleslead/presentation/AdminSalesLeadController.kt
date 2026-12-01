@@ -4,6 +4,7 @@ import com.ogonggo.adminapi.error.InvalidRequestFieldException
 import com.ogonggo.adminapi.response.PageResponse
 import com.ogonggo.adminapi.response.SuccessResponse
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadService
+import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadMemberRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.CreateAdminSalesLeadActivityRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.CreateAdminSalesLeadRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.ReplaceAdminSalesLeadActivityRequest
@@ -11,9 +12,11 @@ import com.ogonggo.adminapi.saleslead.presentation.request.ReplaceAdminSalesLead
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadActivityResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadCsvImportResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadDetailResponse
+import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadMemberCandidateCountResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadStageCountResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadSummaryResponse
 import com.ogonggo.core.saleslead.domain.SalesLeadManagementSearchCondition
+import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
 import com.ogonggo.core.saleslead.domain.SalesLeadStage
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
@@ -43,9 +46,14 @@ class AdminSalesLeadController(
         @RequestParam(name = "size", defaultValue = "20") size: Int,
         @RequestParam(name = "stage", required = false) stage: SalesLeadStage?,
         @RequestParam(name = "keyword", required = false) keyword: String?,
+        @RequestParam(name = "memberStatus", required = false) memberStatus: SalesLeadMemberStatus?,
     ): ResponseEntity<SuccessResponse<PageResponse<AdminSalesLeadSummaryResponse>>> {
         val result = adminSalesLeadService.getSalesLeads(
-            condition = SalesLeadManagementSearchCondition(stage = stage, keyword = keyword?.takeIf { it.isNotBlank() }),
+            condition = SalesLeadManagementSearchCondition(
+                stage = stage,
+                keyword = keyword?.takeIf { it.isNotBlank() },
+                memberStatus = memberStatus,
+            ),
             page = page - 1,
             size = size,
         )
@@ -63,6 +71,10 @@ class AdminSalesLeadController(
     @GetMapping("/stage-counts")
     override fun getStageCounts(): ResponseEntity<SuccessResponse<AdminSalesLeadStageCountResponse>> =
         SuccessResponse.ok(AdminSalesLeadStageCountResponse.from(adminSalesLeadService.getStageCounts()))
+
+    @GetMapping("/member-candidate-counts")
+    override fun getMemberCandidateCounts(): ResponseEntity<SuccessResponse<AdminSalesLeadMemberCandidateCountResponse>> =
+        SuccessResponse.ok(AdminSalesLeadMemberCandidateCountResponse.from(adminSalesLeadService.getMemberCandidateCounts()))
 
     @GetMapping("/{salesLeadId}")
     override fun getSalesLead(
@@ -121,6 +133,34 @@ class AdminSalesLeadController(
     ): ResponseEntity<SuccessResponse<Unit>> {
         adminSalesLeadService.deleteActivity(salesLeadId, activityId)
         return SuccessResponse.ok()
+    }
+
+    /** 연결이 커밋된 뒤의 리드를 다시 읽어 응답한다. */
+    @PutMapping("/{salesLeadId}/member-link")
+    override fun linkMember(
+        @PathVariable("salesLeadId") salesLeadId: Long,
+        @RequestBody request: AdminSalesLeadMemberRequest,
+    ): ResponseEntity<SuccessResponse<AdminSalesLeadDetailResponse>> {
+        adminSalesLeadService.linkMember(salesLeadId, request.userId)
+        return SuccessResponse.ok(AdminSalesLeadDetailResponse.from(adminSalesLeadService.getSalesLead(salesLeadId)))
+    }
+
+    @DeleteMapping("/{salesLeadId}/member-link")
+    override fun unlinkMember(
+        @PathVariable("salesLeadId") salesLeadId: Long,
+    ): ResponseEntity<SuccessResponse<Unit>> {
+        adminSalesLeadService.unlinkMember(salesLeadId)
+        return SuccessResponse.ok()
+    }
+
+    /** 후보 아님은 하나를 가리킬 새 식별자가 없는 상태 전이 명령이라 201이 아니라 200으로 리드 상세를 돌려준다. */
+    @PostMapping("/{salesLeadId}/member-candidate-dismissals")
+    override fun dismissMemberCandidate(
+        @PathVariable("salesLeadId") salesLeadId: Long,
+        @RequestBody request: AdminSalesLeadMemberRequest,
+    ): ResponseEntity<SuccessResponse<AdminSalesLeadDetailResponse>> {
+        adminSalesLeadService.dismissMemberCandidate(salesLeadId, request.userId)
+        return SuccessResponse.ok(AdminSalesLeadDetailResponse.from(adminSalesLeadService.getSalesLead(salesLeadId)))
     }
 
     /** 리드 여러 건을 만들지만 하나를 가리킬 식별자가 없어 201이 아니라 200으로 건수를 돌려준다. */

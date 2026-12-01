@@ -2,13 +2,20 @@ package com.ogonggo.adminapi.saleslead.business
 
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
 import com.ogonggo.adminapi.saleslead.implement.SalesLeadCsvParser
+import com.ogonggo.core.error.EntityNotFoundException
 import com.ogonggo.core.saleslead.domain.SalesLeadManagementSearchCondition
+import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
 import com.ogonggo.core.saleslead.implement.SalesLeadAppender
 import com.ogonggo.core.saleslead.implement.SalesLeadManager
+import com.ogonggo.core.saleslead.implement.SalesLeadMemberLinkManager
+import com.ogonggo.core.saleslead.implement.SalesLeadMemberReader
 import com.ogonggo.core.saleslead.implement.SalesLeadReader
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadActivityAppendDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadImportDto
+import com.ogonggo.core.user.domain.UserRole
+import com.ogonggo.core.user.error.UserErrorCode
+import com.ogonggo.core.user.implement.UserReader
 import java.time.Clock
 import java.time.LocalDateTime
 import org.springframework.stereotype.Service
@@ -19,7 +26,10 @@ class AdminSalesLeadService(
     private val salesLeadReader: SalesLeadReader,
     private val salesLeadAppender: SalesLeadAppender,
     private val salesLeadManager: SalesLeadManager,
+    private val salesLeadMemberReader: SalesLeadMemberReader,
+    private val salesLeadMemberLinkManager: SalesLeadMemberLinkManager,
     private val salesLeadCsvParser: SalesLeadCsvParser,
+    private val userReader: UserReader,
     private val clock: Clock,
 ) {
 
@@ -31,8 +41,44 @@ class AdminSalesLeadService(
         return AdminSalesLeadStageCountResult(total = counts.values.sum(), counts = counts)
     }
 
-    fun getSalesLead(salesLeadId: Long): AdminSalesLeadResult =
-        AdminSalesLeadResult.from(salesLeadReader.read(salesLeadId), salesLeadReader.readActivities(salesLeadId))
+    fun getSalesLead(salesLeadId: Long): AdminSalesLeadResult {
+        val salesLead = salesLeadReader.read(salesLeadId)
+        return AdminSalesLeadResult.from(
+            salesLead = salesLead,
+            activities = salesLeadReader.readActivities(salesLeadId),
+            memberMatch = salesLeadMemberReader.readMatch(salesLead),
+        )
+    }
+
+    fun getMemberCandidateCounts(): AdminSalesLeadMemberCandidateCountResult {
+        val statuses = salesLeadMemberReader.readAllStatuses().values
+        return AdminSalesLeadMemberCandidateCountResult(
+            candidate = statuses.count { it == SalesLeadMemberStatus.CANDIDATE },
+            companyCandidate = statuses.count { it == SalesLeadMemberStatus.COMPANY_CANDIDATE },
+        )
+    }
+
+    /** 후보에서 고르거나 직접 검색한 기업 회원과 잇는다. 다른 회원과 이어져 있으면 바꾼다. */
+    @Transactional
+    fun linkMember(salesLeadId: Long, userId: Long) {
+        salesLeadReader.readForUpdate(salesLeadId)
+        validateCompanyMember(userId)
+        salesLeadMemberLinkManager.link(salesLeadId, userId)
+    }
+
+    @Transactional
+    fun unlinkMember(salesLeadId: Long) {
+        salesLeadReader.readForUpdate(salesLeadId)
+        salesLeadMemberLinkManager.unlink(salesLeadId)
+    }
+
+    /** 후보 카드의 "아님". 이 리드의 후보와 배너 숫자에서 회원을 뺀다. */
+    @Transactional
+    fun dismissMemberCandidate(salesLeadId: Long, userId: Long) {
+        salesLeadReader.readForUpdate(salesLeadId)
+        validateCompanyMember(userId)
+        salesLeadMemberLinkManager.dismiss(salesLeadId, userId)
+    }
 
     @Transactional
     fun createSalesLead(fields: SalesLeadFieldsDto): Long = salesLeadAppender.append(fields).requiredId()
@@ -89,6 +135,13 @@ class AdminSalesLeadService(
         }
         salesLeadAppender.appendAll(toAppend)
         return AdminSalesLeadCsvImportResult(createdCount = toAppend.size, skippedCount = parsed.rows.size - toAppend.size)
+    }
+
+    /** 회원 상세 조회처럼 없거나 기업 회원이 아니면 404다. */
+    private fun validateCompanyMember(userId: Long) {
+        if (userReader.read(userId).role != UserRole.COMPANY) {
+            throw EntityNotFoundException(UserErrorCode.USER_NOT_FOUND)
+        }
     }
 
     private fun List<String>.summarize(): String {

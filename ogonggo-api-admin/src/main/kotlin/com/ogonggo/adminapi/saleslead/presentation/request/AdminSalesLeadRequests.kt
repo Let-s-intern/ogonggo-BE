@@ -8,6 +8,7 @@ import com.ogonggo.core.saleslead.implement.dto.SalesLeadActivityAppendDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.Positive
 import jakarta.validation.constraints.Size
 import java.time.LocalDate
 
@@ -118,5 +119,12 @@ data class ReplaceAdminSalesLeadActivityRequest(
 ) {
     fun toDto(): SalesLeadActivityAppendDto = SalesLeadActivityAppendDto(contactedDate = contactedDate, content = content.trim())
 }
+
+/** 리드와 잇거나 후보에서 뺄 오공고 기업 회원. */
+data class AdminSalesLeadMemberRequest(
+    @Schema(description = "기업 회원 식별자(users.id)")
+    @field:Positive
+    val userId: Long,
+)
 
 private fun String?.orNullIfBlank(): String? = this?.trim()?.takeIf { it.isNotEmpty() }

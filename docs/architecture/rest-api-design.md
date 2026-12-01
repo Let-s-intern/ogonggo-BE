@@ -277,6 +277,7 @@ PATCH /api/v1/admin/feature-flags/{key}        관리자 콘솔 켜기·끄기
 ```text
 GET    /api/v1/admin/sales-leads                                   목록
 GET    /api/v1/admin/sales-leads/stage-counts                      단계 탭 숫자
+GET    /api/v1/admin/sales-leads/member-candidate-counts           오공고 회원 후보 배너 숫자
 GET    /api/v1/admin/sales-leads/{salesLeadId}                     상세(메모·컨택 기록 포함)
 POST   /api/v1/admin/sales-leads                                   추가
 PUT    /api/v1/admin/sales-leads/{salesLeadId}                     수정
@@ -284,11 +285,16 @@ DELETE /api/v1/admin/sales-leads/{salesLeadId}                     삭제
 POST   /api/v1/admin/sales-leads/{salesLeadId}/activities          컨택 기록 추가
 PUT    /api/v1/admin/sales-leads/{salesLeadId}/activities/{activityId}  컨택 기록 수정
 DELETE /api/v1/admin/sales-leads/{salesLeadId}/activities/{activityId}  컨택 기록 삭제
+PUT    /api/v1/admin/sales-leads/{salesLeadId}/member-link         오공고 회원 연결
+DELETE /api/v1/admin/sales-leads/{salesLeadId}/member-link         오공고 회원 연결 끊기
+POST   /api/v1/admin/sales-leads/{salesLeadId}/member-candidate-dismissals  오공고 회원 후보 아님
 POST   /api/v1/admin/sales-leads/csv-import                        CSV 업로드(multipart `file`)
 ```
 
 - 결정일: 2026-11-30 (LC-3686) / 리뷰 상태: 팀 리뷰 필요
-- 운영자가 영업 대상 담당자를 관리하는 관리자 콘솔 기능입니다. 리드 하나가 담당자 한 명이며 세일즈·고객사·오공고 기업 회원과 연관을 두지 않습니다. 회사도 글자로만 둡니다.
+- 운영자가 영업 대상 담당자를 관리하는 관리자 콘솔 기능입니다. 리드 하나가 담당자 한 명이며 세일즈·고객사와 연관을 두지 않습니다. 회사도 글자로만 둡니다.
+- 오공고 기업 회원과는 브릿지 테이블 `sales_lead_member_link`로만 잇습니다(2026-12-01 추가). 자동으로 잇지 않고 운영자가 후보를 확인해 연결합니다. 연결은 리드당 하나이며 `PUT .../member-link`가 `{ "userId": 7 }`로 연결하거나 다른 회원으로 바꿉니다. 리드 하나에 연결이 하나뿐인 단일 리소스라 PUT이고, 반복해도 결과가 같습니다. `DELETE`는 연결이 없어도 200입니다. 후보 카드의 "아님"은 그 리드의 후보에서 회원을 빼는 명령이라 `POST .../member-candidate-dismissals`가 200과 리드 상세를 돌려줍니다(3절의 상태 전이 명령). 회원이 없거나 기업 회원이 아니면 회원 상세처럼 404 `USER_NOT_FOUND`입니다. 직접 검색은 새 경로 없이 기업 회원 목록 `GET /api/v1/admin/company-members?keyword=`를 씁니다.
+- 후보는 저장하지 않고 조회할 때 탈퇴하지 않은 기업 회원 전체와 견줘 셉니다. 이메일(로그인·수신 이메일과 같음), 이름·회사(담당자 이름과 법인 표기를 뺀 회사명이 같음), 같은 회사 이메일 도메인(무료 메일 제외)이면 사람 후보, 사업자등록번호(숫자만)만 같으면 회사 후보입니다. 회사 테이블이 없어 회사 후보는 저장하지 않고, 운영자가 그중 담당자를 골라 사람 연결을 합니다. 기업 회원이 적어(2026-12 기준 25명) 메모리에서 견줍니다.
 - 수정은 PUT으로 리드 정보를 통째로 바꿉니다. 수정 폼이 모든 칸을 함께 저장하고, 다음 액션일처럼 날짜·선택지 칸도 비울 수 있어야 해서 3절의 PUT 조건(전체 교체가 실제로 필요할 때)에 해당합니다. 단계 이동도 같은 PUT입니다. 단계 사이에 전이 규칙이 없어 명령 경로를 두지 않습니다(4절).
 - 추가는 회사명·담당자 이름·단계가 필수이고, 수정은 CSV로 만든 회사만 있는 리드를 고칠 수 있게 이름을 비울 수 있습니다. 추가는 같은 연락처의 리드가 있어도 막지 않습니다.
 - 컨택 기록 수정은 폼이 연락한 날과 내용을 함께 저장하고 둘 다 필수라 PUT으로 통째로 바꿉니다(2026-12-01 추가). 다른 리드의 기록이나 삭제한 기록의 식별자를 보내면 없는 기록과 같이 404 `SALES_LEAD_ACTIVITY_NOT_FOUND`입니다. 삭제는 이미 삭제한 기록이어도 200입니다.

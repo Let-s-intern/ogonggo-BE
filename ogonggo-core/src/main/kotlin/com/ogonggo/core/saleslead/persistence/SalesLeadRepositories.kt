@@ -46,10 +46,15 @@ internal class SalesLeadQueryRepository(
     private val queryFactory: JPAQueryFactory,
 ) {
 
-    /** 삭제되지 않은 리드를 등록 역순으로 준다. */
-    fun findManagementPage(condition: SalesLeadManagementSearchCondition, pageable: Pageable): Page<SalesLead> {
+    /** 삭제되지 않은 리드를 등록 역순으로 준다. [salesLeadIds]가 있으면 그 리드 안에서만 찾는다. */
+    fun findManagementPage(
+        condition: SalesLeadManagementSearchCondition,
+        pageable: Pageable,
+        salesLeadIds: Collection<Long>? = null,
+    ): Page<SalesLead> {
         val predicates = arrayOf(
             salesLead.deletedAt.isNull,
+            salesLeadIds?.let(salesLead.id::`in`),
             condition.stage?.let(salesLead.stage::eq),
             condition.keyword?.trim()?.takeIf { it.isNotEmpty() }?.let { keyword ->
                 salesLead.companyName.containsIgnoreCase(keyword)

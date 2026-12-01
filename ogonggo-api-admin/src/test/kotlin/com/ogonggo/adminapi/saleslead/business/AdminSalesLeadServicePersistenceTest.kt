@@ -3,11 +3,20 @@ package com.ogonggo.adminapi.saleslead.business
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
 import com.ogonggo.core.error.EntityNotFoundException
 import com.ogonggo.core.saleslead.domain.SalesLeadManagementSearchCondition
+import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
+import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
 import com.ogonggo.core.saleslead.domain.SalesLeadStage
 import com.ogonggo.core.saleslead.error.SalesLeadErrorCode
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadActivityAppendDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
+import com.ogonggo.core.user.domain.CompanyBusinessNumberType
+import com.ogonggo.core.user.error.UserErrorCode
+import com.ogonggo.core.user.implement.CompanyProfileAppender
+import com.ogonggo.core.user.implement.UserAppender
+import com.ogonggo.core.user.implement.dto.CompanyAccountAppendDto
+import com.ogonggo.core.user.implement.dto.CompanyProfileAppendDto
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -16,6 +25,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.jdbc.core.JdbcTemplate
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 @SpringBootTest(
     properties = [
@@ -28,13 +38,18 @@ import java.time.LocalDate
 )
 class AdminSalesLeadServicePersistenceTest @Autowired constructor(
     private val service: AdminSalesLeadService,
+    private val userAppender: UserAppender,
+    private val companyProfileAppender: CompanyProfileAppender,
     private val jdbcTemplate: JdbcTemplate,
 ) {
 
     @BeforeEach
     fun clean() {
+        jdbcTemplate.update("delete from sales_lead_member_link")
         jdbcTemplate.update("delete from sales_lead_activity")
         jdbcTemplate.update("delete from sales_lead")
+        jdbcTemplate.update("delete from company_profiles")
+        jdbcTemplate.update("delete from users")
     }
 
     @Test
@@ -145,21 +160,110 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         assertEquals(SalesLeadErrorCode.SALES_LEAD_ACTIVITY_NOT_FOUND, deleted.errorCode)
     }
 
+    @Test
+    fun `회원 후보는 이메일·이름과 회사·도메인이면 사람 후보, 사업자등록번호만 같으면 회사 후보이고 탈퇴 회원은 보지 않는다`() {
+        // given
+        val hanul = companyMember("hanul@class101.net", "주식회사 클래스101", "김하늘", businessNumber = "1234567890")
+        val withdrawn = companyMember("doyoon@wadiz.com", "와디즈", "이도윤")
+        jdbcTemplate.update("update users set status = 'WITHDRAWN' where id = ?", withdrawn)
+        val byEmail = service.createSalesLead(fields("클래스101", contact = "HANUL@class101.net"))
+        val byNameAndCompany = service.createSalesLead(fields("(주)클래스101", name = "김하늘"))
+        val byBusinessNumber = service.createSalesLead(fields("클래스일공일", businessNumber = "123-45-67890"))
+        val none = service.createSalesLead(fields("와디즈", contact = "doyoon@wadiz.com"))
+
+        // when
+        val statuses = service.getSalesLeads(SalesLeadManagementSearchCondition(), 0, 10).items.associate { it.id to it.memberStatus }
+        val counts = service.getMemberCandidateCounts()
+        val filtered = service.getSalesLeads(SalesLeadManagementSearchCondition(memberStatus = SalesLeadMemberStatus.CANDIDATE), 0, 10)
+        val detail = service.getSalesLead(byEmail)
+        val companyDetail = service.getSalesLead(byBusinessNumber)
+
+        // then
+        assertEquals(
+            mapOf(
+                byEmail to SalesLeadMemberStatus.CANDIDATE,
+                byNameAndCompany to SalesLeadMemberStatus.CANDIDATE,
+                byBusinessNumber to SalesLeadMemberStatus.COMPANY_CANDIDATE,
+                none to SalesLeadMemberStatus.NONE,
+            ),
+            statuses,
+        )
+        assertEquals(AdminSalesLeadMemberCandidateCountResult(candidate = 2, companyCandidate = 1), counts)
+        assertEquals(listOf(byNameAndCompany, byEmail), filtered.items.map { it.id })
+        assertEquals(2, filtered.totalElements)
+        assertEquals(listOf(hanul), detail.memberCandidates.map { it.member.userId })
+        assertEquals(
+            listOf(SalesLeadMemberMatchReason.EMAIL, SalesLeadMemberMatchReason.EMAIL_DOMAIN),
+            detail.memberCandidates.single().reasons,
+        )
+        assertEquals(listOf(hanul), companyDetail.companyCandidates.map { it.member.userId })
+        assertTrue(companyDetail.memberCandidates.isEmpty())
+    }
+
+    @Test
+    fun `회원을 연결하면 후보를 비우고, 끊으면 다시 후보가 되며, 후보 아님으로 두면 그 리드의 후보에서 빠진다`() {
+        // given
+        val hanul = companyMember("hanul@class101.net", "주식회사 클래스101", "김하늘")
+        val other = companyMember("ceo@another.com", "다른회사", "박대표")
+        val salesLeadId = service.createSalesLead(fields("클래스101", contact = "hanul@class101.net"))
+
+        // when & then
+        service.linkMember(salesLeadId, other)
+        service.linkMember(salesLeadId, hanul)
+        val linked = service.getSalesLead(salesLeadId)
+        assertEquals(SalesLeadMemberStatus.LINKED, linked.summary.memberStatus)
+        assertEquals(hanul, linked.linkedMember?.userId)
+        assertTrue(linked.memberCandidates.isEmpty())
+        assertEquals(AdminSalesLeadMemberCandidateCountResult(candidate = 0, companyCandidate = 0), service.getMemberCandidateCounts())
+
+        service.unlinkMember(salesLeadId)
+        service.unlinkMember(salesLeadId)
+        assertEquals(SalesLeadMemberStatus.CANDIDATE, service.getSalesLead(salesLeadId).summary.memberStatus)
+
+        service.dismissMemberCandidate(salesLeadId, hanul)
+        service.dismissMemberCandidate(salesLeadId, hanul)
+        val dismissed = service.getSalesLead(salesLeadId)
+        assertEquals(SalesLeadMemberStatus.NONE, dismissed.summary.memberStatus)
+        assertNull(dismissed.linkedMember)
+
+        service.linkMember(salesLeadId, hanul)
+        assertEquals(hanul, service.getSalesLead(salesLeadId).linkedMember?.userId)
+
+        val missing = assertThrows(EntityNotFoundException::class.java) { service.linkMember(salesLeadId, 999_999) }
+        assertEquals(UserErrorCode.USER_NOT_FOUND, missing.errorCode)
+    }
+
+    private fun companyMember(email: String, organizationName: String, managerName: String, businessNumber: String? = null): Long {
+        val userId = userAppender.appendCompany(CompanyAccountAppendDto(email, "encoded", LocalDateTime.of(2026, 11, 1, 0, 0))).userId
+        companyProfileAppender.append(
+            CompanyProfileAppendDto(
+                userId = userId,
+                organizationName = organizationName,
+                managerName = managerName,
+                businessNumberType = businessNumber?.let { CompanyBusinessNumberType.BUSINESS_REGISTRATION },
+                businessNumber = businessNumber,
+            ),
+        )
+        return userId
+    }
+
     private fun fields(
         companyName: String,
         contact: String? = null,
         stage: SalesLeadStage = SalesLeadStage.DISCOVERED,
         nextAction: String? = null,
+        name: String = "담당자",
+        businessNumber: String? = null,
     ): SalesLeadFieldsDto = SalesLeadFieldsDto(
         companyName = companyName,
-        name = "담당자",
+        name = name,
         title = null,
         contactChannel = null,
         contact = contact,
         source = null,
         category = null,
         websiteUrl = null,
-        businessNumber = null,
+        businessNumber = businessNumber,
         stage = stage,
         nextActionDate = null,
         nextAction = nextAction,

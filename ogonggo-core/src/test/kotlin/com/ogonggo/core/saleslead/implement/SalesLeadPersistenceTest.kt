@@ -6,6 +6,7 @@ import com.ogonggo.core.saleslead.domain.SalesLeadManagementSearchCondition
 import com.ogonggo.core.saleslead.domain.SalesLeadStage
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadActivityAppendDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
+import com.ogonggo.core.saleslead.persistence.SalesLeadMemberQueryRepository
 import com.ogonggo.core.saleslead.persistence.SalesLeadQueryRepository
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -18,7 +19,14 @@ import java.time.LocalDateTime
 
 @DataJpaTest
 @ContextConfiguration(classes = [CoreJpaConfiguration::class])
-@Import(SalesLeadReader::class, SalesLeadAppender::class, SalesLeadManager::class, SalesLeadQueryRepository::class)
+@Import(
+    SalesLeadReader::class,
+    SalesLeadAppender::class,
+    SalesLeadManager::class,
+    SalesLeadQueryRepository::class,
+    SalesLeadMemberReader::class,
+    SalesLeadMemberQueryRepository::class,
+)
 internal class SalesLeadPersistenceTest @Autowired constructor(
     private val salesLeadReader: SalesLeadReader,
     private val salesLeadAppender: SalesLeadAppender,
