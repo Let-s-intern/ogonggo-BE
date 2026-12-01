@@ -109,6 +109,42 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         assertEquals(SalesLeadErrorCode.SALES_LEAD_NOT_FOUND, deleted.errorCode)
     }
 
+    @Test
+    fun `컨택 기록을 고치면 날짜와 내용이 바뀌고 마지막 컨택일도 바뀐 날짜로 센다`() {
+        // given
+        val salesLeadId = service.createSalesLead(fields("클래스101"))
+        val first = service.createActivity(salesLeadId, SalesLeadActivityAppendDto(LocalDate.of(2025, 11, 14), "메일 발송"))
+        service.createActivity(salesLeadId, SalesLeadActivityAppendDto(LocalDate.of(2025, 11, 18), "통화"))
+
+        // when
+        val replaced = service.replaceActivity(salesLeadId, first.id, SalesLeadActivityAppendDto(LocalDate.of(2025, 11, 25), "미팅 확정"))
+
+        // then
+        assertEquals(LocalDate.of(2025, 11, 25), replaced.contactedDate)
+        assertEquals("미팅 확정", replaced.content)
+        val detail = service.getSalesLead(salesLeadId)
+        assertEquals(listOf("미팅 확정", "통화"), detail.activities.map { it.content })
+        assertEquals(LocalDate.of(2025, 11, 25), detail.summary.lastContactedDate)
+    }
+
+    @Test
+    fun `다른 리드의 기록이나 삭제한 기록은 고칠 수 없다`() {
+        // given
+        val owner = service.createSalesLead(fields("클래스101"))
+        val other = service.createSalesLead(fields("와디즈"))
+        val activity = service.createActivity(owner, SalesLeadActivityAppendDto(LocalDate.of(2025, 11, 20), "통화"))
+        val dto = SalesLeadActivityAppendDto(LocalDate.of(2025, 11, 21), "수정")
+
+        // when
+        val wrongLead = assertThrows(EntityNotFoundException::class.java) { service.replaceActivity(other, activity.id, dto) }
+        service.deleteActivity(owner, activity.id)
+        val deleted = assertThrows(EntityNotFoundException::class.java) { service.replaceActivity(owner, activity.id, dto) }
+
+        // then
+        assertEquals(SalesLeadErrorCode.SALES_LEAD_ACTIVITY_NOT_FOUND, wrongLead.errorCode)
+        assertEquals(SalesLeadErrorCode.SALES_LEAD_ACTIVITY_NOT_FOUND, deleted.errorCode)
+    }
+
     private fun fields(
         companyName: String,
         contact: String? = null,

@@ -351,7 +351,7 @@ Controller는 외부 `page`에서 1을 빼 API Service에 전달합니다. core�
 - 목록 `GET /api/v1/admin/sales-leads`는 콘솔 공통 `PageResponse`이고 등록 역순(`id DESC`)이며 `sort`는 받지 않습니다. 필터는 `stage`(`SalesLeadStage`), 검색어 `keyword`는 회사명·담당자 이름·연락처를 봅니다. 항목에는 리드의 모든 칸과 `lastContactedDate`(삭제되지 않은 컨택 기록 중 가장 늦은 날, 없으면 `null`)를 싣고 메모·컨택 기록은 싣지 않습니다. 마지막 컨택일은 저장하지 않고 조회할 때 기록에서 셉니다.
 - 상세·추가·수정 응답은 같은 모양이며 목록 항목에 `memo`와 `activities`(연락한 날이 늦은 순)를 더합니다.
 - 단계 탭 숫자 `GET /api/v1/admin/sales-leads/stage-counts`는 `{ "total": 9, "counts": { "DISCOVERED": 2, "CONTACTED": 3, ... } }`입니다. 모든 단계를 정의 순서대로 담고 리드가 없는 단계는 0입니다. 검색어와 상관없는 전체 숫자입니다.
-- 컨택 기록 추가는 201과 기록 하나(`id`, `contactedDate`, `content`, `registeredAt`)를 돌려줍니다.
+- 컨택 기록 추가는 201, 수정은 200과 기록 하나(`id`, `contactedDate`, `content`, `registeredAt`)를 돌려줍니다. 수정하면 마지막 컨택일도 바뀐 날짜로 다시 셉니다.
 - 담당자 이름(`name`)은 회사만 있는 리드면 `null`입니다. 연락처(`contact`)는 이메일·전화·프로필 URL 중 하나이고 무엇인지는 `contactChannel`이 알려 줍니다.
 
 CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. 한 행이 리드 한 명이고 첫 줄은 열 이름이며 순서는 자유, 없는 열은 빈 값입니다. 양식에 없는 열 이름이나 같은 열이 두 번 있으면 오타를 잡으려고 파일 전체를 거절합니다.

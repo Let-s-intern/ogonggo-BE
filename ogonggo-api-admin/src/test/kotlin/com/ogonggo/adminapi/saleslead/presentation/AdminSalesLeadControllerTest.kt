@@ -91,6 +91,21 @@ class AdminSalesLeadControllerTest @Autowired constructor(
             .andExpect { result -> check(result.response.status != 400) { result.response.contentAsString } }
     }
 
+    @Test
+    fun `컨택 기록 수정은 날짜와 내용이 필수다`() {
+        // given
+        val missingDate = """{"content": "통화"}"""
+        val blankContent = """{"contactedDate": "2025-11-20", "content": " "}"""
+
+        // when & then
+        listOf(missingDate, blankContent).forEach { body ->
+            mockMvc.perform(admin(put("$PATH/1/activities/2").contentType(MediaType.APPLICATION_JSON).content(body)))
+                .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+        }
+        Mockito.verifyNoInteractions(adminSalesLeadService)
+    }
+
     private fun stubImport(answer: (ByteArray) -> AdminSalesLeadCsvImportResult) {
         Mockito.`when`(adminSalesLeadService.importCsv(Mockito.any(ByteArray::class.java) ?: ByteArray(0)))
             .thenAnswer { invocation -> answer(invocation.getArgument(0)) }

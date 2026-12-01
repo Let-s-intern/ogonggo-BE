@@ -6,6 +6,7 @@ import com.ogonggo.adminapi.response.SuccessResponse
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadService
 import com.ogonggo.adminapi.saleslead.presentation.request.CreateAdminSalesLeadActivityRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.CreateAdminSalesLeadRequest
+import com.ogonggo.adminapi.saleslead.presentation.request.ReplaceAdminSalesLeadActivityRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.ReplaceAdminSalesLeadRequest
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadActivityResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadCsvImportResponse
@@ -102,6 +103,16 @@ class AdminSalesLeadController(
         @RequestBody request: CreateAdminSalesLeadActivityRequest,
     ): ResponseEntity<SuccessResponse<AdminSalesLeadActivityResponse>> =
         SuccessResponse.created(AdminSalesLeadActivityResponse.from(adminSalesLeadService.createActivity(salesLeadId, request.toDto())))
+
+    @PutMapping("/{salesLeadId}/activities/{activityId}")
+    override fun replaceActivity(
+        @PathVariable("salesLeadId") salesLeadId: Long,
+        @PathVariable("activityId") activityId: Long,
+        @RequestBody request: ReplaceAdminSalesLeadActivityRequest,
+    ): ResponseEntity<SuccessResponse<AdminSalesLeadActivityResponse>> =
+        SuccessResponse.ok(
+            AdminSalesLeadActivityResponse.from(adminSalesLeadService.replaceActivity(salesLeadId, activityId, request.toDto())),
+        )
 
     @DeleteMapping("/{salesLeadId}/activities/{activityId}")
     override fun deleteActivity(

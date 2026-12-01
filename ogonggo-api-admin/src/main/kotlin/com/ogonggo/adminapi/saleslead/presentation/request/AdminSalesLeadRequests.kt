@@ -109,4 +109,14 @@ data class CreateAdminSalesLeadActivityRequest(
     fun toDto(): SalesLeadActivityAppendDto = SalesLeadActivityAppendDto(contactedDate = contactedDate, content = content.trim())
 }
 
+/** 컨택 기록 수정 폼. 날짜와 내용을 함께 바꾼다. */
+data class ReplaceAdminSalesLeadActivityRequest(
+    val contactedDate: LocalDate,
+    @field:NotBlank
+    @field:Size(max = 10_000)
+    val content: String,
+) {
+    fun toDto(): SalesLeadActivityAppendDto = SalesLeadActivityAppendDto(contactedDate = contactedDate, content = content.trim())
+}
+
 private fun String?.orNullIfBlank(): String? = this?.trim()?.takeIf { it.isNotEmpty() }

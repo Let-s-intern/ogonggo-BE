@@ -183,7 +183,7 @@
 | 리드 출처 | `SalesLeadSource` | 리드를 처음 알게 된 경로. 콜드 메일·콜드콜·링크드인 DM·리서치·기타. |
 | 리드 연락 채널 | `SalesLeadContactChannel` | 담당자에게 주로 연락하는 수단이며 연락처 칸에 무엇이 들었는지 알려 줍니다. 이메일·전화·링크드인·기타. |
 | 리드 카테고리 | `SalesLeadCategory` | 리드 회사의 분류. 지금은 교육 플랫폼·기타이며 운영하며 늘립니다. |
-| 컨택 기록 | `SalesLeadActivity` | 리드와 연락한 날과 내용. 고치지 않고 지운 뒤 다시 씁니다. 목록의 마지막 컨택일은 이 기록의 가장 늦은 날입니다. |
+| 컨택 기록 | `SalesLeadActivity` | 리드와 연락한 날과 내용. 날짜와 내용을 함께 고칩니다. 목록의 마지막 컨택일은 이 기록의 가장 늦은 날입니다. |
 | 공고별 우선 노출 | `Job.priorityExposed`, `Bootcamp.priorityExposed` | 기업회원 공고 우선 노출을 그 공고·과정에 줄지. 등록할 때 켜짐으로 시작하고 운영자가 관리자 콘솔에서 공고마다 끕니다. 기업회원 공고(`source = COMPANY`)에만 영향이 있습니다. |
 | 대리 등록 | `Job.adminRegistered`, `Bootcamp.adminRegistered` | 운영자가 비즈니스 회원 대신 채용공고·부트캠프를 등록한 것. 콘텐츠는 그 회원의 비즈니스 등록(`source = COMPANY`)이 되고 검수 없이 승인으로 시작합니다. 운영자가 올렸다는 표시만 남기며, 회원이 나중에 고쳐도 지우지 않습니다. |
 | 관리 목록 / 콘솔 목록 | `*ManagementSearchCondition`, `*ConsoleSearchCondition` | 게시 상태와 무관하게 콘텐츠를 관리할 때 쓰는 목록 조건. 관리자 콘솔이나 작성자 본인의 관리 화면에서 씁니다. |

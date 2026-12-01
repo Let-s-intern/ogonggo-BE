@@ -57,6 +57,11 @@ class SalesLeadReader internal constructor(
     fun readActivities(salesLeadId: Long): List<SalesLeadActivity> =
         salesLeadActivityRepository.findAllBySalesLeadIdAndDeletedAtIsNullOrderByContactedDateDescIdDesc(salesLeadId)
 
+    /** 삭제한 기록이나 다른 리드의 기록이면 없는 기록과 같다. */
+    fun readActivity(salesLeadId: Long, activityId: Long): SalesLeadActivity =
+        salesLeadActivityRepository.findByIdAndSalesLeadIdAndDeletedAtIsNull(activityId, salesLeadId)
+            ?: throw EntityNotFoundException(SalesLeadErrorCode.SALES_LEAD_ACTIVITY_NOT_FOUND)
+
     /** 삭제는 멱등해야 하므로 이미 삭제된 기록도 찾는다. 다른 리드의 기록이면 없는 기록과 같다. */
     fun readActivityForDelete(salesLeadId: Long, activityId: Long): SalesLeadActivity =
         salesLeadActivityRepository.findByIdAndSalesLeadId(activityId, salesLeadId)

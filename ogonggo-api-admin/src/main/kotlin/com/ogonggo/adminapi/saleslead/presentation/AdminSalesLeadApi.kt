@@ -6,6 +6,7 @@ import com.ogonggo.adminapi.response.PageResponse
 import com.ogonggo.adminapi.response.SuccessResponse
 import com.ogonggo.adminapi.saleslead.presentation.request.CreateAdminSalesLeadActivityRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.CreateAdminSalesLeadRequest
+import com.ogonggo.adminapi.saleslead.presentation.request.ReplaceAdminSalesLeadActivityRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.ReplaceAdminSalesLeadRequest
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadActivityResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadCsvImportResponse
@@ -167,9 +168,35 @@ interface AdminSalesLeadApi {
     ): ResponseEntity<SuccessResponse<AdminSalesLeadActivityResponse>>
 
     @Operation(
+        operationId = "replaceSalesLeadActivity",
+        summary = "컨택 기록 수정",
+        description = "연락한 날과 내용을 함께 바꾸고 바꾼 기록을 반환합니다. 목록의 마지막 컨택일도 바뀐 날짜로 다시 셉니다.",
+    )
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "200", description = "수정 성공", useReturnTypeSchema = true),
+            ApiResponse(
+                responseCode = "400",
+                description = "BAD_REQUEST: 날짜나 내용이 없습니다.",
+                content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+            ),
+            ApiResponse(
+                responseCode = "404",
+                description = "SALES_LEAD_NOT_FOUND 또는 SALES_LEAD_ACTIVITY_NOT_FOUND: 리드나 그 리드의 기록이 없거나 삭제되었습니다.",
+                content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+            ),
+        ],
+    )
+    fun replaceActivity(
+        @Positive salesLeadId: Long,
+        @Positive activityId: Long,
+        @Valid request: ReplaceAdminSalesLeadActivityRequest,
+    ): ResponseEntity<SuccessResponse<AdminSalesLeadActivityResponse>>
+
+    @Operation(
         operationId = "deleteSalesLeadActivity",
         summary = "컨택 기록 삭제",
-        description = "소프트 삭제합니다. 이미 삭제한 기록을 다시 삭제해도 성공합니다. 기록은 고치지 않고 지운 뒤 다시 씁니다.",
+        description = "소프트 삭제합니다. 이미 삭제한 기록을 다시 삭제해도 성공합니다.",
     )
     @ApiResponses(
         value = [

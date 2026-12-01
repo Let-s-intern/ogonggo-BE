@@ -54,6 +54,14 @@ class AdminSalesLeadService(
     }
 
     @Transactional
+    fun replaceActivity(salesLeadId: Long, activityId: Long, activity: SalesLeadActivityAppendDto): AdminSalesLeadActivityResult {
+        salesLeadReader.read(salesLeadId)
+        val target = salesLeadReader.readActivity(salesLeadId, activityId)
+        salesLeadManager.replaceActivity(target, activity)
+        return AdminSalesLeadActivityResult.from(target)
+    }
+
+    @Transactional
     fun deleteActivity(salesLeadId: Long, activityId: Long) {
         salesLeadReader.read(salesLeadId)
         salesLeadManager.deleteActivity(salesLeadReader.readActivityForDelete(salesLeadId, activityId), LocalDateTime.now(clock))

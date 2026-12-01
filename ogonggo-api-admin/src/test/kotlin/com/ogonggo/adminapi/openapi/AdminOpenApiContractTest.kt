@@ -109,6 +109,7 @@ class AdminOpenApiContractTest @Autowired constructor(
             "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}/put",
             "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}/delete",
             "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1activities/post",
+            "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1activities~1{activityId}/put",
             "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1activities~1{activityId}/delete",
             "/paths/~1api~1v1~1admin~1sales-leads~1csv-import/post",
             "/paths/~1api~1v1~1admin~1ec2-instances/get",

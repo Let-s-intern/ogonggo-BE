@@ -37,6 +37,8 @@ internal interface SalesLeadActivityJpaRepository : JpaRepository<SalesLeadActiv
 
     /** 삭제는 멱등해야 하므로 이미 삭제된 기록도 찾는다. */
     fun findByIdAndSalesLeadId(id: Long, salesLeadId: Long): SalesLeadActivity?
+
+    fun findByIdAndSalesLeadIdAndDeletedAtIsNull(id: Long, salesLeadId: Long): SalesLeadActivity?
 }
 
 @Repository

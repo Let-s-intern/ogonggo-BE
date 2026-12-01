@@ -2,6 +2,7 @@ package com.ogonggo.core.saleslead.implement
 
 import com.ogonggo.core.saleslead.domain.SalesLead
 import com.ogonggo.core.saleslead.domain.SalesLeadActivity
+import com.ogonggo.core.saleslead.implement.dto.SalesLeadActivityAppendDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
 import com.ogonggo.core.saleslead.persistence.SalesLeadActivityJpaRepository
 import com.ogonggo.core.saleslead.persistence.SalesLeadJpaRepository
@@ -37,6 +38,11 @@ class SalesLeadManager internal constructor(
     fun delete(salesLead: SalesLead, now: LocalDateTime) {
         salesLead.delete(now)
         salesLeadRepository.save(salesLead)
+    }
+
+    fun replaceActivity(activity: SalesLeadActivity, dto: SalesLeadActivityAppendDto) {
+        activity.replace(dto.contactedDate, dto.content)
+        salesLeadActivityRepository.save(activity)
     }
 
     fun deleteActivity(activity: SalesLeadActivity, now: LocalDateTime) {
