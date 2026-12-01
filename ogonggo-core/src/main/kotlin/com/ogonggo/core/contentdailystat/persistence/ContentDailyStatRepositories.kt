@@ -54,7 +54,7 @@ internal data class ContentMemberProfileRow(
     val grade: UserGrade?,
 )
 
-/** 광고 노출·클릭을 집계 행 단위로 센 수다. */
+/** 광고 노출·클릭과 공고 카드 노출을 집계 행 단위로 센 수다. */
 internal data class ContentAdEventCount(
     val eventType: ContentEventType,
     val targetType: ContentEventTargetType?,
@@ -148,6 +148,7 @@ internal class ContentDailyStatQueryRepository(
             .fetch()
     }
 
+    /** 광고 노출·클릭과 공고 카드 노출 수다. 이벤트 종류마다 센다. */
     fun countAdEvents(scope: ContentMetricScope, from: LocalDateTime, toExclusive: LocalDateTime): List<ContentAdEventCount> {
         if (scope.isEmpty) return emptyList()
         val count = contentEvent.id.count()
@@ -182,26 +183,26 @@ internal class ContentDailyStatQueryRepository(
     }
 
     /**
-     * 노출을 본 서로 다른 방문자 수를 집계 행 단위로 센다. 하루 범위로 부르면 "하루 한 번" 순 노출수다.
+     * 광고 노출과 공고 카드 노출을 본 서로 다른 방문자 수를 이벤트 종류와 집계 행 단위로 센다. 하루 범위로 부르면 "하루 한 번" 순 노출수다.
      * 방문자는 [ContentVisitorKeys] 규칙으로 가르며 표는 [from]~[toExclusive] 안에서 만든다.
      */
     fun countUniqueImpressions(scope: ContentMetricScope, from: LocalDateTime, toExclusive: LocalDateTime): List<ContentAdEventCount> {
         if (scope.isEmpty) return emptyList()
         val visitors = ContentVisitorKeys.expression(from, toExclusive).countDistinct()
         return queryFactory
-            .select(contentEvent.targetType, contentEvent.targetId, contentEvent.exposureId, contentEvent.source, visitors)
+            .select(contentEvent.eventType, contentEvent.targetType, contentEvent.targetId, contentEvent.exposureId, contentEvent.source, visitors)
             .from(contentEvent)
             .where(
                 eventScope(scope),
-                contentEvent.eventType.eq(ContentEventType.IMPRESSION),
+                contentEvent.eventType.`in`(IMPRESSION_EVENT_TYPES),
                 contentEvent.occurredAt.goe(from),
                 contentEvent.occurredAt.lt(toExclusive),
             )
-            .groupBy(contentEvent.targetType, contentEvent.targetId, contentEvent.exposureId, contentEvent.source)
+            .groupBy(contentEvent.eventType, contentEvent.targetType, contentEvent.targetId, contentEvent.exposureId, contentEvent.source)
             .fetch()
             .map {
                 ContentAdEventCount(
-                    eventType = ContentEventType.IMPRESSION,
+                    eventType = it.get(contentEvent.eventType)!!,
                     targetType = it.get(contentEvent.targetType),
                     targetId = it.get(contentEvent.targetId),
                     exposureId = it.get(contentEvent.exposureId),
@@ -360,6 +361,7 @@ internal class ContentDailyStatQueryRepository(
 
     private companion object {
         val DETAIL_EVENT_TYPES = listOf(ContentEventType.VIEW, ContentEventType.CTA_CLICK, ContentEventType.SCROLL)
-        val AD_EVENT_TYPES = listOf(ContentEventType.IMPRESSION, ContentEventType.AD_CLICK)
+        val AD_EVENT_TYPES = listOf(ContentEventType.IMPRESSION, ContentEventType.AD_CLICK, ContentEventType.CARD_IMPRESSION)
+        val IMPRESSION_EVENT_TYPES = listOf(ContentEventType.IMPRESSION, ContentEventType.CARD_IMPRESSION)
     }
 }

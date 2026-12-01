@@ -137,6 +137,86 @@ internal class ContentDailyStatPersistenceTest @Autowired constructor(
     }
 
     @Test
+    fun `공고 카드 노출은 광고 노출과 섞지 않고 대상과 유입 경로마다 센다`() {
+        // given
+        save(card(at(9, 0)))
+        save(card(at(9, 30)))
+        save(card(at(10, 0), visitor = "b"))
+        save(card(at(10, 5), source = ContentEventSource.OTHER))
+        save(card(at(10, 10), targetType = ContentEventTargetType.BOOTCAMP, targetId = BOOTCAMP_ID))
+        save(event(ContentEventType.IMPRESSION, at(11, 0)))
+
+        // when
+        val written = contentDailyStatManager.rebuild(DAY, TODAY)
+
+        // then
+        val stats = contentDailyStatRepository.findAll()
+        assertEquals(4, written)
+        val jobList = stats.single { it.targetId == JOB_ID && it.source == ContentEventSource.LIST }
+        assertEquals(3L to 2L, jobList.cardImpressions to jobList.uniqueCardImpressions)
+        assertEquals(0L to 0L, jobList.impressions to jobList.uniqueImpressions)
+        val jobOther = stats.single { it.targetId == JOB_ID && it.source == ContentEventSource.OTHER }
+        assertEquals(1L to 1L, jobOther.cardImpressions to jobOther.uniqueCardImpressions)
+        val bootcamp = stats.single { it.targetType == ContentEventTargetType.BOOTCAMP }
+        assertEquals(1L to 1L, bootcamp.cardImpressions to bootcamp.uniqueCardImpressions)
+        val adCard = stats.single { it.exposureId == EXPOSURE_ID }
+        assertEquals(1L to 1L, adCard.impressions to adCard.uniqueImpressions)
+        assertEquals(0L to 0L, adCard.cardImpressions to adCard.uniqueCardImpressions)
+    }
+
+    @Test
+    fun `같은 방문자가 하루에 두 번 본 공고 카드는 순 노출 1이고 다음 날 다시 보면 그날 1이다`() {
+        // given
+        save(card(at(9, 0)))
+        save(card(at(18, 0)))
+        save(card(at(18, 1), visitor = "other"))
+        save(card(DAY.plusDays(1).atTime(9, 0)))
+
+        // when
+        contentDailyStatManager.rebuild(DAY, TODAY)
+        contentDailyStatManager.rebuild(DAY.plusDays(1), TODAY)
+
+        // then
+        val byDate = contentDailyStatRepository.findAll().associate { it.statDate to (it.cardImpressions to it.uniqueCardImpressions) }
+        assertEquals(3L to 2L, byDate[DAY])
+        assertEquals(1L to 1L, byDate[DAY.plusDays(1)])
+    }
+
+    @Test
+    fun `공고 카드 노출이 있는 날을 다시 모아도 행이 늘지 않고 값이 같다`() {
+        // given
+        save(card(at(9, 0)))
+        save(card(at(9, 1), visitor = "b"))
+        save(event(ContentEventType.IMPRESSION, at(11, 0)))
+        save(view(at(10, 0)))
+        contentDailyStatManager.rebuild(DAY, TODAY)
+        val first = snapshot()
+
+        // when
+        contentDailyStatManager.rebuild(DAY, TODAY)
+        contentDailyStatManager.rebuild(DAY, TODAY)
+
+        // then
+        assertEquals(first, snapshot())
+        assertEquals(first.size, contentDailyStatRepository.count().toInt())
+    }
+
+    @Test
+    fun `같은 브라우저의 회원 공고 카드 노출과 비회원 노출은 순 노출 1이다`() {
+        // given
+        save(card(at(9, 0)))
+        save(card(at(9, 1)).copyAsMember(7L, "a"))
+        save(card(at(9, 2), visitor = "b"))
+
+        // when
+        contentDailyStatManager.rebuild(DAY, TODAY)
+
+        // then
+        val stat = contentDailyStatRepository.findAll().single()
+        assertEquals(3L to 2L, stat.cardImpressions to stat.uniqueCardImpressions)
+    }
+
+    @Test
     fun `원본 보관 기간이 지난 날은 거부하고 기존 집계 행을 지우지 않는다`() {
         // given
         val expired = ContentEvent.retainedSince(TODAY).minusDays(1)
@@ -333,6 +413,25 @@ internal class ContentDailyStatPersistenceTest @Autowired constructor(
         occurredAt = occurredAt,
     )
 
+    private fun card(
+        occurredAt: LocalDateTime,
+        visitor: String = "a",
+        source: ContentEventSource = ContentEventSource.LIST,
+        targetType: ContentEventTargetType = ContentEventTargetType.JOB,
+        targetId: Long = JOB_ID,
+    ) = ContentEvent(
+        eventType = ContentEventType.CARD_IMPRESSION,
+        targetType = targetType,
+        targetId = targetId,
+        exposureId = null,
+        userId = null,
+        visitorId = visitor,
+        source = source,
+        scrollPercent = null,
+        durationMs = null,
+        occurredAt = occurredAt,
+    )
+
     private fun ad(type: ContentEventType, occurredAt: LocalDateTime) = ContentEvent(
         eventType = type,
         targetType = null,
@@ -350,6 +449,7 @@ internal class ContentDailyStatPersistenceTest @Autowired constructor(
         val DAY: LocalDate = LocalDate.of(2026, 11, 18)
         val TODAY: LocalDate = LocalDate.of(2026, 11, 25)
         const val JOB_ID = 15818L
+        const val BOOTCAMP_ID = 7L
         const val EXPOSURE_ID = 31L
         const val BANNER_EXPOSURE_ID = 12L
     }

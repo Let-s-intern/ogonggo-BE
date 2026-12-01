@@ -64,6 +64,8 @@ internal class ContentDailyStat(
     @Column(nullable = false) val impressions: Long, /* 광고 노출수 */
     @Column(name = "unique_impressions", nullable = false) val uniqueImpressions: Long, /* 같은 방문자·노출은 하루 한 번으로 센 광고 노출수 */
     @Column(name = "ad_clicks", nullable = false) val adClicks: Long, /* 광고 소재 클릭수 */
+    @Column(name = "card_impressions", nullable = false) val cardImpressions: Long, /* 광고가 아닌 자리의 공고 카드 노출수. 광고 노출수와 섞지 않는다 */
+    @Column(name = "unique_card_impressions", nullable = false) val uniqueCardImpressions: Long, /* 같은 방문자·공고는 하루 한 번으로 센 공고 카드 노출수 */
 ) {
 
     @Id
@@ -89,6 +91,8 @@ internal class ContentDailyStat(
         impressions = impressions,
         uniqueImpressions = uniqueImpressions,
         adClicks = adClicks,
+        cardImpressions = cardImpressions,
+        uniqueCardImpressions = uniqueCardImpressions,
     )
 
     companion object {
@@ -115,6 +119,8 @@ internal class ContentDailyStat(
             impressions = metric.impressions,
             uniqueImpressions = metric.uniqueImpressions,
             adClicks = metric.adClicks,
+            cardImpressions = metric.cardImpressions,
+            uniqueCardImpressions = metric.uniqueCardImpressions,
         )
     }
 }
