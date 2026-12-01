@@ -489,6 +489,33 @@ class UserOpenApiContractTest @Autowired constructor(
     }
 
     @Test
+    @DisplayName("내 공고 성과는 로그인 필수이며 번호 20개 상한과 기간과 null 가능한 노출을 명시한다")
+    fun `내 공고 성과는 로그인 필수이며 번호 20개 상한과 기간과 null 가능한 노출을 명시한다`() {
+        // given
+        val document = openApiDocument()
+
+        // when
+        val performance = document.at("/paths/~1api~1v1~1users~1me~1posting-performance/get")
+        val response = document.at("/components/schemas/CompanyPostPerformanceResponse/properties")
+        val item = document.at("/components/schemas/CompanyPostPerformanceItemResponse/properties")
+
+        // then
+        assertEquals("getMyPostingPerformance", performance.at("/operationId").asText())
+        assertTrue(performance.at("/security/0/BearerAuth").isArray)
+        assertTrue(performance.at("/responses/403/description").asText().startsWith("COMPANY_ROLE_REQUIRED"))
+        assertTrue(performance.at("/responses/400/description").asText().startsWith("BAD_REQUEST"))
+        assertEquals(20, performance.parameter("jobIds").at("/schema/maxItems").asInt())
+        assertEquals(20, performance.parameter("bootcampIds").at("/schema/maxItems").asInt())
+        assertEquals("date", performance.parameter("from").at("/schema/format").asText())
+        assertEquals("date", performance.parameter("to").at("/schema/format").asText())
+        assertFalse(performance.parameter("from")["required"].asBoolean())
+        assertEquals(setOf("from", "to", "impressionCollectedSince", "jobs", "bootcamps"), response.fieldNames().asSequence().toSet())
+        assertEquals(setOf("id", "impressions", "views", "ctaClicks"), item.fieldNames().asSequence().toSet())
+        assertTrue(item.at("/impressions/nullable").asBoolean())
+        assertTrue(response.at("/impressionCollectedSince/nullable").asBoolean())
+    }
+
+    @Test
     @DisplayName("사용자 OpenAPI는 인터페이스의 경로와 인증과 오류 명세를 노출한다")
     fun `사용자 OpenAPI는 인터페이스의 경로와 인증과 오류 명세를 노출한다`() {
         // given
