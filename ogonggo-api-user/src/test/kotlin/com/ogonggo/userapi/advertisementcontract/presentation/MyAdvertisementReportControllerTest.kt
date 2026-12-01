@@ -259,7 +259,7 @@ class MyAdvertisementReportControllerTest @Autowired constructor(
                     targetType = AdvertisementContractPromotionTarget.JOB,
                     targetId = 15818L,
                     title = "백엔드 개발자",
-                    total = AdvertisementContractReportTargetTotalDto(3, 1, 10, 8, 4, 2, 2, 40.0, 30.0),
+                    total = AdvertisementContractReportTargetTotalDto(120, 40, 3.0, 3, 1, 10, 8, 4, 2, 2, 40.0, 30.0),
                     bySource = ContentEventSource.entries.map { AdvertisementContractReportSourceDto(it, 1, 0) },
                 ),
             ),

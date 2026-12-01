@@ -466,6 +466,50 @@ internal class AdvertisementContractReportPersistenceTest @Autowired constructor
     }
 
     @Test
+    fun `공고 전체 열의 노출은 광고 노출과 공고 카드 노출의 합이고 광고 구좌 노출은 그 안에 든다`() {
+        // given
+        contractTargetRepository.save(AdvertisementContractTarget(checkNotNull(contract.id), AdvertisementContractPromotionTarget.JOB, JOB_ID))
+        val day = START.plusDays(2)
+        event(ContentEventType.IMPRESSION, day.atTime(9, 0), "a", cardExposureId, ContentEventSource.AD_CARD)
+        event(ContentEventType.IMPRESSION, day.atTime(9, 5), "b", cardExposureId, ContentEventSource.AD_CARD)
+        event(ContentEventType.CARD_IMPRESSION, day.atTime(10, 0), "a", null, ContentEventSource.LIST)
+        event(ContentEventType.CARD_IMPRESSION, day.plusDays(1).atTime(10, 0), "c", null, ContentEventSource.SEARCH)
+        event(ContentEventType.CARD_IMPRESSION, day.atTime(10, 0), "a", null, ContentEventSource.OTHER)
+
+        // when
+        val report = reportReader.read(contract, cardProductId, day, null, TODAY)
+        val total = report.targets.single().total
+
+        // then
+        assertEquals(5L, total.impressions)
+        assertEquals(3L, total.reach)
+        assertEquals(1.7, total.avgFrequency)
+        assertEquals(2L, report.summary.impressions)
+        assertEquals(true, report.summary.impressions <= checkNotNull(total.impressions))
+        assertEquals(report.summary.impressions, report.exposures.sumOf { it.impressions })
+    }
+
+    @Test
+    fun `공고 카드 노출을 모으기 전 날짜가 걸린 기간과 한 번도 모으지 않은 기간은 공고 전체 노출과 도달과 평균 빈도가 null이다`() {
+        // given
+        contractTargetRepository.save(AdvertisementContractTarget(checkNotNull(contract.id), AdvertisementContractPromotionTarget.JOB, JOB_ID))
+        event(ContentEventType.IMPRESSION, START.atTime(9, 0), "a", cardExposureId, ContentEventSource.AD_CARD)
+        val none = reportReader.read(contract, cardProductId, null, null, TODAY).targets.single().total
+        event(ContentEventType.CARD_IMPRESSION, START.plusDays(2).atTime(10, 0), "a", null, ContentEventSource.LIST)
+
+        // when
+        val straddling = reportReader.read(contract, cardProductId, null, null, TODAY).targets.single().total
+        val after = reportReader.read(contract, cardProductId, START.plusDays(2), null, TODAY).targets.single().total
+
+        // then
+        assertEquals(listOf(null, null, null), listOf(none.impressions, none.reach, none.avgFrequency))
+        assertEquals(listOf(null, null, null), listOf(straddling.impressions, straddling.reach, straddling.avgFrequency))
+        assertEquals(1L, after.impressions)
+        assertEquals(1L, after.reach)
+        assertEquals(1.0, after.avgFrequency)
+    }
+
+    @Test
     fun `타깃 직무 일치율은 공고를 연 회원 중 희망 직군이 광고 공고의 직군과 겹치는 회원이고 학년은 공고를 연 회원만 센다`() {
         // given
         profile(1L, "백엔드/서버 개발", UserGrade.FOURTH)

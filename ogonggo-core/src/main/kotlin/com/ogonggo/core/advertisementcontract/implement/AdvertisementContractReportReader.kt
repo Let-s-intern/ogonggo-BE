@@ -314,27 +314,21 @@ class AdvertisementContractReportReader internal constructor(
     }
 
     private fun targetReportOf(target: AdvertisementContractTargetDto, from: LocalDate, to: LocalDate, today: LocalDate): AdvertisementContractReportTargetDto {
-        val sheet = contentMetricReader.read(
-            ContentMetricScope.Target(ContentEventTargetType.valueOf(target.targetType.name), target.targetId),
-            from,
-            to,
-            today,
-            detailed = false,
-        )
+        val scope = ContentMetricScope.Target(ContentEventTargetType.valueOf(target.targetType.name), target.targetId)
+        val sheet = contentMetricReader.read(scope, from, to, today, detailed = false)
         val bySource = sheet.cells.groupBy { it.source }.mapValues { (_, cells) -> cells.sum() }
         val total = sheet.period
+        val exposure = contentMetricReader.readTargetExposure(scope, total, from, to, today)
         return AdvertisementContractReportTargetDto(
             targetType = target.targetType,
             targetId = target.targetId,
             title = target.title,
             total = AdvertisementContractReportTargetTotalDto(
+                impressions = exposure.impressions,
+                reach = exposure.reach,
+                avgFrequency = exposure.impressions?.let { impressions -> exposure.reach?.let { ContentMetricDto.ratio(impressions, it) } },
                 saves = savesOf(target, from, to),
-                shares = contentMetricReader.readShares(
-                    ContentMetricScope.Target(ContentEventTargetType.valueOf(target.targetType.name), target.targetId),
-                    from,
-                    to,
-                    today,
-                ),
+                shares = contentMetricReader.readShares(scope, from, to, today),
                 views = total.views,
                 uniqueVisitors = total.uniqueVisitors,
                 memberViews = total.memberViews,
