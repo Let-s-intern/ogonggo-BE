@@ -383,6 +383,17 @@ CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. �
 - 오류 message의 행 번호는 헤더를 1행으로 센 CSV 레코드 순서입니다. 칸 안 줄바꿈이 있으면 엑셀의 줄 번호와 다를 수 있습니다.
 - 양식 파일은 프런트의 정적 파일로 둡니다.
 
+### 고객사
+
+관리자 콘솔 고객사(결정일: 2026-12-01, LC-3685 / 리뷰 상태: 팀 리뷰 필요). 경로와 상태 코드는 [REST API 설계의 고객사](rest-api-design.md#고객사)에 있습니다.
+
+- 목록 `GET /api/v1/admin/customers`는 콘솔 공통 `PageResponse`이고 등록 역순(`id DESC`)이며 `sort`는 받지 않습니다. `keyword`는 회사명·이름·이메일을 대소문자 없이 부분 일치로 보고, 숫자·하이픈·공백만인 검색어는 전화번호도 숫자만 견줍니다. 필터는 `managerUserId`, `joined`(참·거짓), `hasActiveDeal`(참·거짓)입니다.
+- 항목은 고객사의 칸과 `manager`(`{ userId, name }`, 이름은 프로필 이름 또는 닉네임), `joined`, `latestActiveDeal`, `activeDealCount`, `totalPaymentAmount`, `lastContactedDate`(타임라인이 정해지기 전까지 늘 `null`)입니다.
+- `joined`(오공고 가입)는 연결한 회원이 있거나, 법인 표기·공백을 뺀 회사명이 같은 기업 회원이 있으면 `true`입니다. 탈퇴 회원은 보지 않습니다. 회사 기준입니다.
+- 딜과 거래액은 사람 기준입니다(2026-12-01 결정). 광고 계약 담당자 이메일이 고객사 이메일과 같거나(대소문자 무시) 그 담당자에게 연결한 회원이 신청한 계약을 이 사람의 계약으로 봅니다. 비즈니스 공고 계약은 이메일 없이 회원만 있어서 둘째 조건이 필요합니다. 진행 중 딜은 그중 신청(`REQUESTED`)·협의 중(`NEGOTIATING`)이고 `{ contractId, recruitmentTitle, status, budgetAmount, registeredAt }`입니다. `totalPaymentAmount`는 승인(`APPROVED`) 계약의 `paymentAmount` 합(원)입니다.
+- 필터 칩 `GET /api/v1/admin/customers/filter-counts`는 `{ "total": 18, "joined": 11, "notJoined": 7, "activeDeal": 6 }`이고 목록과 같은 `keyword`·`managerUserId`를 받습니다.
+- 상세·추가·수정·회원 연결 응답은 같은 모양이며 `memo`(고정 메모), `activeDeals`(등록 역순), `linkedMember`, `memberCandidates`(`{ member, reasons }`, 연결이 있으면 빈 배열), `sameCompanyCustomers`(`{ id, name, title }`, 등록 역순)를 더합니다. 후보 근거 `reasons`는 `EMAIL`·`NAME_AND_COMPANY`·`EMAIL_DOMAIN`(`CustomerMemberMatchReason`)입니다.
+
 ### 광고 성과 리포트 CSV
 
 `.../products/{contractProductId}/report.csv`(사용자·관리자)는 성공 응답 봉투 없이 `text/csv; charset=UTF-8` 본문을 돌려줍니다. 엑셀이 UTF-8로 열도록 맨 앞에 BOM을 붙이고 `Content-Disposition: attachment`로 내려받게 합니다. 파일 다운로드라 JSON으로 감싸면 브라우저가 그대로 저장할 수 없기 때문입니다. 오류는 다른 API와 같은 JSON 오류 응답입니다(결정일: 2026-11-19, LC-3647 / 리뷰 상태: 팀 리뷰 필요). 경로와 상태 코드는 [REST API 설계의 광고 성과 리포트](rest-api-design.md#광고-성과-리포트)에 있습니다.
@@ -411,6 +422,7 @@ CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. �
 | `GET /api/v1/admin/company-members` | `status`, `joinedFrom`, `joinedTo` | 회사명, 담당자 이름 |
 | `GET /api/v1/admin/advertisement-inquiries` | `inquiryType`, `campaignCode`, `status`(여러 값), `memberType`, `inflowChannel`, `companyNameSource`, `createdFrom`, `createdTo`. `sort`는 받지 않습니다([B2B 광고 문의](#b2b-광고-문의) 참고) | 없음 |
 | `GET /api/v1/admin/sales-leads` | `stage`(`SalesLeadStage`). `sort`는 받지 않습니다([영업 리드](#영업-리드) 참고) | 회사명, 담당자 이름, 연락처 |
+| `GET /api/v1/admin/customers` | `managerUserId`, `joined`, `hasActiveDeal`. `sort`는 받지 않습니다([고객사](#고객사) 참고) | 회사명, 이름, 이메일, 전화번호(숫자만) |
 
 - `visibility`는 게시 상태 네 값을 둘로 접습니다. `PUBLISHED`만 `VISIBLE`이고 나머지는 `HIDDEN`입니다.
 - 사이드·스터디 모집글 목록은 임시저장을 싣지 않으므로 `HIDDEN`은 운영자가 숨긴 모집글입니다. 항목에는 작성자 `authorUserId`와 프로필 닉네임 `authorNickname`(프로필이 없으면 `null`)을 싣고, 조회·북마크·댓글 수를 함께 줍니다. 상세·수정·삭제 API는 아직 두지 않았습니다.
