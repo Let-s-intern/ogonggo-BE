@@ -122,6 +122,7 @@ class UserSecurityConfiguration {
                 it.requestMatchers(HttpMethod.PATCH, "/api/v1/users/me/password").authenticated()
                 it.requestMatchers("/api/v1/users/me/bootcamps", "/api/v1/users/me/bootcamps/**").authenticated()
                 it.requestMatchers("/api/v1/users/me/jobs", "/api/v1/users/me/jobs/**").authenticated()
+                it.requestMatchers(HttpMethod.GET, "/api/v1/users/me/posting-performance").authenticated()
                 // 광고 신청 등록(POST /api/v1/advertisement-contracts)은 비회원에게 열지만 신청 내역은 내 신청만 보므로 로그인을 요구한다.
                 it.requestMatchers(
                     HttpMethod.GET,
