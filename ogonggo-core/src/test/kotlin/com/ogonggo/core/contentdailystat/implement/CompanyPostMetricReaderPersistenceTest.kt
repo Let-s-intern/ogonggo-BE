@@ -1,5 +1,7 @@
 package com.ogonggo.core.contentdailystat.implement
 
+import com.ogonggo.core.contentdailystat.implement.dto.CompanyPostDailyMetricDto
+import com.ogonggo.core.contentdailystat.implement.dto.CompanyPostMetricDto
 import com.ogonggo.core.contentdailystat.persistence.CardImpressionStartRepository
 import com.ogonggo.core.contentdailystat.persistence.ContentDailyStatQueryRepository
 import com.ogonggo.core.contentevent.domain.ContentEvent
@@ -10,6 +12,7 @@ import com.ogonggo.core.contentevent.persistence.ContentEventJpaRepository
 import com.ogonggo.core.jpa.CoreJpaConfiguration
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
@@ -195,6 +198,131 @@ internal class CompanyPostMetricReaderPersistenceTest @Autowired constructor(
         assertNull(before.posts.single().impressions)
     }
 
+    @Test
+    fun `일별 값은 기간의 모든 날짜를 오래된 날부터 주고 이벤트가 없는 날은 0이다`() {
+        // given
+        saveDay()
+        saveEvent(ContentEventType.VIEW, ContentEventTargetType.JOB, JOB_ID, DAY.plusDays(2).atTime(9, 0), exposureId = null, browser = "d")
+        saveEvent(ContentEventType.CARD_IMPRESSION, ContentEventTargetType.JOB, JOB_ID, DAY.plusDays(2).atTime(9, 1), exposureId = null, browser = "d")
+
+        // when
+        val job = companyPostMetricReader.read(listOf(jobTarget), DAY, DAY.plusDays(3), today = DAY.plusDays(3)).posts.single()
+
+        // then
+        assertEquals(listOf(DAY, DAY.plusDays(1), DAY.plusDays(2), DAY.plusDays(3)), job.daily.map { it.date })
+        assertEquals(CompanyPostDailyMetricDto(DAY, impressions = 5L, views = 1L, ctaClicks = 1L), job.daily[0])
+        assertEquals(CompanyPostDailyMetricDto(DAY.plusDays(1), impressions = 0L, views = 0L, ctaClicks = 0L), job.daily[1])
+        assertEquals(CompanyPostDailyMetricDto(DAY.plusDays(2), impressions = 1L, views = 1L, ctaClicks = 0L), job.daily[2])
+        assertEquals(CompanyPostDailyMetricDto(DAY.plusDays(3), impressions = 0L, views = 0L, ctaClicks = 0L), job.daily[3])
+    }
+
+    @Test
+    fun `일별 노출은 수집 시작일 앞 날짜가 null이고 조회와 지원하기 클릭은 그 앞날도 준다`() {
+        // given
+        saveDay()
+        saveEvent(ContentEventType.VIEW, ContentEventTargetType.JOB, JOB_ID, DAY.minusDays(2).atTime(10, 0), exposureId = null, browser = "early")
+        saveEvent(ContentEventType.CTA_CLICK, ContentEventTargetType.JOB, JOB_ID, DAY.minusDays(2).atTime(10, 1), exposureId = null, browser = "early")
+
+        // when
+        val job = companyPostMetricReader.read(listOf(jobTarget), DAY.minusDays(3), DAY, today = DAY).posts.single()
+
+        // then
+        assertEquals(
+            listOf(
+                CompanyPostDailyMetricDto(DAY.minusDays(3), impressions = null, views = 0L, ctaClicks = 0L),
+                CompanyPostDailyMetricDto(DAY.minusDays(2), impressions = null, views = 1L, ctaClicks = 1L),
+                CompanyPostDailyMetricDto(DAY.minusDays(1), impressions = null, views = 0L, ctaClicks = 0L),
+                CompanyPostDailyMetricDto(DAY, impressions = 5L, views = 1L, ctaClicks = 1L),
+            ),
+            job.daily,
+        )
+        assertNull(job.impressions)
+    }
+
+    @Test
+    fun `공고 카드 노출을 한 번도 모으지 않았으면 일별 노출이 모두 null이다`() {
+        // given
+        saveEvent(ContentEventType.VIEW, ContentEventTargetType.JOB, JOB_ID, at(10, 0), exposureId = null)
+
+        // when
+        val job = companyPostMetricReader.read(listOf(jobTarget), DAY.minusDays(1), DAY, today = DAY).posts.single()
+
+        // then
+        assertEquals(listOf(null, null), job.daily.map { it.impressions })
+        assertEquals(listOf(0L, 1L), job.daily.map { it.views })
+    }
+
+    @Test
+    fun `합계는 일별 값의 합과 같다 일별 집계와 오늘 원본이 섞여도 마찬가지다`() {
+        // given
+        saveDay()
+        saveDayOf(DAY.plusDays(1), browserSuffix = "n1")
+        saveEvent(ContentEventType.VIEW, ContentEventTargetType.JOB, JOB_ID, DAY.plusDays(2).atTime(9, 0), exposureId = null, browser = "x")
+        saveEvent(ContentEventType.CARD_IMPRESSION, ContentEventTargetType.JOB, JOB_ID, DAY.plusDays(2).atTime(9, 1), exposureId = null, browser = "x")
+        val today = DAY.plusDays(2)
+        contentDailyStatManager.rebuild(DAY, today)
+        contentDailyStatManager.rebuild(DAY.plusDays(1), today)
+
+        // when
+        val job = companyPostMetricReader.read(listOf(jobTarget), DAY, today, today = today).posts.single()
+
+        // then
+        assertEquals(3, job.daily.size)
+        assertEquals(job.impressions, job.daily.sumOf { checkNotNull(it.impressions) })
+        assertEquals(job.views, job.daily.sumOf { it.views })
+        assertEquals(job.ctaClicks, job.daily.sumOf { it.ctaClicks })
+        assertEquals(5L + 5L + 1L, job.impressions)
+        assertEquals(1L + 1L + 1L, job.views)
+        assertEquals(1L + 1L + 0L, job.ctaClicks)
+    }
+
+    @Test
+    fun `일별 값에도 다른 공고와 같은 번호의 부트캠프 이벤트가 섞이지 않는다`() {
+        // given
+        saveDay()
+
+        // when
+        val result = companyPostMetricReader.read(listOf(jobTarget, bootcampTarget, CompanyPostMetricReader.Post(ContentEventTargetType.JOB, OTHER_ID)), DAY, DAY, today = DAY)
+
+        // then
+        assertEquals(listOf(CompanyPostDailyMetricDto(DAY, 5L, 1L, 1L)), result.posts[0].daily)
+        assertEquals(listOf(CompanyPostDailyMetricDto(DAY, 1L, 0L, 0L)), result.posts[1].daily)
+        assertEquals(listOf(CompanyPostDailyMetricDto(DAY, 1L, 1L, 0L)), result.posts[2].daily)
+    }
+
+    @Test
+    fun `읽는 기간은 31일까지이고 시작일을 생략하면 수집 시작일이 더 앞이어도 마지막 31일만 읽는다`() {
+        // given
+        saveDay()
+        val last = DAY.plusDays(40)
+
+        // when
+        val defaulted = companyPostMetricReader.read(listOf(jobTarget), from = null, to = null, today = last)
+        val longest = companyPostMetricReader.read(listOf(jobTarget), last.minusDays(30), last, today = last)
+        val tooLong = assertThrows(IllegalArgumentException::class.java) {
+            companyPostMetricReader.read(listOf(jobTarget), last.minusDays(31), last, today = last)
+        }
+
+        // then
+        assertEquals(last.minusDays(30), defaulted.from)
+        assertEquals(31, defaulted.posts.single().daily.size)
+        assertEquals(31, longest.posts.single().daily.size)
+        assertEquals(CompanyPostMetricReader.MAX_DAYS, 31)
+        assertEquals("읽는 기간은 31일을 넘을 수 없습니다.", tooLong.message)
+    }
+
+    @Test
+    fun `공고가 없으면 일별 값도 읽지 않는다`() {
+        // given
+        saveDay()
+
+        // when
+        val result = companyPostMetricReader.read(emptyList(), DAY, DAY.plusDays(1), today = DAY.plusDays(1))
+
+        // then
+        assertEquals(emptyList<CompanyPostMetricDto>(), result.posts)
+    }
+
     /** 채용공고 JOB_ID는 광고 노출 2, 카드 노출 3, 조회 1, 지원하기 클릭 1이다. 같은 번호의 부트캠프는 카드 노출 1뿐이다. */
     private fun saveDay() {
         saveEvent(ContentEventType.IMPRESSION, ContentEventTargetType.JOB, JOB_ID, at(9, 0), exposureId = EXPOSURE_ID, browser = "a")
@@ -207,6 +335,17 @@ internal class CompanyPostMetricReaderPersistenceTest @Autowired constructor(
         saveEvent(ContentEventType.VIEW, ContentEventTargetType.JOB, JOB_ID, at(11, 0), exposureId = null, browser = "a")
         saveEvent(ContentEventType.CTA_CLICK, ContentEventTargetType.JOB, JOB_ID, at(11, 1), exposureId = null, browser = "a")
         saveEvent(ContentEventType.VIEW, ContentEventTargetType.JOB, OTHER_ID, at(11, 2), exposureId = null, browser = "a")
+    }
+
+    /** [day] 하루치다. 채용공고 JOB_ID는 광고 노출 2, 카드 노출 3, 조회 1, 지원하기 클릭 1이다. */
+    private fun saveDayOf(day: LocalDate, browserSuffix: String) {
+        saveEvent(ContentEventType.IMPRESSION, ContentEventTargetType.JOB, JOB_ID, day.atTime(9, 0), exposureId = EXPOSURE_ID, browser = "a$browserSuffix")
+        saveEvent(ContentEventType.IMPRESSION, ContentEventTargetType.JOB, JOB_ID, day.atTime(9, 5), exposureId = EXPOSURE_ID, browser = "b$browserSuffix")
+        saveEvent(ContentEventType.CARD_IMPRESSION, ContentEventTargetType.JOB, JOB_ID, day.atTime(10, 0), exposureId = null, browser = "a$browserSuffix")
+        saveEvent(ContentEventType.CARD_IMPRESSION, ContentEventTargetType.JOB, JOB_ID, day.atTime(10, 5), exposureId = null, browser = "b$browserSuffix")
+        saveEvent(ContentEventType.CARD_IMPRESSION, ContentEventTargetType.JOB, JOB_ID, day.atTime(10, 6), exposureId = null, browser = "c$browserSuffix")
+        saveEvent(ContentEventType.VIEW, ContentEventTargetType.JOB, JOB_ID, day.atTime(11, 0), exposureId = null, browser = "a$browserSuffix")
+        saveEvent(ContentEventType.CTA_CLICK, ContentEventTargetType.JOB, JOB_ID, day.atTime(11, 1), exposureId = null, browser = "a$browserSuffix")
     }
 
     private fun at(hour: Int, minute: Int): LocalDateTime = DAY.atTime(hour, minute)

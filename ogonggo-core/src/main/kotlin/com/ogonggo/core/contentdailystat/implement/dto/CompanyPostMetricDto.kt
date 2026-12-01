@@ -8,10 +8,22 @@ import java.time.LocalDate
  *
  * [impressions]는 이 공고를 대상으로 한 광고 노출과 광고가 아닌 자리의 공고 카드 노출의 합이다.
  * 기간이 공고 카드 노출을 모으기 시작한 날보다 앞에서 시작하면 그 앞날의 노출을 센 적이 없어 null이다(0과 다르다).
+ *
+ * [daily]는 기간의 모든 날짜를 오래된 날부터 준다. 이벤트가 없는 날도 0으로 있다. [views], [ctaClicks]는 [daily]의 합이고
+ * [impressions]는 null이 아닐 때 [daily] 노출의 합이다.
  */
 data class CompanyPostMetricDto(
     val targetType: ContentEventTargetType,
     val targetId: Long,
+    val impressions: Long?,
+    val views: Long,
+    val ctaClicks: Long,
+    val daily: List<CompanyPostDailyMetricDto>,
+)
+
+/** 하루(KST)의 성과다. [impressions]는 그날이 공고 카드 노출을 모으기 시작한 날보다 앞이면 null이다(0과 다르다). */
+data class CompanyPostDailyMetricDto(
+    val date: LocalDate,
     val impressions: Long?,
     val views: Long,
     val ctaClicks: Long,

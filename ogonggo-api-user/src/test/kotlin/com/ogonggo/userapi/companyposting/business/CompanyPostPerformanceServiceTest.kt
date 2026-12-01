@@ -199,7 +199,7 @@ class CompanyPostPerformanceServiceTest {
     }
 
     private fun metric(type: ContentEventTargetType, id: Long, impressions: Long?, views: Long, ctaClicks: Long) =
-        CompanyPostMetricDto(type, id, impressions, views, ctaClicks)
+        CompanyPostMetricDto(type, id, impressions, views, ctaClicks, daily = emptyList())
 
     private fun job(id: Long, ownerUserId: Long, deleted: Boolean = false): Job {
         val job = Mockito.mock(Job::class.java)
