@@ -17,8 +17,13 @@ data class CompanyPostMetricDto(
     val ctaClicks: Long,
 )
 
-/** [posts]는 요청한 순서대로다. [cardImpressionCollectedSince]는 공고 카드 노출을 모으기 시작한 날이고 아직 없으면 null이다. */
+/**
+ * [from]~[to]는 실제로 읽은 기간(포함)이다. [posts]는 요청한 순서대로다.
+ * [cardImpressionCollectedSince]는 공고 카드 노출을 모으기 시작한 날이고 아직 없으면 null이다.
+ */
 data class CompanyPostMetricSheetDto(
+    val from: LocalDate,
+    val to: LocalDate,
     val cardImpressionCollectedSince: LocalDate?,
     val posts: List<CompanyPostMetricDto>,
 )

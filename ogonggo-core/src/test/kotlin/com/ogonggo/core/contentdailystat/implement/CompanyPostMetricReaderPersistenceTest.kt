@@ -146,6 +146,53 @@ internal class CompanyPostMetricReaderPersistenceTest @Autowired constructor(
 
         // then
         assertEquals(emptyList<CompanyPostMetricReader.Post>(), result.posts)
+        assertEquals(DAY, result.from)
+    }
+
+    @Test
+    fun `시작일을 생략하면 공고 카드 노출 수집 시작일부터 오늘까지 읽어 노출이 비지 않는다`() {
+        // given
+        saveDay()
+        saveEvent(ContentEventType.VIEW, ContentEventTargetType.JOB, JOB_ID, DAY.minusDays(3).atTime(10, 0), exposureId = null, browser = "early")
+
+        // when
+        val result = companyPostMetricReader.read(listOf(jobTarget), from = null, to = null, today = DAY.plusDays(1))
+
+        // then
+        assertEquals(DAY, result.from)
+        assertEquals(DAY.plusDays(1), result.to)
+        assertEquals(5L, result.posts.single().impressions)
+        assertEquals(1L, result.posts.single().views)
+    }
+
+    @Test
+    fun `공고 카드 노출이 없으면 시작일을 생략해도 이벤트를 모으기 시작한 날부터 읽고 노출은 null이다`() {
+        // given
+        saveEvent(ContentEventType.VIEW, ContentEventTargetType.JOB, JOB_ID, DAY.minusDays(3).atTime(10, 0), exposureId = null)
+
+        // when
+        val result = companyPostMetricReader.read(listOf(jobTarget), from = null, to = null, today = DAY)
+
+        // then
+        assertEquals(DAY.minusDays(3), result.from)
+        assertNull(result.posts.single().impressions)
+        assertEquals(1L, result.posts.single().views)
+    }
+
+    @Test
+    fun `끝나는 날이 오늘 뒤이면 오늘로 자르고 생략한 시작일은 끝나는 날을 넘지 않는다`() {
+        // given
+        saveDay()
+
+        // when
+        val clipped = companyPostMetricReader.read(listOf(jobTarget), DAY, DAY.plusDays(5), today = DAY)
+        val before = companyPostMetricReader.read(listOf(jobTarget), from = null, to = DAY.minusDays(1), today = DAY)
+
+        // then
+        assertEquals(DAY, clipped.to)
+        assertEquals(DAY.minusDays(1), before.from)
+        assertEquals(DAY.minusDays(1), before.to)
+        assertNull(before.posts.single().impressions)
     }
 
     /** 채용공고 JOB_ID는 광고 노출 2, 카드 노출 3, 조회 1, 지원하기 클릭 1이다. 같은 번호의 부트캠프는 카드 노출 1뿐이다. */

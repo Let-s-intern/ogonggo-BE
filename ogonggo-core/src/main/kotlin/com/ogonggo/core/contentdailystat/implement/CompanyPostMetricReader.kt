@@ -22,16 +22,25 @@ class CompanyPostMetricReader internal constructor(
 
     data class Post(val targetType: ContentEventTargetType, val targetId: Long)
 
-    /** [from]~[to](둘 다 포함)의 공고별 성과다. [posts]가 비어 있으면 아무것도 읽지 않는다. */
-    fun read(posts: List<Post>, from: LocalDate, to: LocalDate, today: LocalDate): CompanyPostMetricSheetDto {
-        require(!from.isAfter(to)) { "시작일은 종료일보다 늦을 수 없습니다." }
-        if (posts.isEmpty()) return CompanyPostMetricSheetDto(cardImpressionCollectedSince = null, posts = emptyList())
+    /**
+     * [from]~[to](둘 다 포함)의 공고별 성과다. [posts]가 비어 있으면 아무것도 읽지 않는다.
+     *
+     * [to]를 생략하거나 [today]보다 뒤이면 [today]까지다. [from]을 생략하면 공고 카드 노출을 모으기 시작한 날부터이고(그날부터는 노출이 비지 않는다),
+     * 아직 모은 적이 없으면 이벤트를 모으기 시작한 날부터이며(이때 노출은 null이다) 끝나는 날을 넘지 않는다.
+     */
+    fun read(posts: List<Post>, from: LocalDate?, to: LocalDate?, today: LocalDate): CompanyPostMetricSheetDto {
+        val last = minOf(to ?: today, today)
         val collectedSince = cardImpressionStartRepository.findFirstDate()
-        val impressionsKnown = collectedSince != null && !from.isBefore(collectedSince)
+        val first = from ?: minOf(collectedSince ?: contentMetricReader.readCollectedSince(today), last)
+        require(!first.isAfter(last)) { "시작일은 종료일보다 늦을 수 없습니다." }
+        if (posts.isEmpty()) return CompanyPostMetricSheetDto(first, last, collectedSince, emptyList())
+        val impressionsKnown = collectedSince != null && !first.isBefore(collectedSince)
         return CompanyPostMetricSheetDto(
+            from = first,
+            to = last,
             cardImpressionCollectedSince = collectedSince,
             posts = posts.map { post ->
-                val period = contentMetricReader.read(ContentMetricScope.Target(post.targetType, post.targetId), from, to, today, detailed = false).period
+                val period = contentMetricReader.read(ContentMetricScope.Target(post.targetType, post.targetId), first, last, today, detailed = false).period
                 CompanyPostMetricDto(
                     targetType = post.targetType,
                     targetId = post.targetId,
