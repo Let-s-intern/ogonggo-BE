@@ -6,6 +6,7 @@ import com.ogonggo.core.contentdailystat.implement.dto.ContentMetricCellDto
 import com.ogonggo.core.contentdailystat.implement.dto.ContentMetricDto
 import com.ogonggo.core.contentdailystat.implement.dto.ContentMetricScope
 import com.ogonggo.core.contentdailystat.implement.dto.ContentMetricSheetDto
+import com.ogonggo.core.contentdailystat.implement.dto.ContentTargetExposureDto
 import com.ogonggo.core.contentdailystat.persistence.ContentDailyStatJpaRepository
 import com.ogonggo.core.contentdailystat.persistence.ContentDailyStatQueryRepository
 import com.ogonggo.core.contentdailystat.persistence.ContentEventRow
@@ -135,6 +136,29 @@ class ContentMetricReader internal constructor(
         return start.datesUntil(to.plusDays(1)).toList().associateWith { counted[it] ?: 0L }
     }
 
+    /**
+     * 공고([scope]) 하나 전체의 노출과 도달이다. 노출은 [period](같은 [from]~[to]를 [read]로 읽은 기간 값)의 광고 노출과 공고 카드 노출의 합이다.
+     * 첫 공고 카드 노출의 날([readCardImpressionSince]) 앞 날이 기간에 걸리거나 그런 이벤트가 아직 없으면 노출과 도달 모두 null이다.
+     * 도달은 광고 노출과 공고 카드 노출의 서로 다른 방문자를 원본에서 세므로, 원본 보관 기간(365일)보다 앞날이 걸리면 null이다.
+     */
+    fun readTargetExposure(scope: ContentMetricScope.Target, period: ContentMetricDto, from: LocalDate, to: LocalDate, today: LocalDate): ContentTargetExposureDto {
+        val since = readCardImpressionSince()
+        if (since == null || from.isBefore(since)) return ContentTargetExposureDto(impressions = null, reach = null)
+        val reach = if (from.isBefore(ContentEvent.retainedSince(today))) {
+            null
+        } else {
+            contentDailyStatQueryRepository.countDistinctVisitors(scope, TARGET_IMPRESSION_TYPES, from.atStartOfDay(), to.plusDays(1).atStartOfDay())
+        }
+        return ContentTargetExposureDto(impressions = period.impressions + period.cardImpressions, reach = reach)
+    }
+
+    /** 공고 카드 노출을 모으기 시작한 날(첫 `CARD_IMPRESSION`의 날)이다. 아직 없으면 null이다. 일별 집계와 원본 중 이른 쪽이다. */
+    fun readCardImpressionSince(): LocalDate? =
+        listOfNotNull(
+            contentDailyStatRepository.findFirstCardImpressionStatDate(),
+            contentDailyStatQueryRepository.findFirstOccurredAt(ContentEventType.CARD_IMPRESSION)?.toLocalDate(),
+        ).minOrNull()
+
     /** [from]~[to] 공유 수다. 일별 집계에 넣지 않아 원본에서 세며, 원본 보관 기간보다 앞인 날은 빠진다. */
     fun readShares(scope: ContentMetricScope, from: LocalDate, to: LocalDate, today: LocalDate): Long {
         val start = maxOf(from, ContentEvent.retainedSince(today))
@@ -182,5 +206,9 @@ class ContentMetricReader internal constructor(
             val metric = (detail[dateKey] ?: ContentMetricDto.ZERO) + (ads[dateKey] ?: ContentMetricDto.ZERO)
             ContentMetricCellDto(date, key.targetType, key.targetId, key.exposureId, key.source, metric)
         }
+    }
+
+    private companion object {
+        val TARGET_IMPRESSION_TYPES = listOf(ContentEventType.IMPRESSION, ContentEventType.CARD_IMPRESSION)
     }
 }

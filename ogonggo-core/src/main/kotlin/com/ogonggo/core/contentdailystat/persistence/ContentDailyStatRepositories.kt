@@ -32,6 +32,10 @@ internal interface ContentDailyStatJpaRepository : JpaRepository<ContentDailySta
 
     @Query("select max(s.statDate) from ContentDailyStat s")
     fun findLastStatDate(): LocalDate?
+
+    /** 공고 카드 노출이 처음 센 날이다. 없으면 null이다. */
+    @Query("select min(s.statDate) from ContentDailyStat s where s.cardImpressions > 0")
+    fun findFirstCardImpressionStatDate(): LocalDate?
 }
 
 /** 상세 화면 이벤트(조회·CTA 클릭·스크롤) 한 건에서 집계에 쓰는 값이다. */
@@ -259,13 +263,17 @@ internal class ContentDailyStatQueryRepository(
     }
 
     /** [type] 이벤트를 낸 서로 다른 방문자 수다. 방문자는 [ContentVisitorKeys] 규칙으로 가르며 표는 [from]~[toExclusive] 안에서 만든다. */
-    fun countDistinctVisitors(scope: ContentMetricScope, type: ContentEventType, from: LocalDateTime, toExclusive: LocalDateTime): Long {
+    fun countDistinctVisitors(scope: ContentMetricScope, type: ContentEventType, from: LocalDateTime, toExclusive: LocalDateTime): Long =
+        countDistinctVisitors(scope, listOf(type), from, toExclusive)
+
+    /** [types] 이벤트 중 하나라도 낸 서로 다른 방문자 수다. 두 종류를 다 낸 방문자도 한 번으로 센다. */
+    fun countDistinctVisitors(scope: ContentMetricScope, types: List<ContentEventType>, from: LocalDateTime, toExclusive: LocalDateTime): Long {
         if (scope.isEmpty) return 0L
         return queryFactory.select(ContentVisitorKeys.expression(from, toExclusive).countDistinct())
             .from(contentEvent)
             .where(
                 eventScope(scope),
-                contentEvent.eventType.eq(type),
+                contentEvent.eventType.`in`(types),
                 contentEvent.occurredAt.goe(from),
                 contentEvent.occurredAt.lt(toExclusive),
             )
@@ -338,6 +346,10 @@ internal class ContentDailyStatQueryRepository(
 
     fun findFirstOccurredAt(): LocalDateTime? =
         queryFactory.select(contentEvent.occurredAt.min()).from(contentEvent).fetchOne()
+
+    /** [type] 이벤트가 처음 온 시각이다. 없으면 null이다. */
+    fun findFirstOccurredAt(type: ContentEventType): LocalDateTime? =
+        queryFactory.select(contentEvent.occurredAt.min()).from(contentEvent).where(contentEvent.eventType.eq(type)).fetchOne()
 
     fun findStats(scope: ContentMetricScope, from: LocalDate, to: LocalDate): List<ContentDailyStat> {
         if (scope.isEmpty) return emptyList()
