@@ -102,6 +102,20 @@ class AdminOpenApiContractTest @Autowired constructor(
             "/paths/~1api~1v1~1admin~1company-content-priority/put",
             "/paths/~1api~1v1~1admin~1feature-flags/get",
             "/paths/~1api~1v1~1admin~1feature-flags~1{key}/patch",
+            "/paths/~1api~1v1~1admin~1sales-leads/get",
+            "/paths/~1api~1v1~1admin~1sales-leads/post",
+            "/paths/~1api~1v1~1admin~1sales-leads~1stage-counts/get",
+            "/paths/~1api~1v1~1admin~1sales-leads~1member-candidate-counts/get",
+            "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1member-link/put",
+            "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1member-link/delete",
+            "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1member-candidate-dismissals/post",
+            "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}/get",
+            "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}/put",
+            "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}/delete",
+            "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1activities/post",
+            "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1activities~1{activityId}/put",
+            "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1activities~1{activityId}/delete",
+            "/paths/~1api~1v1~1admin~1sales-leads~1csv-import/post",
             "/paths/~1api~1v1~1admin~1ec2-instances/get",
             "/paths/~1api~1v1~1admin~1ec2-instances~1{instance}~1start/post",
             "/paths/~1api~1v1~1admin~1ec2-instances~1{instance}~1stop/post",
@@ -131,6 +145,19 @@ class AdminOpenApiContractTest @Autowired constructor(
         assertEquals("enabled", document.at("/components/schemas/UpdateFeatureFlagRequest/required/0").asText())
         // 플래그를 새로 만드는 API는 없다(PRD D1).
         assertFalse(document.at("/paths/~1api~1v1~1admin~1feature-flags/post").isObject)
+    }
+
+    @Test
+    fun `리드 CSV 업로드는 multipart file 하나를 받고 건수를 돌려준다`() {
+        val document = openApiDocument()
+
+        val upload = document.at("/paths/~1api~1v1~1admin~1sales-leads~1csv-import/post")
+        assertEquals("importSalesLeadCsv", upload.at("/operationId").asText())
+        val multipart = upload.at("/requestBody/content/multipart~1form-data/schema")
+        assertTrue(multipart.at("/properties/file").isObject)
+        assertEquals("file", multipart.at("/required/0").asText())
+        val result = document.at("/components/schemas/AdminSalesLeadCsvImportResponse/properties")
+        assertEquals(setOf("createdCount", "skippedCount"), result.fieldNames().asSequence().toSet())
     }
 
     @Test

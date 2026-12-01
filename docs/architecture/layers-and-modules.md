@@ -2,7 +2,7 @@
 
 - 상태: Accepted
 - 결정일: 2026-08-26
-- 최종 변경일: 2026-11-05
+- 최종 변경일: 2026-11-30
 - 적용 범위: `ogonggo-server`
 - 예상 독자: 오공고 서버를 개발·리뷰하는 모든 팀원
 - 리뷰 상태: 팀 리뷰 필요
@@ -162,6 +162,12 @@ core에는 `Service`라는 이름을 쓰지 않습니다. 유스케이스는 각
 ### 코드·API·DB 이름 맞추기
 
 같은 개념은 클래스, 패키지, API 경로, 테이블 이름을 같은 단어로 씁니다. 예: `Announcement`, `announcement`, `/api/v1/announcements`, `announcements`.
+
+새로 만드는 테이블은 단수로 짓습니다. 예: `SalesLead`, `saleslead`, `/api/v1/admin/sales-leads`, `sales_lead`. API 경로는 [REST API 설계](rest-api-design.md)대로 복수입니다.
+
+- 결정일: 2026-11-30 (LC-3686) / 리뷰 상태: 팀 리뷰 필요
+- 영업 리드부터 적용합니다. 이미 있는 복수 이름 테이블은 이름을 바꾸면 운영 DB 변경과 배포 순서가 따르므로 그대로 둡니다.
+- 테이블 이름이 MySQL 예약어와 겹치면 앞에 업무 이름을 붙여 피합니다. 예: `lead`는 MySQL 8의 윈도 함수 이름이라 `sales_lead`. 백틱으로 감싸 쓰면 운영 DB나 리대시에서 직접 SQL을 쓸 때마다 백틱을 붙여야 해서 피합니다. 단수 이름은 `rank`, `order`, `group`, `key`, `range`, `window`처럼 예약어와 겹치기 쉬우니 만들기 전에 확인합니다.
 
 이름을 바꾸면 밖으로 드러나는 것이 함께 바뀌므로 범위를 먼저 확인합니다.
 
