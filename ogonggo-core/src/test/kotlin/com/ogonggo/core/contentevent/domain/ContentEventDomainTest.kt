@@ -46,6 +46,18 @@ class ContentEventDomainTest {
     }
 
     @Test
+    fun `공고 카드 노출은 대상이 있어야 하고 광고 노출 없이 저장한다`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            event(ContentEventType.CARD_IMPRESSION, targetType = null, targetId = null)
+        }
+
+        val impression = event(ContentEventType.CARD_IMPRESSION)
+
+        assertEquals(15818L, impression.targetId)
+        assertEquals(null, impression.exposureId)
+    }
+
+    @Test
     fun `대상 종류와 식별자는 함께 있어야 한다`() {
         assertThrows(IllegalArgumentException::class.java) {
             event(ContentEventType.IMPRESSION, targetType = ContentEventTargetType.JOB, targetId = null, exposureId = 12L)
