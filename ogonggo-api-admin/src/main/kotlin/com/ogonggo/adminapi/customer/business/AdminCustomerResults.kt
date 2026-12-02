@@ -171,4 +171,10 @@ data class AdminCustomerFilterCountResult(
     val activeDeal: Int,
 )
 
+data class AdminCustomerCsvImportResult(
+    val createdCount: Int,
+    /** 같은 회사명과 이메일의 고객사가 이미 있거나 파일 앞 행과 같아 건너뛴 행 수. */
+    val skippedCount: Int,
+)
+
 internal fun Customer.requiredId(): Long = checkNotNull(id) { "고객사 식별자가 없습니다." }

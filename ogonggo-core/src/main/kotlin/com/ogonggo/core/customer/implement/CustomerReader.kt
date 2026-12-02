@@ -47,6 +47,9 @@ class CustomerReader internal constructor(
         customerRepository.findIncludingDeletedByIdForUpdate(customerId)
             ?: throw EntityNotFoundException(CustomerErrorCode.CUSTOMER_NOT_FOUND)
 
+    /** 삭제되지 않은 고객사 전부. 등록 역순이다. CSV 가져오기가 중복을 가릴 때 쓴다. */
+    fun readAll(): List<Customer> = customerRepository.findAllByDeletedAtIsNullOrderByIdDesc()
+
     /** 등록 역순. 가입·딜 조건은 센 값으로 거른다. */
     fun readManagementPage(condition: CustomerManagementSearchCondition, page: Int, size: Int): CustomerPageDto {
         validatePageRequest(page, size)

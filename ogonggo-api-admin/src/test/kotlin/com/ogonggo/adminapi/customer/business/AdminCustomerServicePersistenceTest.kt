@@ -11,8 +11,10 @@ import com.ogonggo.core.advertisementcontract.implement.AdvertisementContractMan
 import com.ogonggo.core.advertisementcontract.implement.AdvertisementContractReader
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractCompanyPostingAppendDto
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractFormAppendDto
+import com.ogonggo.core.customer.domain.CustomerCategory
 import com.ogonggo.core.customer.domain.CustomerManagementSearchCondition
 import com.ogonggo.core.customer.domain.CustomerMemberMatchReason
+import com.ogonggo.core.customer.domain.CustomerSource
 import com.ogonggo.core.customer.error.CustomerErrorCode
 import com.ogonggo.core.customer.implement.dto.CustomerFieldsDto
 import com.ogonggo.core.error.EntityNotFoundException
@@ -65,6 +67,121 @@ class AdminCustomerServicePersistenceTest @Autowired constructor(
         jdbcTemplate.update("delete from customer")
         jdbcTemplate.update("delete from company_profiles")
         jdbcTemplate.update("delete from users")
+    }
+
+    @Test
+    fun `CSV는 새 행을 넣고 담당 관리자는 비운다`() {
+        // given
+        val csv = """
+            회사명,이름,직함,이메일,전화,유입 경로,카테고리,메모
+            클래스101,김하늘,팀장,hanul@class101.net,010-1111-2222,인바운드,기업 인하우스,첫 미팅
+            와디즈,이도윤,,,,,,
+        """.trimIndent()
+
+        // when
+        val result = service.importCsv(csv.toByteArray())
+
+        // then
+        assertEquals(AdminCustomerCsvImportResult(createdCount = 2, skippedCount = 0), result)
+        val items = service.getCustomers(CustomerManagementSearchCondition(), 0, 10).items
+        assertEquals(listOf("와디즈", "클래스101"), items.map { it.companyName })
+        val detail = service.getCustomer(items[1].id)
+        assertEquals("김하늘", detail.summary.name)
+        assertEquals("팀장", detail.summary.title)
+        assertEquals("hanul@class101.net", detail.summary.email)
+        assertEquals(CustomerSource.INBOUND, detail.summary.source)
+        assertEquals(CustomerCategory.IN_HOUSE, detail.summary.category)
+        assertEquals("첫 미팅", detail.memo)
+        assertNull(detail.summary.manager)
+    }
+
+    @Test
+    fun `CSV는 이미 있는 고객사나 파일 앞 행과 회사명과 이메일이 같으면 건너뛴다`() {
+        // given
+        service.createCustomer(fields("클래스101", "김하늘", email = "hanul@class101.net"))
+        val csv = """
+            회사명,이름,이메일
+            클래스101,김하늘 다시,HANUL@class101.net
+            와디즈,이도윤,doyoon@wadiz.com
+            와디즈,이도윤 다시,Doyoon@Wadiz.com
+            와디즈,박서준,seojun@wadiz.com
+        """.trimIndent()
+
+        // when
+        val result = service.importCsv(csv.toByteArray())
+
+        // then
+        assertEquals(AdminCustomerCsvImportResult(createdCount = 2, skippedCount = 2), result)
+        val items = service.getCustomers(CustomerManagementSearchCondition(), 0, 10).items
+        assertEquals(listOf("박서준", "이도윤", "김하늘"), items.map { it.name })
+    }
+
+    @Test
+    fun `CSV는 이메일이 없는 행을 중복으로 보지 않고 이메일이 같아도 회사명이 다르면 다른 사람이다`() {
+        // given
+        service.createCustomer(fields("클래스101", "김하늘"))
+        val csv = """
+            회사명,이름,이메일
+            클래스101,김하늘,
+            클래스101,김하늘,
+            와디즈,이도윤,shared@x.com
+            셀리맥스,이도윤,shared@x.com
+        """.trimIndent()
+
+        // when
+        val result = service.importCsv(csv.toByteArray())
+
+        // then
+        assertEquals(AdminCustomerCsvImportResult(createdCount = 4, skippedCount = 0), result)
+        assertEquals(5L, service.getCustomers(CustomerManagementSearchCondition(), 0, 10).totalElements)
+    }
+
+    @Test
+    fun `CSV는 법인 표기와 공백이 달라도 같은 회사로 보고 중복을 건너뛴다`() {
+        // given
+        service.createCustomer(fields("(주)가나다", "김하늘", email = "hanul@ganada.kr"))
+        val csv = """
+            회사명,이름,이메일
+            가나다,김하늘 다시,hanul@ganada.kr
+            주식회사 가 나다,김하늘 또,hanul@ganada.kr
+            가나다,박서준,seojun@ganada.kr
+        """.trimIndent()
+
+        // when
+        val result = service.importCsv(csv.toByteArray())
+
+        // then
+        assertEquals(AdminCustomerCsvImportResult(createdCount = 1, skippedCount = 2), result)
+        assertEquals(2L, service.getCustomers(CustomerManagementSearchCondition(), 0, 10).totalElements)
+    }
+
+    @Test
+    fun `CSV는 삭제한 고객사와 같은 회사명과 이메일이어도 넣는다`() {
+        // given
+        val deleted = service.createCustomer(fields("클래스101", "김하늘", email = "hanul@class101.net"))
+        service.deleteCustomer(deleted)
+
+        // when
+        val result = service.importCsv("회사명,이름,이메일\n클래스101,김하늘,hanul@class101.net\n".toByteArray())
+
+        // then
+        assertEquals(AdminCustomerCsvImportResult(createdCount = 1, skippedCount = 0), result)
+    }
+
+    @Test
+    fun `CSV에 잘못된 행이 있으면 아무것도 넣지 않고 file 오류로 모든 문제를 알린다`() {
+        // given
+        val csv = "회사명,이름,이메일\n클래스101,김하늘,hanul@class101.net\n와디즈,,doyoon@wadiz\n,박서준,\n"
+
+        // when
+        val exception = assertThrows(InvalidRequestFieldException::class.java) { service.importCsv(csv.toByteArray()) }
+
+        // then
+        assertEquals("file", exception.fieldName)
+        assertTrue(exception.reason.startsWith("3행 이름: 비어 있습니다."), exception.reason)
+        assertTrue(exception.reason.contains("3행 이메일: 'doyoon@wadiz'"), exception.reason)
+        assertTrue(exception.reason.contains("4행 회사명: 비어 있습니다."), exception.reason)
+        assertEquals(0L, service.getCustomers(CustomerManagementSearchCondition(), 0, 10).totalElements)
     }
 
     @Test
