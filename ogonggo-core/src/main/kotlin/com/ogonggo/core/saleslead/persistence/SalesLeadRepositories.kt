@@ -60,6 +60,8 @@ internal class SalesLeadQueryRepository(
                 salesLead.companyName.containsIgnoreCase(keyword)
                     .or(salesLead.name.containsIgnoreCase(keyword))
                     .or(salesLead.contact.containsIgnoreCase(keyword))
+                    .or(salesLead.email.containsIgnoreCase(keyword))
+                    .or(salesLead.phone.containsIgnoreCase(keyword))
             },
         )
 

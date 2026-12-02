@@ -22,6 +22,8 @@ class SalesLeadManager internal constructor(
             title = dto.title,
             contactChannel = dto.contactChannel,
             contact = dto.contact,
+            email = dto.email,
+            phone = dto.phone,
             source = dto.source,
             category = dto.category,
             websiteUrl = dto.websiteUrl,

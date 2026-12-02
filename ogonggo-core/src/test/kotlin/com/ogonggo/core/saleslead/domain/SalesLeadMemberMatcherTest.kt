@@ -32,6 +32,19 @@ class SalesLeadMemberMatcherTest {
     }
 
     @Test
+    fun `이메일 칸도 연락처와 같이 회원 이메일과 견주고 이메일이 아닌 연락처는 보지 않는다`() {
+        // when
+        val byEmailColumn = SalesLeadMemberMatcher.reasons(lead(email = " HANUL@class101.net "), member)
+        val byDomainOfEmailColumn = SalesLeadMemberMatcher.reasons(lead(email = "doyoon@class101.net", contact = "https://linkedin.com/in/doyoon"), member)
+        val byProfileUrlOnly = SalesLeadMemberMatcher.reasons(lead(contact = "https://linkedin.com/in/hanul"), member)
+
+        // then
+        assertEquals(setOf(EMAIL, EMAIL_DOMAIN), byEmailColumn)
+        assertEquals(setOf(EMAIL_DOMAIN), byDomainOfEmailColumn)
+        assertEquals(emptySet<SalesLeadMemberMatchReason>(), byProfileUrlOnly)
+    }
+
+    @Test
     fun `무료 메일 도메인은 같아도 근거가 아니다`() {
         // given
         val gmailMember = member.copy(email = "hanul@gmail.com", notificationEmail = null)
@@ -67,12 +80,14 @@ class SalesLeadMemberMatcherTest {
         companyName: String = "와디즈",
         name: String? = "이도윤",
         contact: String? = null,
+        email: String? = null,
         businessNumber: String? = null,
     ) = SalesLeadMatchKey(
         salesLeadId = 1,
         companyName = companyName,
         name = name,
         contact = contact,
+        email = email,
         businessNumber = businessNumber,
     )
 }

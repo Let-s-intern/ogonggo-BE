@@ -57,6 +57,31 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
     }
 
     @Test
+    fun `이메일과 전화는 저장되고 검색어로 찾으며 통째로 바꾸면 보낸 값으로 바뀐다`() {
+        // given
+        val byEmail = append("클래스101", email = "Hanul@Class101.net", phone = "010-1111-2222")
+        val byPhone = append("와디즈", phone = "010-3333-4444")
+        append("셀리맥스")
+
+        // when
+        val emailHit = salesLeadReader.readManagementPage(SalesLeadManagementSearchCondition(keyword = "hanul@class"), 0, 10)
+        val phoneHit = salesLeadReader.readManagementPage(SalesLeadManagementSearchCondition(keyword = "3333-44"), 0, 10)
+        salesLeadManager.replace(
+            salesLeadReader.read(byPhone.requireId()),
+            fields("와디즈", email = "doyoon@wadiz.com", phone = null),
+        )
+        val replaced = salesLeadReader.read(byPhone.requireId())
+
+        // then
+        assertEquals("Hanul@Class101.net", salesLeadReader.read(byEmail.requireId()).email)
+        assertEquals("010-1111-2222", salesLeadReader.read(byEmail.requireId()).phone)
+        assertEquals(listOf(byEmail.id), emailHit.salesLeads.map { it.id })
+        assertEquals(listOf(byPhone.id), phoneHit.salesLeads.map { it.id })
+        assertEquals("doyoon@wadiz.com", replaced.email)
+        assertEquals(null, replaced.phone)
+    }
+
+    @Test
     fun `마지막 컨택일은 삭제하지 않은 기록 중 가장 늦은 날이고 기록이 없으면 비운다`() {
         // given
         val withActivities = append("클래스101")
@@ -108,23 +133,34 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
         companyName: String,
         name: String? = "담당자",
         contact: String? = null,
+        email: String? = null,
+        phone: String? = null,
         stage: SalesLeadStage = SalesLeadStage.DISCOVERED,
-    ): SalesLead = salesLeadAppender.append(
-        SalesLeadFieldsDto(
-            companyName = companyName,
-            name = name,
-            title = null,
-            contactChannel = null,
-            contact = contact,
-            source = null,
-            category = null,
-            websiteUrl = null,
-            businessNumber = null,
-            stage = stage,
-            nextActionDate = null,
-            nextAction = null,
-            memo = null,
-        ),
+    ): SalesLead = salesLeadAppender.append(fields(companyName, name, contact, email, phone, stage))
+
+    private fun fields(
+        companyName: String,
+        name: String? = "담당자",
+        contact: String? = null,
+        email: String? = null,
+        phone: String? = null,
+        stage: SalesLeadStage = SalesLeadStage.DISCOVERED,
+    ): SalesLeadFieldsDto = SalesLeadFieldsDto(
+        companyName = companyName,
+        name = name,
+        title = null,
+        contactChannel = null,
+        contact = contact,
+        email = email,
+        phone = phone,
+        source = null,
+        category = null,
+        websiteUrl = null,
+        businessNumber = null,
+        stage = stage,
+        nextActionDate = null,
+        nextAction = null,
+        memo = null,
     )
 
     private fun SalesLead.requireId(): Long = checkNotNull(id)
