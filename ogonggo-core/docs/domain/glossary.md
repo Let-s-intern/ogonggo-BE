@@ -182,15 +182,21 @@
 | 기업회원 공고 우선 노출 | `CompanyContentPriority` | 기업회원이 비즈니스로 등록한 마감 전 채용공고·부트캠프를 공개 목록 맨 앞에 두는 혜택의 켜짐 여부. 유료 광고 구좌가 나오기 전까지의 임시 혜택이며, 행이 없으면 켜진 것으로 봅니다. 전체 스위치이며 공고별 우선 노출과 함께 켜져 있어야 앞에 둡니다. |
 | 고용24 수집 직군 | `Work24JobField` | 고용24 채용정보를 매일 받을 때 그 직군의 공고를 받을지. 행이 없으면 IT·개발, 기획·전략, 마케팅·광고, 영업, HR·총무만 켜진 것으로 봅니다. 끄면 다음 수집부터 받지 않고 이미 등록한 공고는 그대로 둡니다. |
 | 영업 리드 | `SalesLead` | 운영자가 영업하려는 회사의 담당자 한 명. 담당자를 모르면 회사명만 둡니다. 회사는 받은 표기 그대로 글자로만 가지며, 세일즈·고객사와 연관이 없습니다. 오공고 기업 회원과는 리드 회원 연결로만 잇습니다. 테이블은 `sales_lead`입니다(`lead`는 MySQL 예약어). |
-| 리드 단계 | `SalesLeadStage` | 발굴(`DISCOVERED`), 컨택(`CONTACTED`), 응답(`RESPONDED`), 미팅·제안(`MEETING`), 보류(`ON_HOLD`). 순서 없이 어느 단계로든 옮깁니다. |
-| 리드 출처 | `SalesLeadSource` | 리드를 처음 알게 된 경로. 콜드 메일·콜드콜·링크드인 DM·리서치·기타. |
-| 리드 연락 채널 | `SalesLeadContactChannel` | 담당자에게 주로 연락하는 수단이며 연락처 칸에 무엇이 들었는지 알려 줍니다. 이메일·전화·링크드인·기타. |
-| 리드 카테고리 | `SalesLeadCategory` | 리드 회사의 분류. 지금은 교육 플랫폼·기타이며 운영하며 늘립니다. |
+| 리드 단계 | `SalesLeadStage` | 시작 전(`DISCOVERED`), 컨택(`CONTACTED`), 응답(`RESPONDED`), 미팅·제안(`MEETING`), 보류(`ON_HOLD`), 컨택 실패(`CONTACT_FAILED`), 완료(`COMPLETED`). 순서 없이 어느 단계로든 옮깁니다. 새 리드의 기본 단계는 시작 전입니다. |
+| 시작 전 | `SalesLeadStage.DISCOVERED` | 목록에만 있고 콜드콜이나 콜드메일을 아직 보내지 않은 리드. 예전 이름은 발굴이며 저장된 값(`DISCOVERED`)은 그대로이고 화면 라벨만 바뀌었습니다(2026-12-02). |
+| 컨택 실패 | `SalesLeadStage.CONTACT_FAILED` | 연락했지만 이어 가지 못하는 리드. 옛 대시보드의 Drop·부적합·보관이 여기로 옮겨집니다. 다시 살릴 수 있는 보류와 달리 영업을 접은 상태입니다. 단계 사이에 순서가 없어 언제든 다른 단계로 옮길 수 있습니다. |
+| 완료 | `SalesLeadStage.COMPLETED` | 영업을 마친 리드. 옛 대시보드에서 옮기는 행 중에는 이 단계로 가는 행이 없습니다(결제나 금액의 근거가 없어서). |
+| 리드 출처 | `SalesLeadSource` | 리드를 처음 알게 된 경로. 콜드 메일·콜드콜·링크드인 DM·리서치·기타·인바운드·기존 고객. |
+| 인바운드 | `SalesLeadSource.INBOUND`, `CustomerSource.INBOUND` | 상대가 먼저 문의해 알게 된 경로. |
+| 기존 고객 | `SalesLeadSource.EXISTING_CUSTOMER`, `CustomerSource.EXISTING_CUSTOMER` | 이미 거래한 회사에서 다시 들어온 경로. 재구매를 포함합니다. |
+| 리드 연락 채널 | `SalesLeadContactChannel` | 담당자에게 주로 연락하는 수단이며 연락처 칸(`contact`)에 무엇이 들었는지 알려 줍니다. 이메일·전화·링크드인·기타. 이메일(`email`)과 전화(`phone`)는 연락 채널과 상관없이 따로 가지는 칸이라 둘 다 둘 수 있습니다(2026-12-02). |
+| 리드 카테고리 | `SalesLeadCategory` | 리드 회사의 분류. 교육 플랫폼·기타·기업 인하우스·대행사·부트캠프이며 운영하며 늘립니다. |
+| 기업 인하우스 / 대행사 / 부트캠프 | `IN_HOUSE`, `AGENCY`, `BOOTCAMP` (`SalesLeadCategory`, `CustomerCategory`) | 회사의 유형. 기업 인하우스는 자체 채용을 하는 기업, 대행사는 채용·광고를 대신하는 회사, 부트캠프는 교육 과정을 운영하는 곳입니다. |
 | 컨택 기록 | `SalesLeadActivity` | 리드와 연락한 날과 내용. 날짜와 내용을 함께 고칩니다. 목록의 마지막 컨택일은 이 기록의 가장 늦은 날입니다. |
 | 리드 회원 연결 | `SalesLeadMemberLink` | 리드와 오공고 기업 회원을 잇는 브릿지(`sales_lead_member_link`). 연결(`LINKED`)은 리드당 하나이고, 후보 아님(`DISMISSED`)은 그 리드의 후보에서 회원을 뺍니다. 자동으로 잇지 않습니다. |
 | 리드 회원 후보 | `SalesLeadMemberStatus`, `SalesLeadMemberMatchReason` | 저장하지 않고 조회할 때 기업 회원과 견줘 찾는 연결 후보. 이메일·이름과 회사·이메일 도메인이 맞으면 사람 후보, 사업자등록번호만 맞으면 회사 후보입니다. |
 | 고객사 | `Customer` | 운영자가 관리하는 거래 고객사의 담당자 한 명. 회사는 받은 표기 그대로 글자로만 가지며, 법인 표기·공백을 뺀 회사명이 같으면 같은 회사로 봅니다. 영업 리드와 연관이 없습니다(리드→고객사 흐름 미정, 2026-12-01). 테이블은 `customer`입니다. |
-| 고객사 출처·카테고리 | `CustomerSource`, `CustomerCategory` | 리드 출처·카테고리와 같은 값이지만 리드와의 관계가 정해지지 않아 따로 둡니다. 잇기로 하면 하나로 합칩니다. |
+| 고객사 출처·카테고리 | `CustomerSource`, `CustomerCategory` | 리드 출처·카테고리와 같은 값(인바운드·기존 고객, 기업 인하우스·대행사·부트캠프 포함)이지만 리드와의 관계가 정해지지 않아 따로 둡니다. 잇기로 하면 하나로 합칩니다. |
 | 오공고 가입(고객사) | `CustomerOverviewDto.joined` | 연결한 회원이 있거나 회사명이 같은 기업 회원이 있음. 저장하지 않고 조회할 때 셉니다. |
 | 진행 중 딜 / 누적 거래액 | `CustomerOverviewDto.activeDeals`, `totalPaymentAmount` | 이 담당자의 광고 계약(계약 담당자 이메일이 같거나 연결 회원이 신청) 중 신청·협의 중인 계약 / 승인 계약의 결제 금액 합. 사람 기준이며 저장하지 않습니다. |
 | 고객사 회원 연결 | `CustomerMemberLink`, `CustomerMemberMatchReason` | 고객사 담당자와 오공고 기업 회원을 잇는 브릿지(`customer_member_link`). 담당자당 하나이고 자동으로 잇지 않습니다. 후보는 이메일·이름과 회사·회사 이메일 도메인으로 조회할 때 찾습니다. |

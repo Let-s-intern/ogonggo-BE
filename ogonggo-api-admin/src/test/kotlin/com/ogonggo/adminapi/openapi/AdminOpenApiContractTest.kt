@@ -1,5 +1,6 @@
 package com.ogonggo.adminapi.openapi
 
+import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.ogonggo.adminapi.config.ADMIN_INTERNAL_API_KEY_SCHEME
 import com.ogonggo.adminapi.ingestion.work24.implement.Work24Api
@@ -166,6 +167,48 @@ class AdminOpenApiContractTest @Autowired constructor(
         assertEquals("file", multipart.at("/required/0").asText())
         val result = document.at("/components/schemas/AdminSalesLeadCsvImportResponse/properties")
         assertEquals(setOf("createdCount", "skippedCount"), result.fieldNames().asSequence().toSet())
+    }
+
+    @Test
+    fun `리드 요청과 응답은 이메일과 전화를 갖고 단계 출처 카테고리는 새 값을 싣는다`() {
+        val document = openApiDocument()
+
+        listOf("CreateAdminSalesLeadRequest", "ReplaceAdminSalesLeadRequest").forEach { name ->
+            val properties = document.at("/components/schemas/$name/properties")
+            assertTrue(properties.at("/email").isObject, "$name 에 email 이 없습니다.")
+            assertTrue(properties.at("/phone").isObject, "$name 에 phone 이 없습니다.")
+            assertEquals(20, properties.at("/phone/maxLength").asInt(), "$name 의 phone 길이")
+            assertFalse(document.at("/components/schemas/$name/required").any { it.asText() in setOf("email", "phone") })
+        }
+        listOf("AdminSalesLeadSummaryResponse", "AdminSalesLeadDetailResponse").forEach { name ->
+            val properties = document.at("/components/schemas/$name/properties")
+            assertTrue(properties.at("/email").isObject, "$name 에 email 이 없습니다.")
+            assertTrue(properties.at("/phone").isObject, "$name 에 phone 이 없습니다.")
+        }
+        assertEquals(
+            listOf("DISCOVERED", "CONTACTED", "RESPONDED", "MEETING", "ON_HOLD", "CONTACT_FAILED", "COMPLETED"),
+            enumValues(document, "AdminSalesLeadDetailResponse", "stage"),
+        )
+        assertTrue("INBOUND" in enumValues(document, "AdminSalesLeadDetailResponse", "source"))
+        assertTrue("EXISTING_CUSTOMER" in enumValues(document, "AdminSalesLeadDetailResponse", "source"))
+        assertEquals(
+            listOf("EDUCATION_PLATFORM", "ETC", "IN_HOUSE", "AGENCY", "BOOTCAMP"),
+            enumValues(document, "AdminSalesLeadDetailResponse", "category"),
+        )
+        assertEquals(
+            listOf("EDUCATION_PLATFORM", "ETC", "IN_HOUSE", "AGENCY", "BOOTCAMP"),
+            enumValues(document, "AdminCustomerRequest", "category"),
+        )
+        assertTrue("INBOUND" in enumValues(document, "AdminCustomerRequest", "source"))
+    }
+
+    /** 속성이 enum을 직접 갖거나 `$ref`로 가리키는 어느 쪽이든 값을 읽는다. */
+    private fun enumValues(document: JsonNode, schema: String, property: String): List<String> {
+        val node = document.at("/components/schemas/$schema/properties/$property")
+        val target = node.at("/\$ref").asText().takeIf { it.isNotEmpty() }
+            ?.let { document.at(it.removePrefix("#")) }
+            ?: node
+        return target.at("/enum").map { it.asText() }
     }
 
     @Test
