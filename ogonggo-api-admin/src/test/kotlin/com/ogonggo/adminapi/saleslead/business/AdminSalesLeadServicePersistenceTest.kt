@@ -107,6 +107,28 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
     }
 
     @Test
+    fun `이메일과 전화는 상세와 목록에 실리고 검색어로 찾으며 전체 교체에서 보내지 않으면 지워진다`() {
+        // given
+        val salesLeadId = service.createSalesLead(fields("클래스101", email = "hanul@class101.net", phone = "010-1111-2222"))
+        service.createSalesLead(fields("와디즈"))
+
+        // when
+        val detail = service.getSalesLead(salesLeadId).summary
+        val byEmail = service.getSalesLeads(SalesLeadManagementSearchCondition(keyword = "HANUL@class"), 0, 10).items
+        val byPhone = service.getSalesLeads(SalesLeadManagementSearchCondition(keyword = "1111-2222"), 0, 10).items
+        service.replaceSalesLead(salesLeadId, fields("클래스101"))
+        val replaced = service.getSalesLead(salesLeadId).summary
+
+        // then
+        assertEquals("hanul@class101.net", detail.email)
+        assertEquals("010-1111-2222", detail.phone)
+        assertEquals(listOf(salesLeadId), byEmail.map { it.id })
+        assertEquals(listOf(salesLeadId), byPhone.map { it.id })
+        assertEquals(null, replaced.email)
+        assertEquals(null, replaced.phone)
+    }
+
+    @Test
     fun `다른 리드의 컨택 기록은 지울 수 없고 삭제한 리드는 찾을 수 없다`() {
         // given
         val owner = service.createSalesLead(fields("클래스101"))
@@ -250,6 +272,8 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
     private fun fields(
         companyName: String,
         contact: String? = null,
+        email: String? = null,
+        phone: String? = null,
         stage: SalesLeadStage = SalesLeadStage.DISCOVERED,
         nextAction: String? = null,
         name: String = "담당자",
@@ -260,6 +284,8 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         title = null,
         contactChannel = null,
         contact = contact,
+        email = email,
+        phone = phone,
         source = null,
         category = null,
         websiteUrl = null,

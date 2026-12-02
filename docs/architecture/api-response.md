@@ -348,13 +348,13 @@ Controller는 외부 `page`에서 1을 빼 API Service에 전달합니다. core�
 
 관리자 콘솔 영업 리드(결정일: 2026-11-30, LC-3686 / 리뷰 상태: 팀 리뷰 필요). 경로와 상태 코드는 [REST API 설계의 영업 리드](rest-api-design.md#영업-리드)에 있습니다.
 
-- 목록 `GET /api/v1/admin/sales-leads`는 콘솔 공통 `PageResponse`이고 등록 역순(`id DESC`)이며 `sort`는 받지 않습니다. 필터는 `stage`(`SalesLeadStage`), 검색어 `keyword`는 회사명·담당자 이름·연락처를 봅니다. 항목에는 리드의 모든 칸과 `lastContactedDate`(삭제되지 않은 컨택 기록 중 가장 늦은 날, 없으면 `null`)를 싣고 메모·컨택 기록은 싣지 않습니다. 마지막 컨택일은 저장하지 않고 조회할 때 기록에서 셉니다.
+- 목록 `GET /api/v1/admin/sales-leads`는 콘솔 공통 `PageResponse`이고 등록 역순(`id DESC`)이며 `sort`는 받지 않습니다. 필터는 `stage`(`SalesLeadStage`), 검색어 `keyword`는 회사명·담당자 이름·연락처·이메일·전화번호를 봅니다. 항목에는 리드의 모든 칸과 `lastContactedDate`(삭제되지 않은 컨택 기록 중 가장 늦은 날, 없으면 `null`)를 싣고 메모·컨택 기록은 싣지 않습니다. 마지막 컨택일은 저장하지 않고 조회할 때 기록에서 셉니다.
 - 목록 항목의 `memberStatus`는 화면의 "오공고 가입" 칸입니다. 연결이 있으면 `LINKED`, 없으면 사람 후보가 있을 때 `CANDIDATE`, 회사 후보만 있을 때 `COMPANY_CANDIDATE`, 그 밖은 `NONE`입니다. 목록은 같은 이름의 `memberStatus` 필터를 받아 배너를 누르면 후보가 있는 리드만 보여 줍니다.
 - 상세·추가·수정 응답은 같은 모양이며 목록 항목에 `memo`와 `activities`(연락한 날이 늦은 순), `linkedMember`, `memberCandidates`, `companyCandidates`를 더합니다. 회원은 `{ userId, email, status, organizationName, managerName }`이고 후보는 `{ member, reasons }`입니다. `reasons`는 `EMAIL`·`NAME_AND_COMPANY`·`EMAIL_DOMAIN`·`BUSINESS_NUMBER` 중 맞은 근거를 정의 순서로 담습니다. 연결이 있으면 두 후보 목록은 비어 있습니다.
 - 오공고 회원 후보 배너 `GET /api/v1/admin/sales-leads/member-candidate-counts`는 `{ "candidate": 3, "companyCandidate": 1 }`입니다. 연결하지 않은 리드 중 사람 후보가 있는 리드 수와, 회사 후보만 있는 리드 수입니다. 회원 연결과 후보 아님은 200과 리드 상세를, 연결 끊기는 200과 `data: null`을 돌려줍니다.
 - 단계 탭 숫자 `GET /api/v1/admin/sales-leads/stage-counts`는 `{ "total": 9, "counts": { "DISCOVERED": 2, "CONTACTED": 3, ... } }`입니다. 모든 단계를 정의 순서대로 담고 리드가 없는 단계는 0입니다. 검색어와 상관없는 전체 숫자입니다.
 - 컨택 기록 추가는 201, 수정은 200과 기록 하나(`id`, `contactedDate`, `content`, `registeredAt`)를 돌려줍니다. 수정하면 마지막 컨택일도 바뀐 날짜로 다시 셉니다.
-- 담당자 이름(`name`)은 회사만 있는 리드면 `null`입니다. 연락처(`contact`)는 이메일·전화·프로필 URL 중 하나이고 무엇인지는 `contactChannel`이 알려 줍니다.
+- 담당자 이름(`name`)은 회사만 있는 리드면 `null`입니다. 연락처(`contact`)는 이메일·전화·프로필 URL 중 하나이고 무엇인지는 `contactChannel`이 알려 줍니다. 이메일(`email`)과 전화(`phone`)는 연락 채널과 상관없이 따로 받는 칸이고(2026-12-02, LC-3701) 둘 다 없을 수 있습니다. 이메일은 `이름@도메인.최상위` 모양이어야 하고 255자, 전화는 받은 그대로 20자까지입니다. 수정은 통째로 바꾸므로 보내지 않으면 지웁니다.
 
 CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. 한 행이 리드 한 명이고 첫 줄은 열 이름이며 순서는 자유, 없는 열은 빈 값입니다. 양식에 없는 열 이름이나 같은 열이 두 번 있으면 오타를 잡으려고 파일 전체를 거절합니다.
 
@@ -421,7 +421,7 @@ CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. �
 | `GET /api/v1/admin/general-members` | `status`, `joinedFrom`, `joinedTo`, `role`(`USER`·`MENTOR`·`ADMIN`). `sort`는 받지 않습니다([관리자 회원 조회](#관리자-회원-조회) 참고) | 닉네임, 이메일 |
 | `GET /api/v1/admin/company-members` | `status`, `joinedFrom`, `joinedTo` | 회사명, 담당자 이름 |
 | `GET /api/v1/admin/advertisement-inquiries` | `inquiryType`, `campaignCode`, `status`(여러 값), `memberType`, `inflowChannel`, `companyNameSource`, `createdFrom`, `createdTo`. `sort`는 받지 않습니다([B2B 광고 문의](#b2b-광고-문의) 참고) | 없음 |
-| `GET /api/v1/admin/sales-leads` | `stage`(`SalesLeadStage`). `sort`는 받지 않습니다([영업 리드](#영업-리드) 참고) | 회사명, 담당자 이름, 연락처 |
+| `GET /api/v1/admin/sales-leads` | `stage`(`SalesLeadStage`). `sort`는 받지 않습니다([영업 리드](#영업-리드) 참고) | 회사명, 담당자 이름, 연락처, 이메일, 전화번호 |
 | `GET /api/v1/admin/customers` | `managerUserId`, `joined`, `hasActiveDeal`. `sort`는 받지 않습니다([고객사](#고객사) 참고) | 회사명, 이름, 이메일, 전화번호(숫자만) |
 
 - `visibility`는 게시 상태 네 값을 둘로 접습니다. `PUBLISHED`만 `VISIBLE`이고 나머지는 `HIDDEN`입니다.
