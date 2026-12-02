@@ -3,6 +3,8 @@ package com.ogonggo.adminapi.customer.presentation
 import com.ogonggo.adminapi.customer.business.AdminCustomerService
 import com.ogonggo.adminapi.customer.presentation.request.AdminCustomerMemberRequest
 import com.ogonggo.adminapi.customer.presentation.request.AdminCustomerRequest
+import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerCompanyFilterCountResponse
+import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerCompanySummaryResponse
 import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerCsvImportResponse
 import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerDetailResponse
 import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerFilterCountResponse
@@ -10,6 +12,7 @@ import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerSummaryR
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
 import com.ogonggo.adminapi.response.PageResponse
 import com.ogonggo.adminapi.response.SuccessResponse
+import com.ogonggo.core.customer.domain.CustomerCompanySortType
 import com.ogonggo.core.customer.domain.CustomerManagementSearchCondition
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
@@ -61,6 +64,48 @@ class AdminCustomerController(
                 totalPages = result.totalPages,
             ),
         )
+    }
+
+    /** `/{customerId}`보다 먼저 맞도록 고정 경로로 둔다. */
+    @GetMapping("/companies")
+    override fun getCompanies(
+        @RequestParam(name = "page", defaultValue = "1") page: Int,
+        @RequestParam(name = "size", defaultValue = "20") size: Int,
+        @RequestParam(name = "keyword", required = false) keyword: String?,
+        @RequestParam(name = "managerUserId", required = false) managerUserId: Long?,
+        @RequestParam(name = "joined", required = false) joined: Boolean?,
+        @RequestParam(name = "hasActiveDeal", required = false) hasActiveDeal: Boolean?,
+        @RequestParam(name = "sort", defaultValue = "COMPANY_NAME") sort: CustomerCompanySortType,
+    ): ResponseEntity<SuccessResponse<PageResponse<AdminCustomerCompanySummaryResponse>>> {
+        val result = adminCustomerService.getCompanies(
+            condition = CustomerManagementSearchCondition(
+                keyword = keyword?.takeIf { it.isNotBlank() },
+                managerUserId = managerUserId,
+                joined = joined,
+                hasActiveDeal = hasActiveDeal,
+            ),
+            sort = sort,
+            page = page - 1,
+            size = size,
+        )
+        return SuccessResponse.ok(
+            PageResponse.fromZeroBased(
+                items = result.items.map(AdminCustomerCompanySummaryResponse::from),
+                page = result.page,
+                size = result.size,
+                totalElements = result.totalElements,
+                totalPages = result.totalPages,
+            ),
+        )
+    }
+
+    @GetMapping("/companies/filter-counts")
+    override fun getCompanyFilterCounts(
+        @RequestParam(name = "keyword", required = false) keyword: String?,
+        @RequestParam(name = "managerUserId", required = false) managerUserId: Long?,
+    ): ResponseEntity<SuccessResponse<AdminCustomerCompanyFilterCountResponse>> {
+        val condition = CustomerManagementSearchCondition(keyword = keyword?.takeIf { it.isNotBlank() }, managerUserId = managerUserId)
+        return SuccessResponse.ok(AdminCustomerCompanyFilterCountResponse.from(adminCustomerService.getCompanyFilterCounts(condition)))
     }
 
     @GetMapping("/filter-counts")

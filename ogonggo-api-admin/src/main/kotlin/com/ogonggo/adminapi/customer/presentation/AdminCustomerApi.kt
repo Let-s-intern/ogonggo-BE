@@ -3,6 +3,8 @@ package com.ogonggo.adminapi.customer.presentation
 import com.ogonggo.adminapi.config.ADMIN_BEARER_AUTH_SCHEME
 import com.ogonggo.adminapi.customer.presentation.request.AdminCustomerMemberRequest
 import com.ogonggo.adminapi.customer.presentation.request.AdminCustomerRequest
+import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerCompanyFilterCountResponse
+import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerCompanySummaryResponse
 import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerCsvImportResponse
 import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerDetailResponse
 import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerFilterCountResponse
@@ -10,6 +12,7 @@ import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerSummaryR
 import com.ogonggo.adminapi.response.ErrorResponse
 import com.ogonggo.adminapi.response.PageResponse
 import com.ogonggo.adminapi.response.SuccessResponse
+import com.ogonggo.core.customer.domain.CustomerCompanySortType
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.media.Content
@@ -69,6 +72,47 @@ interface AdminCustomerApi {
         @Size(max = 100) keyword: String?,
         @Positive managerUserId: Long?,
     ): ResponseEntity<SuccessResponse<AdminCustomerFilterCountResponse>>
+
+    @Operation(
+        operationId = "listCustomerCompanies",
+        summary = "고객사 회사 단위 목록 조회",
+        description = """
+            담당자 목록을 법인 표기·공백을 뺀 회사명으로 묶어 회사 한 줄씩 반환합니다. 기본 정렬은 회사명순(COMPANY_NAME)이고 총 결제액 높은 순(TOTAL_PAYMENT_DESC)도 고를 수 있습니다.
+            keyword·managerUserId는 담당자에 걸어, 맞는 담당자가 한 명이라도 있는 회사를 돌려주고 contacts에는 맞는 담당자만 싣습니다.
+            joined·hasActiveDeal은 회사에 겁니다. 담당자 중 한 명이라도 가입했으면 가입 회사이고, 진행 중 딜은 회사 담당자들의 계약을 중복 없이 센 값이 0보다 크면 있는 회사입니다.
+            총 결제액(totalPaymentAmount)은 같은 계약을 한 번만 더한 값이라 담당자 목록의 금액을 FE가 더한 값과 다를 수 있습니다.
+            keyword와 담당자 조건은 가입·딜·총 결제액의 계산 범위를 바꾸지 않고, 항상 회사의 모든 담당자로 셉니다.
+        """,
+    )
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "200", description = "조회 성공", useReturnTypeSchema = true),
+            ApiResponse(
+                responseCode = "400",
+                description = "BAD_REQUEST: 페이지 범위나 필터·정렬 값이 올바르지 않습니다.",
+                content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+            ),
+        ],
+    )
+    fun getCompanies(
+        @Min(1) page: Int,
+        @Min(1) @Max(100) size: Int,
+        @Size(max = 100) keyword: String?,
+        @Positive managerUserId: Long?,
+        joined: Boolean?,
+        hasActiveDeal: Boolean?,
+        sort: CustomerCompanySortType,
+    ): ResponseEntity<SuccessResponse<PageResponse<AdminCustomerCompanySummaryResponse>>>
+
+    @Operation(
+        operationId = "getCustomerCompanyFilterCounts",
+        summary = "고객사 회사 단위 필터 칩 숫자 조회",
+        description = "전체·오공고 가입·미가입·진행 중 딜 있음 칩의 회사 수입니다. 회사 단위 목록과 같은 keyword·managerUserId를 받습니다.",
+    )
+    fun getCompanyFilterCounts(
+        @Size(max = 100) keyword: String?,
+        @Positive managerUserId: Long?,
+    ): ResponseEntity<SuccessResponse<AdminCustomerCompanyFilterCountResponse>>
 
     @Operation(
         operationId = "getCustomer",

@@ -5,6 +5,7 @@ import com.ogonggo.core.customer.domain.Customer
 import com.ogonggo.core.customer.domain.CustomerCategory
 import com.ogonggo.core.customer.domain.CustomerMemberMatchReason
 import com.ogonggo.core.customer.domain.CustomerSource
+import com.ogonggo.core.customer.implement.dto.CustomerCompanyOverviewDto
 import com.ogonggo.core.customer.implement.dto.CustomerContractDto
 import com.ogonggo.core.customer.implement.dto.CustomerDetailDto
 import com.ogonggo.core.customer.implement.dto.CustomerMemberCandidateDto
@@ -170,6 +171,40 @@ data class AdminCustomerFilterCountResult(
     val notJoined: Int,
     val activeDeal: Int,
 )
+
+data class AdminCustomerCompanyPageResult(
+    val items: List<AdminCustomerCompanySummary>,
+    val page: Int,
+    val size: Int,
+    val totalElements: Long,
+    val totalPages: Int,
+)
+
+/** 회사 단위 목록 항목. 같은 회사의 담당자 여러 명이 한 줄이다. */
+data class AdminCustomerCompanySummary(
+    val companyKey: String,
+    val companyName: String,
+    val contactCount: Int,
+    val joined: Boolean,
+    val activeDealCount: Int,
+    val totalPaymentAmount: Long,
+    /** 타임라인이 정해지기 전까지 늘 null이다. */
+    val lastContactedDate: LocalDate?,
+    val contacts: List<AdminCustomerColleagueResult>,
+) {
+    companion object {
+        internal fun from(overview: CustomerCompanyOverviewDto): AdminCustomerCompanySummary = AdminCustomerCompanySummary(
+            companyKey = overview.companyKey,
+            companyName = overview.companyName,
+            contactCount = overview.contactCount,
+            joined = overview.joined,
+            activeDealCount = overview.activeDealCount,
+            totalPaymentAmount = overview.totalPaymentAmount,
+            lastContactedDate = null,
+            contacts = overview.contacts.map(AdminCustomerColleagueResult::from),
+        )
+    }
+}
 
 data class AdminCustomerCsvImportResult(
     val createdCount: Int,

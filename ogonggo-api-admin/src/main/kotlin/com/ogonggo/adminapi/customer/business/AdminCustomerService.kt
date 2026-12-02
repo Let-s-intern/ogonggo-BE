@@ -3,6 +3,7 @@ package com.ogonggo.adminapi.customer.business
 import com.ogonggo.adminapi.customer.implement.CustomerCsvParser
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
 import com.ogonggo.core.companyname.domain.CompanyIdentity
+import com.ogonggo.core.customer.domain.CustomerCompanySortType
 import com.ogonggo.core.customer.domain.CustomerManagementSearchCondition
 import com.ogonggo.core.customer.implement.CustomerAppender
 import com.ogonggo.core.customer.implement.CustomerManager
@@ -38,6 +39,32 @@ class AdminCustomerService(
             size = result.size,
             totalElements = result.totalElements,
             totalPages = result.totalPages,
+        )
+    }
+
+    fun getCompanies(
+        condition: CustomerManagementSearchCondition,
+        sort: CustomerCompanySortType,
+        page: Int,
+        size: Int,
+    ): AdminCustomerCompanyPageResult {
+        val result = customerReader.readCompanyPage(condition, sort, page, size)
+        return AdminCustomerCompanyPageResult(
+            items = result.items.map(AdminCustomerCompanySummary::from),
+            page = result.page,
+            size = result.size,
+            totalElements = result.totalElements,
+            totalPages = result.totalPages,
+        )
+    }
+
+    fun getCompanyFilterCounts(condition: CustomerManagementSearchCondition): AdminCustomerFilterCountResult {
+        val counts = customerReader.countCompanyFilters(condition)
+        return AdminCustomerFilterCountResult(
+            total = counts.total,
+            joined = counts.joined,
+            notJoined = counts.notJoined,
+            activeDeal = counts.activeDeal,
         )
     }
 
