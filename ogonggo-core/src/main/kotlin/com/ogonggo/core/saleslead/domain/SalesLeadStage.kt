@@ -7,9 +7,11 @@ enum class SalesLeadStage(
     override val code: Int,
     override val desc: String,
 ) : EnumField {
-    DISCOVERED(1, "발굴"),
+    DISCOVERED(1, "시작 전"),
     CONTACTED(2, "컨택"),
     RESPONDED(3, "응답"),
     MEETING(4, "미팅·제안"),
     ON_HOLD(5, "보류"),
+    CONTACT_FAILED(6, "컨택 실패"),
+    COMPLETED(7, "완료"),
 }

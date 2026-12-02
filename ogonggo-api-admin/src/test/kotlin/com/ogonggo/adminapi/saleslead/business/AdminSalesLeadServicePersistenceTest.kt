@@ -79,7 +79,7 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
     @Test
     fun `CSV에 잘못된 행이 있으면 아무것도 넣지 않고 file 오류로 모든 문제를 알린다`() {
         // given
-        val csv = "회사명,단계\n클래스101,발굴\n와디즈,계약\n,보류\n"
+        val csv = "회사명,단계\n클래스101,시작 전\n와디즈,계약\n,보류\n"
 
         // when
         val exception = assertThrows(InvalidRequestFieldException::class.java) { service.importCsv(csv.toByteArray()) }

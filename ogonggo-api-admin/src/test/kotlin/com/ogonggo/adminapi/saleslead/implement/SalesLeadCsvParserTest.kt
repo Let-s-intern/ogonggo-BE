@@ -45,7 +45,7 @@ class SalesLeadCsvParserTest {
     }
 
     @Test
-    fun `단계를 비우면 발굴이고 컨택일 없는 기록은 올린 날로 둔다`() {
+    fun `단계를 비우면 시작 전이고 컨택일 없는 기록은 올린 날로 둔다`() {
         val result = parser.parse("회사명,컨택 기록\n와디즈,소개서 요청함\n".toByteArray())
 
         assertEquals(SalesLeadStage.DISCOVERED, result.rows.single().fields.stage)

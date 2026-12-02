@@ -369,7 +369,7 @@ CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. �
 | 카테고리 | `category` | `SalesLeadCategory` |
 | 웹사이트 | `websiteUrl` | 2048자 이하 |
 | 사업자등록번호 | `businessNumber` | 20자 이하, 받은 그대로 |
-| 단계 | `stage` | `SalesLeadStage`, 비우면 발굴 |
+| 단계 | `stage` | `SalesLeadStage`, 비우면 시작 전(`DISCOVERED`) |
 | 다음 액션일 | `nextActionDate` | 날짜 |
 | 다음 액션 | `nextAction` | 100자 이하 |
 | 메모 | `memo` | 10,000자 이하 |

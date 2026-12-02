@@ -81,13 +81,14 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
         append("A")
         append("B", stage = SalesLeadStage.MEETING)
         salesLeadManager.delete(append("C", stage = SalesLeadStage.MEETING), NOW)
+        append("D", stage = SalesLeadStage.CONTACT_FAILED)
 
         // when
         val counts = salesLeadReader.countByStage()
 
         // then
         assertEquals(SalesLeadStage.entries, counts.keys.toList())
-        assertEquals(listOf(1L, 0L, 0L, 1L, 0L), counts.values.toList())
+        assertEquals(listOf(1L, 0L, 0L, 1L, 0L, 1L, 0L), counts.values.toList())
     }
 
     @Test
