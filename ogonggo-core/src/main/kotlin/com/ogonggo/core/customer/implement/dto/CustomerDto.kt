@@ -65,6 +65,35 @@ data class CustomerOverviewDto(
     val totalPaymentAmount: Long,
 )
 
+/**
+ * 고객사 회사 단위 한 줄이다. 법인 표기·공백을 뺀 회사명이 같은 담당자를 한 회사로 묶는다.
+ * 가입·진행 중 딜·총 결제액은 목록의 검색어·담당자 조건과 관계없이 그 회사의 모든 담당자로 센다.
+ * [contacts]만 검색어·담당자 조건에 맞는 담당자이고 등록 역순이다.
+ */
+data class CustomerCompanyOverviewDto(
+    /** 회사를 가리키는 값. 법인 표기·공백을 뺀 소문자 회사명이고, 그 결과가 비면 `#`과 담당자 식별자라 그 담당자 혼자 한 회사가 된다. */
+    val companyKey: String,
+    /** 대표 표기. 가장 많이 적힌 표기이고, 같으면 가장 먼저 등록된 표기다. */
+    val companyName: String,
+    /** 이 회사의 담당자 수(삭제되지 않은 전체). */
+    val contactCount: Int,
+    /** 담당자 중 한 명이라도 오공고에 가입했으면 true. */
+    val joined: Boolean,
+    /** 담당자들의 진행 중 계약 수. 같은 계약은 한 번만 센다. */
+    val activeDealCount: Int,
+    /** 담당자들의 승인 계약 결제 금액 합. 같은 계약은 한 번만 더한다. */
+    val totalPaymentAmount: Long,
+    val contacts: List<Customer>,
+)
+
+data class CustomerCompanyPageDto(
+    val items: List<CustomerCompanyOverviewDto>,
+    val page: Int,
+    val size: Int,
+    val totalElements: Long,
+    val totalPages: Int,
+)
+
 data class CustomerPageDto(
     val items: List<CustomerOverviewDto>,
     val page: Int,

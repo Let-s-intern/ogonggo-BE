@@ -9,4 +9,7 @@ enum class SalesLeadCategory(
 ) : EnumField {
     EDUCATION_PLATFORM(1, "교육 플랫폼"),
     ETC(2, "기타"),
+    IN_HOUSE(3, "기업 인하우스"),
+    AGENCY(4, "대행사"),
+    BOOTCAMP(5, "부트캠프"),
 }

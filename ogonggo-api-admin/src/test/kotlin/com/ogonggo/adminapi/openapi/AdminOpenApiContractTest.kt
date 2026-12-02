@@ -1,5 +1,6 @@
 package com.ogonggo.adminapi.openapi
 
+import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.ogonggo.adminapi.config.ADMIN_INTERNAL_API_KEY_SCHEME
 import com.ogonggo.adminapi.ingestion.work24.implement.Work24Api
@@ -119,11 +120,14 @@ class AdminOpenApiContractTest @Autowired constructor(
             "/paths/~1api~1v1~1admin~1customers/get",
             "/paths/~1api~1v1~1admin~1customers/post",
             "/paths/~1api~1v1~1admin~1customers~1filter-counts/get",
+            "/paths/~1api~1v1~1admin~1customers~1companies/get",
+            "/paths/~1api~1v1~1admin~1customers~1companies~1filter-counts/get",
             "/paths/~1api~1v1~1admin~1customers~1{customerId}/get",
             "/paths/~1api~1v1~1admin~1customers~1{customerId}/put",
             "/paths/~1api~1v1~1admin~1customers~1{customerId}/delete",
             "/paths/~1api~1v1~1admin~1customers~1{customerId}~1member-link/put",
             "/paths/~1api~1v1~1admin~1customers~1{customerId}~1member-link/delete",
+            "/paths/~1api~1v1~1admin~1customers~1csv-import/post",
             "/paths/~1api~1v1~1admin~1ec2-instances/get",
             "/paths/~1api~1v1~1admin~1ec2-instances~1{instance}~1start/post",
             "/paths/~1api~1v1~1admin~1ec2-instances~1{instance}~1stop/post",
@@ -166,6 +170,106 @@ class AdminOpenApiContractTest @Autowired constructor(
         assertEquals("file", multipart.at("/required/0").asText())
         val result = document.at("/components/schemas/AdminSalesLeadCsvImportResponse/properties")
         assertEquals(setOf("createdCount", "skippedCount"), result.fieldNames().asSequence().toSet())
+    }
+
+    @Test
+    fun `고객사 CSV 업로드는 multipart file 하나를 받고 건수를 돌려준다`() {
+        val document = openApiDocument()
+
+        val upload = document.at("/paths/~1api~1v1~1admin~1customers~1csv-import/post")
+        assertEquals("importCustomerCsv", upload.at("/operationId").asText())
+        val multipart = upload.at("/requestBody/content/multipart~1form-data/schema")
+        assertTrue(multipart.at("/properties/file").isObject)
+        assertEquals("file", multipart.at("/required/0").asText())
+        assertTrue(upload.at("/responses/200/content/application~1json/schema").isObject)
+        assertTrue(upload.at("/responses/400/description").asText().startsWith("BAD_REQUEST"))
+        val result = document.at("/components/schemas/AdminCustomerCsvImportResponse/properties")
+        assertEquals(setOf("createdCount", "skippedCount"), result.fieldNames().asSequence().toSet())
+    }
+
+    @Test
+    fun `고객사 회사 단위 목록은 담당자 목록과 같은 조건에 정렬을 더하고 회사 한 줄의 합계를 돌려준다`() {
+        val document = openApiDocument()
+
+        val list = document.at("/paths/~1api~1v1~1admin~1customers~1companies/get")
+        assertEquals("listCustomerCompanies", list.at("/operationId").asText())
+        assertEquals(
+            listOf("page", "size", "keyword", "managerUserId", "joined", "hasActiveDeal", "sort"),
+            list.at("/parameters").map { it.at("/name").asText() },
+        )
+        val parameters = list.at("/parameters").associateBy { it.at("/name").asText() }
+        assertEquals(1, parameters.getValue("page").at("/schema/minimum").asInt())
+        assertEquals(100, parameters.getValue("size").at("/schema/maximum").asInt())
+        assertEquals(20, parameters.getValue("size").at("/schema/default").asInt())
+        assertEquals(100, parameters.getValue("keyword").at("/schema/maxLength").asInt())
+        assertEquals("COMPANY_NAME", parameters.getValue("sort").at("/schema/default").asText())
+        assertEquals(listOf("COMPANY_NAME", "TOTAL_PAYMENT_DESC"), parameters.getValue("sort").at("/schema/enum").map { it.asText() })
+        assertTrue(list.at("/responses/200/content/application~1json/schema").isObject)
+        assertTrue(list.at("/responses/400/description").asText().startsWith("BAD_REQUEST"))
+
+        val company = document.at("/components/schemas/AdminCustomerCompanySummaryResponse/properties")
+        assertEquals(
+            setOf(
+                "companyKey", "companyName", "contactCount", "joined", "activeDealCount",
+                "totalPaymentAmount", "lastContactedDate", "contacts",
+            ),
+            company.fieldNames().asSequence().toSet(),
+        )
+        assertEquals("int64", company.at("/totalPaymentAmount/format").asText())
+
+        val counts = document.at("/paths/~1api~1v1~1admin~1customers~1companies~1filter-counts/get")
+        assertEquals("getCustomerCompanyFilterCounts", counts.at("/operationId").asText())
+        assertEquals(listOf("keyword", "managerUserId"), counts.at("/parameters").map { it.at("/name").asText() })
+        assertEquals(
+            setOf("total", "joined", "notJoined", "activeDeal"),
+            document.at("/components/schemas/AdminCustomerCompanyFilterCountResponse/properties").fieldNames().asSequence().toSet(),
+        )
+        // 담당자별 목록과 칩 숫자는 그대로 있고 경로가 겹치지 않는다.
+        assertEquals("listCustomers", document.at("/paths/~1api~1v1~1admin~1customers/get/operationId").asText())
+        assertEquals("getCustomerFilterCounts", document.at("/paths/~1api~1v1~1admin~1customers~1filter-counts/get/operationId").asText())
+        assertEquals("getCustomer", document.at("/paths/~1api~1v1~1admin~1customers~1{customerId}/get/operationId").asText())
+    }
+
+    @Test
+    fun `리드 요청과 응답은 이메일과 전화를 갖고 단계 출처 카테고리는 새 값을 싣는다`() {
+        val document = openApiDocument()
+
+        listOf("CreateAdminSalesLeadRequest", "ReplaceAdminSalesLeadRequest").forEach { name ->
+            val properties = document.at("/components/schemas/$name/properties")
+            assertTrue(properties.at("/email").isObject, "$name 에 email 이 없습니다.")
+            assertTrue(properties.at("/phone").isObject, "$name 에 phone 이 없습니다.")
+            assertEquals(20, properties.at("/phone/maxLength").asInt(), "$name 의 phone 길이")
+            assertFalse(document.at("/components/schemas/$name/required").any { it.asText() in setOf("email", "phone") })
+        }
+        listOf("AdminSalesLeadSummaryResponse", "AdminSalesLeadDetailResponse").forEach { name ->
+            val properties = document.at("/components/schemas/$name/properties")
+            assertTrue(properties.at("/email").isObject, "$name 에 email 이 없습니다.")
+            assertTrue(properties.at("/phone").isObject, "$name 에 phone 이 없습니다.")
+        }
+        assertEquals(
+            listOf("DISCOVERED", "CONTACTED", "RESPONDED", "MEETING", "ON_HOLD", "CONTACT_FAILED", "COMPLETED"),
+            enumValues(document, "AdminSalesLeadDetailResponse", "stage"),
+        )
+        assertTrue("INBOUND" in enumValues(document, "AdminSalesLeadDetailResponse", "source"))
+        assertTrue("EXISTING_CUSTOMER" in enumValues(document, "AdminSalesLeadDetailResponse", "source"))
+        assertEquals(
+            listOf("EDUCATION_PLATFORM", "ETC", "IN_HOUSE", "AGENCY", "BOOTCAMP"),
+            enumValues(document, "AdminSalesLeadDetailResponse", "category"),
+        )
+        assertEquals(
+            listOf("EDUCATION_PLATFORM", "ETC", "IN_HOUSE", "AGENCY", "BOOTCAMP"),
+            enumValues(document, "AdminCustomerRequest", "category"),
+        )
+        assertTrue("INBOUND" in enumValues(document, "AdminCustomerRequest", "source"))
+    }
+
+    /** 속성이 enum을 직접 갖거나 `$ref`로 가리키는 어느 쪽이든 값을 읽는다. */
+    private fun enumValues(document: JsonNode, schema: String, property: String): List<String> {
+        val node = document.at("/components/schemas/$schema/properties/$property")
+        val target = node.at("/\$ref").asText().takeIf { it.isNotEmpty() }
+            ?.let { document.at(it.removePrefix("#")) }
+            ?: node
+        return target.at("/enum").map { it.asText() }
     }
 
     @Test

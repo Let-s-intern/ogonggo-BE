@@ -1,5 +1,6 @@
 package com.ogonggo.core.saleslead.domain
 
+import com.ogonggo.core.companyname.domain.CompanyIdentity
 import com.ogonggo.core.jpa.BaseTimeEntity
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
@@ -19,6 +20,9 @@ import java.time.LocalDateTime
  * 세일즈·고객사·오공고 기업 회원과 연관을 두지 않는다(2026-11-30 결정). 회사도 행마다 글자로만 가진다.
  * 담당자마다 이메일이 다르고 회사명 표기가 제각각이라 지금은 같은 회사로 묶을 기준이 없어서다.
  *
+ * 연락처는 두 갈래다. 이메일(`email`)과 전화(`phone`)는 각각 한 칸이고, 연락 채널(`contactChannel`)과 연락처(`contact`)는
+ * 링크드인 URL 같은 그 밖의 연락 수단을 위해 남겼다(2026-12-02). 이메일·전화는 연락 채널과 상관없이 둘 다 가질 수 있다.
+ *
  * 테이블 이름 `lead`는 MySQL 8 예약어(윈도 함수)라 `sales_lead`로 둔다.
  */
 @Entity
@@ -26,6 +30,7 @@ import java.time.LocalDateTime
     name = "sales_lead",
     indexes = [
         Index(name = "idx_sales_lead_contact", columnList = "contact"),
+        Index(name = "idx_sales_lead_email", columnList = "email"),
     ],
 )
 class SalesLead internal constructor(
@@ -34,6 +39,8 @@ class SalesLead internal constructor(
     title: String?,
     contactChannel: SalesLeadContactChannel?,
     contact: String?,
+    email: String?,
+    phone: String?,
     source: SalesLeadSource?,
     category: SalesLeadCategory?,
     websiteUrl: String?,
@@ -68,6 +75,14 @@ class SalesLead internal constructor(
 
     @Column(name = "contact", length = MAX_CONTACT_LENGTH)
     var contact: String? = contact /* 연락처 또는 프로필 URL */
+        protected set
+
+    @Column(name = "email", length = MAX_EMAIL_LENGTH)
+    var email: String? = email /* 이메일 */
+        protected set
+
+    @Column(name = "phone", length = MAX_PHONE_LENGTH)
+    var phone: String? = phone /* 전화번호. 받은 그대로 */
         protected set
 
     @Enumerated(EnumType.STRING)
@@ -110,7 +125,7 @@ class SalesLead internal constructor(
         protected set
 
     init {
-        validate(companyName, name, title, contact, websiteUrl, businessNumber, nextAction)
+        validate(companyName, name, title, contact, email, phone, websiteUrl, businessNumber, nextAction)
     }
 
     /** 리드 정보를 통째로 바꾼다. 넘어오지 않은(null) 선택 값은 지운다. */
@@ -120,6 +135,8 @@ class SalesLead internal constructor(
         title: String?,
         contactChannel: SalesLeadContactChannel?,
         contact: String?,
+        email: String?,
+        phone: String?,
         source: SalesLeadSource?,
         category: SalesLeadCategory?,
         websiteUrl: String?,
@@ -130,12 +147,14 @@ class SalesLead internal constructor(
         memo: String?,
     ) {
         check(deletedAt == null) { "삭제된 리드는 수정할 수 없습니다." }
-        validate(companyName, name, title, contact, websiteUrl, businessNumber, nextAction)
+        validate(companyName, name, title, contact, email, phone, websiteUrl, businessNumber, nextAction)
         this.companyName = companyName
         this.name = name
         this.title = title
         this.contactChannel = contactChannel
         this.contact = contact
+        this.email = email
+        this.phone = phone
         this.source = source
         this.category = category
         this.websiteUrl = websiteUrl
@@ -158,6 +177,8 @@ class SalesLead internal constructor(
         const val MAX_NAME_LENGTH = 50
         const val MAX_TITLE_LENGTH = 50
         const val MAX_CONTACT_LENGTH = 255
+        const val MAX_EMAIL_LENGTH = 255
+        const val MAX_PHONE_LENGTH = 20
         const val MAX_WEBSITE_URL_LENGTH = 2048
         const val MAX_BUSINESS_NUMBER_LENGTH = 20
         const val MAX_NEXT_ACTION_LENGTH = 100
@@ -169,6 +190,8 @@ private fun validate(
     name: String?,
     title: String?,
     contact: String?,
+    email: String?,
+    phone: String?,
     websiteUrl: String?,
     businessNumber: String?,
     nextAction: String?,
@@ -179,6 +202,9 @@ private fun validate(
     requireOptional(name, SalesLead.MAX_NAME_LENGTH, "담당자 이름")
     requireOptional(title, SalesLead.MAX_TITLE_LENGTH, "직함")
     requireOptional(contact, SalesLead.MAX_CONTACT_LENGTH, "연락처")
+    requireOptional(email, SalesLead.MAX_EMAIL_LENGTH, "이메일")
+    require(email == null || CompanyIdentity.normalizeEmail(email) != null) { "이메일 형식이 올바르지 않습니다." }
+    requireOptional(phone, SalesLead.MAX_PHONE_LENGTH, "전화번호")
     requireOptional(websiteUrl, SalesLead.MAX_WEBSITE_URL_LENGTH, "웹사이트")
     requireOptional(businessNumber, SalesLead.MAX_BUSINESS_NUMBER_LENGTH, "사업자등록번호")
     requireOptional(nextAction, SalesLead.MAX_NEXT_ACTION_LENGTH, "다음 액션")

@@ -15,4 +15,6 @@ enum class CustomerSource(
     LINKEDIN_DM(3, "링크드인 DM"),
     RESEARCH(4, "리서치"),
     ETC(5, "기타"),
+    INBOUND(6, "인바운드"),
+    EXISTING_CUSTOMER(7, "기존 고객"),
 }

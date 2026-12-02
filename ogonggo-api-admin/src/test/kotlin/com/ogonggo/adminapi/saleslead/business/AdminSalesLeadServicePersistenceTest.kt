@@ -77,9 +77,34 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
     }
 
     @Test
+    fun `CSV는 이메일은 연락처와 같은 값으로 전화는 숫자만 견줘 이미 있거나 앞 행과 같으면 건너뛴다`() {
+        // given
+        service.createSalesLead(fields("클래스101", contact = "hanul@class101.net", phone = "010.1111.2222"))
+        service.createSalesLead(fields("셀리맥스", email = "Sally@Sellymax.com"))
+        val csv = """
+            회사명,이메일,전화
+            클래스101 다른 담당자,HANUL@class101.net,
+            클래스101 같은 전화,,010-1111-2222
+            셀리맥스 같은 이메일,sally@sellymax.com,
+            와디즈,doyoon@wadiz.com,010 3333 4444
+            와디즈 같은 전화,other@wadiz.com,01033334444
+            에코마케팅,,
+            비나우,,
+        """.trimIndent()
+
+        // when
+        val result = service.importCsv(csv.toByteArray())
+
+        // then
+        assertEquals(AdminSalesLeadCsvImportResult(createdCount = 3, skippedCount = 4), result)
+        val companies = service.getSalesLeads(SalesLeadManagementSearchCondition(), 0, 10).items.map { it.companyName }
+        assertEquals(listOf("비나우", "에코마케팅", "와디즈", "셀리맥스", "클래스101"), companies)
+    }
+
+    @Test
     fun `CSV에 잘못된 행이 있으면 아무것도 넣지 않고 file 오류로 모든 문제를 알린다`() {
         // given
-        val csv = "회사명,단계\n클래스101,발굴\n와디즈,계약\n,보류\n"
+        val csv = "회사명,단계\n클래스101,시작 전\n와디즈,계약\n,보류\n"
 
         // when
         val exception = assertThrows(InvalidRequestFieldException::class.java) { service.importCsv(csv.toByteArray()) }
@@ -104,6 +129,28 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         assertEquals(SalesLeadStage.ON_HOLD, replaced.stage)
         assertEquals(null, replaced.contact)
         assertEquals(null, replaced.nextAction)
+    }
+
+    @Test
+    fun `이메일과 전화는 상세와 목록에 실리고 검색어로 찾으며 전체 교체에서 보내지 않으면 지워진다`() {
+        // given
+        val salesLeadId = service.createSalesLead(fields("클래스101", email = "hanul@class101.net", phone = "010-1111-2222"))
+        service.createSalesLead(fields("와디즈"))
+
+        // when
+        val detail = service.getSalesLead(salesLeadId).summary
+        val byEmail = service.getSalesLeads(SalesLeadManagementSearchCondition(keyword = "HANUL@class"), 0, 10).items
+        val byPhone = service.getSalesLeads(SalesLeadManagementSearchCondition(keyword = "1111-2222"), 0, 10).items
+        service.replaceSalesLead(salesLeadId, fields("클래스101"))
+        val replaced = service.getSalesLead(salesLeadId).summary
+
+        // then
+        assertEquals("hanul@class101.net", detail.email)
+        assertEquals("010-1111-2222", detail.phone)
+        assertEquals(listOf(salesLeadId), byEmail.map { it.id })
+        assertEquals(listOf(salesLeadId), byPhone.map { it.id })
+        assertEquals(null, replaced.email)
+        assertEquals(null, replaced.phone)
     }
 
     @Test
@@ -250,6 +297,8 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
     private fun fields(
         companyName: String,
         contact: String? = null,
+        email: String? = null,
+        phone: String? = null,
         stage: SalesLeadStage = SalesLeadStage.DISCOVERED,
         nextAction: String? = null,
         name: String = "담당자",
@@ -260,6 +309,8 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         title = null,
         contactChannel = null,
         contact = contact,
+        email = email,
+        phone = phone,
         source = null,
         category = null,
         websiteUrl = null,

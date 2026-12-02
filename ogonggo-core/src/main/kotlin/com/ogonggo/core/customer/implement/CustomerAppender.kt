@@ -24,4 +24,21 @@ class CustomerAppender internal constructor(
             memo = dto.memo,
         ),
     )
+
+    /** CSV 가져오기처럼 여러 행을 한 번에 넣는다. 중복 판단은 호출하는 쪽이 이미 했다. */
+    fun appendAll(dtos: List<CustomerFieldsDto>): List<Customer> = customerRepository.saveAll(
+        dtos.map {
+            Customer(
+                companyName = it.companyName,
+                name = it.name,
+                title = it.title,
+                email = it.email,
+                phone = it.phone,
+                source = it.source,
+                category = it.category,
+                managerUserId = it.managerUserId,
+                memo = it.memo,
+            )
+        },
+    )
 }

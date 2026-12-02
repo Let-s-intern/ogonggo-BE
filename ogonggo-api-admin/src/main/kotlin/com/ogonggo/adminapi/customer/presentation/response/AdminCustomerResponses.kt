@@ -1,6 +1,8 @@
 package com.ogonggo.adminapi.customer.presentation.response
 
 import com.ogonggo.adminapi.customer.business.AdminCustomerColleagueResult
+import com.ogonggo.adminapi.customer.business.AdminCustomerCompanySummary
+import com.ogonggo.adminapi.customer.business.AdminCustomerCsvImportResult
 import com.ogonggo.adminapi.customer.business.AdminCustomerDealResult
 import com.ogonggo.adminapi.customer.business.AdminCustomerFilterCountResult
 import com.ogonggo.adminapi.customer.business.AdminCustomerManagerResult
@@ -219,5 +221,70 @@ data class AdminCustomerFilterCountResponse(
             notJoined = result.notJoined,
             activeDeal = result.activeDeal,
         )
+    }
+}
+
+data class AdminCustomerCompanySummaryResponse(
+    @Schema(description = "회사를 가리키는 값. 법인 표기·공백을 뺀 소문자 회사명입니다. 그 결과가 비면 `#`과 담당자 식별자입니다. 목록 항목의 키로 쓸 수 있습니다.")
+    val companyKey: String,
+    @Schema(description = "대표 표기. 담당자들이 가장 많이 적은 회사명이고, 같으면 가장 먼저 등록된 표기입니다.")
+    val companyName: String,
+    @Schema(description = "이 회사의 담당자 수(삭제되지 않은 전체). 검색어·담당자 조건과 관계없이 셉니다.")
+    val contactCount: Int,
+    @Schema(description = "담당자 중 한 명이라도 오공고에 가입했으면 true입니다. 가입 기준은 담당자 목록의 joined와 같습니다.")
+    val joined: Boolean,
+    @Schema(description = "회사 담당자들의 진행 중 딜(신청·협의 중 계약) 수. 같은 계약은 한 번만 셉니다.")
+    val activeDealCount: Int,
+    @Schema(description = "회사 총 결제액(원). 담당자들의 승인(APPROVED) 계약 결제 금액을 계약 단위로 중복 없이 더합니다. 담당자별 금액을 더한 값이 아닙니다.")
+    val totalPaymentAmount: Long,
+    @Schema(description = "마지막 컨택일. 타임라인이 정해지기 전까지 늘 null입니다.")
+    val lastContactedDate: LocalDate?,
+    @Schema(description = "검색어·담당자 조건에 맞는 담당자. 등록 역순입니다. 조건이 없으면 회사의 모든 담당자입니다.")
+    val contacts: List<AdminCustomerColleagueResponse>,
+) {
+    companion object {
+        internal fun from(result: AdminCustomerCompanySummary): AdminCustomerCompanySummaryResponse = AdminCustomerCompanySummaryResponse(
+            companyKey = result.companyKey,
+            companyName = result.companyName,
+            contactCount = result.contactCount,
+            joined = result.joined,
+            activeDealCount = result.activeDealCount,
+            totalPaymentAmount = result.totalPaymentAmount,
+            lastContactedDate = result.lastContactedDate,
+            contacts = result.contacts.map(AdminCustomerColleagueResponse::from),
+        )
+    }
+}
+
+data class AdminCustomerCompanyFilterCountResponse(
+    @Schema(description = "검색어·담당자 조건에 맞는 담당자가 있는 회사 수")
+    val total: Int,
+    @Schema(description = "그중 오공고 가입 회사")
+    val joined: Int,
+    @Schema(description = "그중 미가입 회사")
+    val notJoined: Int,
+    @Schema(description = "그중 진행 중 딜이 있는 회사")
+    val activeDeal: Int,
+) {
+    companion object {
+        internal fun from(result: AdminCustomerFilterCountResult): AdminCustomerCompanyFilterCountResponse =
+            AdminCustomerCompanyFilterCountResponse(
+                total = result.total,
+                joined = result.joined,
+                notJoined = result.notJoined,
+                activeDeal = result.activeDeal,
+            )
+    }
+}
+
+data class AdminCustomerCsvImportResponse(
+    @Schema(description = "새로 만든 고객사 수")
+    val createdCount: Int,
+    @Schema(description = "같은 회사명과 이메일의 고객사가 이미 있거나 파일 앞 행과 같아 건너뛴 행 수")
+    val skippedCount: Int,
+) {
+    companion object {
+        internal fun from(result: AdminCustomerCsvImportResult): AdminCustomerCsvImportResponse =
+            AdminCustomerCsvImportResponse(createdCount = result.createdCount, skippedCount = result.skippedCount)
     }
 }

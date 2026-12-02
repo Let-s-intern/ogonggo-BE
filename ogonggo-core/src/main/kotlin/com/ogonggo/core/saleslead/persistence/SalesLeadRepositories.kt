@@ -60,6 +60,8 @@ internal class SalesLeadQueryRepository(
                 salesLead.companyName.containsIgnoreCase(keyword)
                     .or(salesLead.name.containsIgnoreCase(keyword))
                     .or(salesLead.contact.containsIgnoreCase(keyword))
+                    .or(salesLead.email.containsIgnoreCase(keyword))
+                    .or(salesLead.phone.containsIgnoreCase(keyword))
             },
         )
 
@@ -97,17 +99,31 @@ internal class SalesLeadQueryRepository(
             .fetch()
             .associate { row -> checkNotNull(row.get(salesLead.stage)) to (row.get(salesLead.count()) ?: 0L) }
 
-    /** 넘긴 연락처(소문자) 중 삭제되지 않은 리드가 이미 가진 것을 소문자로 준다. */
+    /** 넘긴 값(소문자) 중 삭제되지 않은 리드가 연락처나 이메일로 이미 가진 것을 소문자로 준다. */
     fun findExistingContacts(lowercaseContacts: Collection<String>): Set<String> {
         if (lowercaseContacts.isEmpty()) return emptySet()
         return lowercaseContacts.chunked(CONTACT_CHUNK_SIZE).flatMap { chunk ->
-            queryFactory.select(salesLead.contact.lower())
+            val wanted = chunk.toSet()
+            queryFactory.select(salesLead.contact.lower(), salesLead.email.lower())
                 .from(salesLead)
-                .where(salesLead.deletedAt.isNull, salesLead.contact.lower().`in`(chunk))
+                .where(
+                    salesLead.deletedAt.isNull,
+                    salesLead.contact.lower().`in`(chunk).or(salesLead.email.lower().`in`(chunk)),
+                )
                 .fetch()
+                .flatMap { row -> listOf(row.get(0, String::class.java), row.get(1, String::class.java)) }
                 .filterNotNull()
+                .filter { it in wanted }
         }.toSet()
     }
+
+    /** 삭제되지 않은 리드의 전화번호 모두. 표기가 제각각이라 견주는 쪽이 숫자만 남겨 본다. */
+    fun findAllPhones(): List<String> =
+        queryFactory.select(salesLead.phone)
+            .from(salesLead)
+            .where(salesLead.deletedAt.isNull, salesLead.phone.isNotNull)
+            .fetch()
+            .filterNotNull()
 
     private companion object {
         const val CONTACT_CHUNK_SIZE = 500

@@ -86,6 +86,7 @@ class SalesLeadMemberReader internal constructor(
         companyName = companyName,
         name = name,
         contact = contact,
+        email = email,
         businessNumber = businessNumber,
     )
 

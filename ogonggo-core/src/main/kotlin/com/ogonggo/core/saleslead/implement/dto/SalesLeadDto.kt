@@ -18,6 +18,8 @@ data class SalesLeadFieldsDto(
     val title: String?,
     val contactChannel: SalesLeadContactChannel?,
     val contact: String?,
+    val email: String?,
+    val phone: String?,
     val source: SalesLeadSource?,
     val category: SalesLeadCategory?,
     val websiteUrl: String?,

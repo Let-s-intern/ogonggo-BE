@@ -6,7 +6,11 @@ import com.ogonggo.adminapi.config.AdminSecurityConfiguration
 import com.ogonggo.adminapi.error.AdminApiExceptionHandler
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadCsvImportResult
+import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadService
+import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadSummary
+import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
+import com.ogonggo.core.saleslead.domain.SalesLeadStage
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
 import org.springframework.beans.factory.annotation.Autowired
@@ -20,11 +24,13 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.time.LocalDateTime
 
 @WebMvcTest(controllers = [AdminSalesLeadController::class])
 @Import(AdminSecurityConfiguration::class, AdminApiExceptionHandler::class)
@@ -89,6 +95,67 @@ class AdminSalesLeadControllerTest @Autowired constructor(
         // 수정 응답은 수정한 리드를 다시 읽으므로 서비스 결과가 필요해 이름 검증만 본다: 400이 아니면 된다.
         mockMvc.perform(admin(put("$PATH/1").contentType(MediaType.APPLICATION_JSON).content(missingName)))
             .andExpect { result -> check(result.response.status != 400) { result.response.contentAsString } }
+    }
+
+    @Test
+    fun `리드 추가는 이메일 형식이 아니거나 전화가 20자를 넘으면 400이고 비운 이메일은 받는다`() {
+        // given
+        fun body(email: String, phone: String = "010-1111-2222") =
+            """{"companyName": "클래스101", "name": "김하늘", "stage": "DISCOVERED", "email": "$email", "phone": "$phone"}"""
+
+        // when & then
+        listOf(body("hanul"), body("hanul@class101"), body("한 울@class101.net"), body("hanul@class101.net", "0".repeat(21)))
+            .forEach { invalid ->
+                mockMvc.perform(admin(post(PATH).contentType(MediaType.APPLICATION_JSON).content(invalid)))
+                    .andExpect(status().isBadRequest)
+                    .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+            }
+        Mockito.verifyNoInteractions(adminSalesLeadService)
+
+        // 비운 이메일은 없는 값이라 검증에 걸리지 않는다. 서비스 결과가 없어 이어지는 응답은 보지 않고 400이 아닌지만 본다.
+        mockMvc.perform(admin(put("$PATH/1").contentType(MediaType.APPLICATION_JSON).content(body(" "))))
+            .andExpect { result -> check(result.response.status != 400) { result.response.contentAsString } }
+    }
+
+    @Test
+    fun `리드 상세 응답에 이메일과 전화가 실린다`() {
+        // given
+        Mockito.`when`(adminSalesLeadService.getSalesLead(1L)).thenReturn(
+            AdminSalesLeadResult(
+                summary = AdminSalesLeadSummary(
+                    id = 1,
+                    companyName = "클래스101",
+                    name = "김하늘",
+                    title = null,
+                    contactChannel = null,
+                    contact = null,
+                    email = "hanul@class101.net",
+                    phone = "010-1111-2222",
+                    source = null,
+                    category = null,
+                    websiteUrl = null,
+                    businessNumber = null,
+                    stage = SalesLeadStage.DISCOVERED,
+                    nextActionDate = null,
+                    nextAction = null,
+                    lastContactedDate = null,
+                    memberStatus = SalesLeadMemberStatus.NONE,
+                    registeredAt = LocalDateTime.of(2026, 12, 2, 10, 0),
+                    updatedAt = LocalDateTime.of(2026, 12, 2, 10, 0),
+                ),
+                memo = null,
+                activities = emptyList(),
+                linkedMember = null,
+                memberCandidates = emptyList(),
+                companyCandidates = emptyList(),
+            ),
+        )
+
+        // when & then
+        mockMvc.perform(admin(get("$PATH/1")))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.email").value("hanul@class101.net"))
+            .andExpect(jsonPath("$.data.phone").value("010-1111-2222"))
     }
 
     @Test

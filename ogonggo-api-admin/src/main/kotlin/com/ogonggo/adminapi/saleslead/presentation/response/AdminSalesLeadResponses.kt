@@ -28,6 +28,10 @@ data class AdminSalesLeadSummaryResponse(
     val contactChannel: SalesLeadContactChannel?,
     @Schema(description = "연락처 또는 프로필 URL")
     val contact: String?,
+    @Schema(description = "이메일. 연락 채널과 상관없이 따로 가집니다. 없으면 null입니다.")
+    val email: String?,
+    @Schema(description = "전화번호. 받은 그대로입니다. 없으면 null입니다.")
+    val phone: String?,
     val source: SalesLeadSource?,
     val category: SalesLeadCategory?,
     val websiteUrl: String?,
@@ -50,6 +54,8 @@ data class AdminSalesLeadSummaryResponse(
             title = result.title,
             contactChannel = result.contactChannel,
             contact = result.contact,
+            email = result.email,
+            phone = result.phone,
             source = result.source,
             category = result.category,
             websiteUrl = result.websiteUrl,
@@ -74,6 +80,10 @@ data class AdminSalesLeadDetailResponse(
     val contactChannel: SalesLeadContactChannel?,
     @Schema(description = "연락처 또는 프로필 URL")
     val contact: String?,
+    @Schema(description = "이메일. 연락 채널과 상관없이 따로 가집니다. 없으면 null입니다.")
+    val email: String?,
+    @Schema(description = "전화번호. 받은 그대로입니다. 없으면 null입니다.")
+    val phone: String?,
     val source: SalesLeadSource?,
     val category: SalesLeadCategory?,
     val websiteUrl: String?,
@@ -107,6 +117,8 @@ data class AdminSalesLeadDetailResponse(
                 title = summary.title,
                 contactChannel = summary.contactChannel,
                 contact = summary.contact,
+                email = summary.email,
+                phone = summary.phone,
                 source = summary.source,
                 category = summary.category,
                 websiteUrl = summary.websiteUrl,

@@ -115,7 +115,8 @@ class AdminSalesLeadService(
 
     /**
      * CSV를 읽어 리드를 한꺼번에 넣는다. 한 행이라도 잘못되면 아무것도 넣지 않고 모든 문제를 `[file]` 400으로 알린다.
-     * 연락처가 같은 리드가 이미 있거나 파일 앞 행과 연락처가 같으면 그 행은 건너뛴다(대소문자 무시). 연락처가 없는 행은 그대로 넣는다.
+     * 연락처·이메일(대소문자 무시)이나 전화(숫자만 견줌)가 이미 있는 리드나 파일 앞 행과 같으면 그 행은 건너뛴다.
+     * 연락처·이메일·전화가 모두 없는 행은 그대로 넣는다.
      */
     @Transactional
     fun importCsv(bytes: ByteArray): AdminSalesLeadCsvImportResult {
@@ -124,13 +125,15 @@ class AdminSalesLeadService(
             throw InvalidRequestFieldException("file", parsed.errors.summarize())
         }
 
-        val existing = salesLeadReader.readExistingContacts(parsed.rows.mapNotNull { it.fields.contact })
-        val seen = existing.toMutableSet()
+        val existing = salesLeadReader.readExistingContacts(parsed.rows.flatMap { it.fields.addressKeys() })
+        val seen = (existing.map { ADDRESS_KEY + it } + salesLeadReader.readExistingPhoneDigits().map { PHONE_KEY + it })
+            .toMutableSet()
         val toAppend = mutableListOf<SalesLeadImportDto>()
         parsed.rows.forEach { row ->
-            val contact = row.fields.contact?.lowercase()
-            if (contact == null || seen.add(contact)) {
+            val keys = row.fields.addressKeys().map { ADDRESS_KEY + it } + listOfNotNull(row.fields.phoneKey()).map { PHONE_KEY + it }
+            if (keys.none { it in seen }) {
                 toAppend += row
+                seen += keys
             }
         }
         salesLeadAppender.appendAll(toAppend)
@@ -149,7 +152,17 @@ class AdminSalesLeadService(
         return if (size > MAX_ERRORS_IN_MESSAGE) "$shown 외 ${size - MAX_ERRORS_IN_MESSAGE}건" else shown
     }
 
+    /** 연락처와 이메일은 같은 종류의 값이라 한데 모아 소문자로 견준다. */
+    private fun SalesLeadFieldsDto.addressKeys(): List<String> =
+        listOfNotNull(contact, email).map { it.lowercase() }.distinct()
+
+    private fun SalesLeadFieldsDto.phoneKey(): String? =
+        phone?.filter(Char::isDigit)?.takeIf { it.isNotEmpty() }
+
     private companion object {
+        const val ADDRESS_KEY = "address:"
+        const val PHONE_KEY = "phone:"
+
         /** 오류 응답 메시지가 끝없이 길어지지 않게 앞쪽만 담는다. */
         const val MAX_ERRORS_IN_MESSAGE = 50
     }

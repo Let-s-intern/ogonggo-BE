@@ -8,6 +8,7 @@ import com.ogonggo.core.saleslead.implement.dto.SalesLeadActivityAppendDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Positive
 import jakarta.validation.constraints.Size
 import java.time.LocalDate
@@ -26,6 +27,12 @@ data class CreateAdminSalesLeadRequest(
     @Schema(description = "연락처 또는 프로필 URL. 무엇인지는 contactChannel로 구분합니다.")
     @field:Size(max = 255)
     val contact: String? = null,
+    @Schema(description = "이메일. 연락 채널과 상관없이 따로 받습니다. 연락처가 같은 리드 건너뛰기와 오공고 회원 후보 찾기에 씁니다.")
+    @field:Size(max = 255)
+    @field:Pattern(regexp = EMAIL_OR_BLANK, message = "이메일 형식이 올바르지 않습니다.")
+    val email: String? = null,
+    @field:Size(max = 20)
+    val phone: String? = null,
     val source: SalesLeadSource? = null,
     val category: SalesLeadCategory? = null,
     @field:Size(max = 2048)
@@ -46,6 +53,8 @@ data class CreateAdminSalesLeadRequest(
         title = title.orNullIfBlank(),
         contactChannel = contactChannel,
         contact = contact.orNullIfBlank(),
+        email = email.orNullIfBlank(),
+        phone = phone.orNullIfBlank(),
         source = source,
         category = category,
         websiteUrl = websiteUrl.orNullIfBlank(),
@@ -70,6 +79,12 @@ data class ReplaceAdminSalesLeadRequest(
     @Schema(description = "연락처 또는 프로필 URL. 무엇인지는 contactChannel로 구분합니다.")
     @field:Size(max = 255)
     val contact: String? = null,
+    @Schema(description = "이메일. 연락 채널과 상관없이 따로 받습니다. 연락처가 같은 리드 건너뛰기와 오공고 회원 후보 찾기에 씁니다.")
+    @field:Size(max = 255)
+    @field:Pattern(regexp = EMAIL_OR_BLANK, message = "이메일 형식이 올바르지 않습니다.")
+    val email: String? = null,
+    @field:Size(max = 20)
+    val phone: String? = null,
     val source: SalesLeadSource? = null,
     val category: SalesLeadCategory? = null,
     @field:Size(max = 2048)
@@ -90,6 +105,8 @@ data class ReplaceAdminSalesLeadRequest(
         title = title.orNullIfBlank(),
         contactChannel = contactChannel,
         contact = contact.orNullIfBlank(),
+        email = email.orNullIfBlank(),
+        phone = phone.orNullIfBlank(),
         source = source,
         category = category,
         websiteUrl = websiteUrl.orNullIfBlank(),
@@ -126,5 +143,8 @@ data class AdminSalesLeadMemberRequest(
     @field:Positive
     val userId: Long,
 )
+
+/** 도메인(`SalesLead`)의 이메일 검증과 같은 모양이다. 비어 있으면 없는 값으로 본다. */
+private const val EMAIL_OR_BLANK = """^\s*$|^\s*[^@\s]+@[^@\s]+\.[^@\s]+\s*$"""
 
 private fun String?.orNullIfBlank(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
