@@ -1,5 +1,6 @@
 package com.ogonggo.adminapi.saleslead.implement
 
+import com.ogonggo.core.companyname.domain.CompanyIdentity
 import com.ogonggo.core.enumeration.EnumField
 import com.ogonggo.core.saleslead.domain.SalesLead
 import com.ogonggo.core.saleslead.domain.SalesLeadCategory
@@ -99,6 +100,8 @@ class SalesLeadCsvParser(
                 title = text(TITLE, SalesLead.MAX_TITLE_LENGTH),
                 contactChannel = enumValue<SalesLeadContactChannel>(CONTACT_CHANNEL),
                 contact = text(CONTACT, SalesLead.MAX_CONTACT_LENGTH),
+                email = email(EMAIL),
+                phone = text(PHONE, SalesLead.MAX_PHONE_LENGTH),
                 source = enumValue<SalesLeadSource>(SOURCE),
                 category = enumValue<SalesLeadCategory>(CATEGORY),
                 websiteUrl = text(WEBSITE, SalesLead.MAX_WEBSITE_URL_LENGTH),
@@ -125,6 +128,15 @@ class SalesLeadCsvParser(
             val value = raw(column) ?: return null
             if (value.length > maxLength) {
                 fail(column, "${maxLength}자 이하여야 합니다.")
+                return null
+            }
+            return value
+        }
+
+        private fun email(column: String): String? {
+            val value = text(column, SalesLead.MAX_EMAIL_LENGTH) ?: return null
+            if (CompanyIdentity.normalizeEmail(value) == null) {
+                fail(column, "'$value'은(는) 이메일 형식이 아닙니다.")
                 return null
             }
             return value
@@ -170,6 +182,8 @@ class SalesLeadCsvParser(
         const val TITLE = "직함"
         const val CONTACT_CHANNEL = "연락 채널"
         const val CONTACT = "연락처"
+        const val EMAIL = "이메일"
+        const val PHONE = "전화"
         const val SOURCE = "출처"
         const val CATEGORY = "카테고리"
         const val WEBSITE = "웹사이트"
@@ -183,7 +197,7 @@ class SalesLeadCsvParser(
 
         /** 양식의 열. 순서는 자유다. */
         val COLUMNS: List<String> = listOf(
-            COMPANY_NAME, NAME, TITLE, CONTACT_CHANNEL, CONTACT, SOURCE, CATEGORY, WEBSITE, BUSINESS_NUMBER,
+            COMPANY_NAME, NAME, TITLE, CONTACT_CHANNEL, CONTACT, EMAIL, PHONE, SOURCE, CATEGORY, WEBSITE, BUSINESS_NUMBER,
             STAGE, NEXT_ACTION_DATE, NEXT_ACTION, MEMO, CONTACTED_DATE, ACTIVITY,
         )
 

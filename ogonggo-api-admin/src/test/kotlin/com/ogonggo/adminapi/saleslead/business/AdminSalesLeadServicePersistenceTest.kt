@@ -77,6 +77,31 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
     }
 
     @Test
+    fun `CSV는 이메일은 연락처와 같은 값으로 전화는 숫자만 견줘 이미 있거나 앞 행과 같으면 건너뛴다`() {
+        // given
+        service.createSalesLead(fields("클래스101", contact = "hanul@class101.net", phone = "010.1111.2222"))
+        service.createSalesLead(fields("셀리맥스", email = "Sally@Sellymax.com"))
+        val csv = """
+            회사명,이메일,전화
+            클래스101 다른 담당자,HANUL@class101.net,
+            클래스101 같은 전화,,010-1111-2222
+            셀리맥스 같은 이메일,sally@sellymax.com,
+            와디즈,doyoon@wadiz.com,010 3333 4444
+            와디즈 같은 전화,other@wadiz.com,01033334444
+            에코마케팅,,
+            비나우,,
+        """.trimIndent()
+
+        // when
+        val result = service.importCsv(csv.toByteArray())
+
+        // then
+        assertEquals(AdminSalesLeadCsvImportResult(createdCount = 3, skippedCount = 4), result)
+        val companies = service.getSalesLeads(SalesLeadManagementSearchCondition(), 0, 10).items.map { it.companyName }
+        assertEquals(listOf("비나우", "에코마케팅", "와디즈", "셀리맥스", "클래스101"), companies)
+    }
+
+    @Test
     fun `CSV에 잘못된 행이 있으면 아무것도 넣지 않고 file 오류로 모든 문제를 알린다`() {
         // given
         val csv = "회사명,단계\n클래스101,시작 전\n와디즈,계약\n,보류\n"

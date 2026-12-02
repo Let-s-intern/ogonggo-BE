@@ -129,6 +129,21 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
         assertEquals(setOf("hanul@class101.net"), existing)
     }
 
+    @Test
+    fun `이미 있는 값은 이메일 칸도 찾고 전화는 숫자만 남겨 주며 삭제한 리드는 보지 않는다`() {
+        // given
+        append("클래스101", email = "Hanul@Class101.net", phone = "010.1111.2222")
+        salesLeadManager.delete(append("와디즈", email = "doyoon@wadiz.com", phone = "010-3333-4444"), NOW)
+
+        // when
+        val contacts = salesLeadReader.readExistingContacts(listOf("hanul@class101.net", "DOYOON@wadiz.com", "new@eco.kr"))
+        val phones = salesLeadReader.readExistingPhoneDigits()
+
+        // then
+        assertEquals(setOf("hanul@class101.net"), contacts)
+        assertEquals(setOf("01011112222"), phones)
+    }
+
     private fun append(
         companyName: String,
         name: String? = "담당자",

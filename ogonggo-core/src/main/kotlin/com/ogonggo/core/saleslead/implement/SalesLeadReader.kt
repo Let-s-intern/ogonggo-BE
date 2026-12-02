@@ -80,7 +80,11 @@ class SalesLeadReader internal constructor(
         salesLeadActivityRepository.findByIdAndSalesLeadId(activityId, salesLeadId)
             ?: throw EntityNotFoundException(SalesLeadErrorCode.SALES_LEAD_ACTIVITY_NOT_FOUND)
 
-    /** 넘긴 연락처 중 삭제되지 않은 리드가 이미 가진 것. 대소문자를 가리지 않고 소문자로 돌려준다. */
+    /** 넘긴 연락처·이메일 중 삭제되지 않은 리드가 연락처나 이메일로 이미 가진 것. 대소문자를 가리지 않고 소문자로 돌려준다. */
     fun readExistingContacts(contacts: Collection<String>): Set<String> =
         salesLeadQueryRepository.findExistingContacts(contacts.map { it.lowercase() }.distinct())
+
+    /** 삭제되지 않은 리드가 가진 전화번호를 숫자만 남겨 돌려준다. `010.0000.0000`과 `010-0000-0000`은 같은 번호다. */
+    fun readExistingPhoneDigits(): Set<String> =
+        salesLeadQueryRepository.findAllPhones().map { phone -> phone.filter(Char::isDigit) }.filter { it.isNotEmpty() }.toSet()
 }

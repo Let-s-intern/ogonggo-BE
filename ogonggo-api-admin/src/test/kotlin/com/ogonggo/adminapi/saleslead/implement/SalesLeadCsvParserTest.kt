@@ -1,6 +1,8 @@
 package com.ogonggo.adminapi.saleslead.implement
 
+import com.ogonggo.core.saleslead.domain.SalesLeadCategory
 import com.ogonggo.core.saleslead.domain.SalesLeadContactChannel
+import com.ogonggo.core.saleslead.domain.SalesLeadSource
 import com.ogonggo.core.saleslead.domain.SalesLeadStage
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -50,6 +52,52 @@ class SalesLeadCsvParserTest {
 
         assertEquals(SalesLeadStage.DISCOVERED, result.rows.single().fields.stage)
         assertEquals(LocalDate.of(2026, 11, 30), result.rows.single().activity?.contactedDate)
+    }
+
+    @Test
+    fun `이메일과 전화 열을 읽고 새 단계와 출처와 카테고리는 화면 라벨과 이름을 모두 받는다`() {
+        // given
+        val csv = """
+            회사명,이메일,전화,단계,출처,카테고리
+            클래스101,hanul@class101.net,010.1111.2222,컨택 실패,인바운드,기업 인하우스
+            와디즈,,010-3333-4444,COMPLETED,EXISTING_CUSTOMER,AGENCY
+            하이퍼앰,,,완료,기존 고객,부트캠프
+        """.trimIndent()
+
+        // when
+        val result = parser.parse(csv.toByteArray())
+
+        // then
+        assertEquals(emptyList<String>(), result.errors)
+        val (first, second, third) = result.rows.map { it.fields }
+        assertEquals("hanul@class101.net", first.email)
+        assertEquals("010.1111.2222", first.phone)
+        assertEquals(SalesLeadStage.CONTACT_FAILED, first.stage)
+        assertEquals(SalesLeadSource.INBOUND, first.source)
+        assertEquals(SalesLeadCategory.IN_HOUSE, first.category)
+        assertNull(second.email)
+        assertEquals("010-3333-4444", second.phone)
+        assertEquals(SalesLeadStage.COMPLETED, second.stage)
+        assertEquals(SalesLeadSource.EXISTING_CUSTOMER, second.source)
+        assertEquals(SalesLeadCategory.AGENCY, second.category)
+        assertEquals(SalesLeadStage.COMPLETED, third.stage)
+        assertEquals(SalesLeadSource.EXISTING_CUSTOMER, third.source)
+        assertEquals(SalesLeadCategory.BOOTCAMP, third.category)
+    }
+
+    @Test
+    fun `이메일 형식이 아니거나 전화가 20자를 넘으면 행 번호와 열로 알린다`() {
+        // given
+        val csv = "회사명,이메일,전화\n클래스101,hanul@class101,010\n와디즈,doyoon@wadiz.com,${"0".repeat(21)}\n"
+
+        // when
+        val result = parser.parse(csv.toByteArray())
+
+        // then
+        assertTrue(result.rows.isEmpty())
+        assertEquals(2, result.errors.size)
+        assertTrue(result.errors[0].startsWith("2행 이메일: 'hanul@class101'"), result.errors[0])
+        assertEquals("3행 전화: 20자 이하여야 합니다.", result.errors[1])
     }
 
     @Test

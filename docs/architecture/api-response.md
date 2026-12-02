@@ -365,6 +365,8 @@ CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. �
 | 직함 | `title` | 50자 이하 |
 | 연락 채널 | `contactChannel` | `SalesLeadContactChannel` |
 | 연락처 | `contact` | 255자 이하. 중복 판정에 씀 |
+| 이메일 | `email` | 255자 이하, 이메일 형식. 중복 판정에 씀(대소문자 무시, 연락처와 같은 값으로 봄) |
+| 전화 | `phone` | 20자 이하, 받은 그대로. 중복 판정은 숫자만 견줌 |
 | 출처 | `source` | `SalesLeadSource` |
 | 카테고리 | `category` | `SalesLeadCategory` |
 | 웹사이트 | `websiteUrl` | 2048자 이하 |
