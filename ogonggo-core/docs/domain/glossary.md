@@ -201,6 +201,8 @@
 | 진행 중 딜 / 누적 거래액 | `CustomerOverviewDto.activeDeals`, `totalPaymentAmount` | 이 담당자의 광고 계약(계약 담당자 이메일이 같거나 연결 회원이 신청) 중 신청·협의 중인 계약 / 승인 계약의 결제 금액 합. 사람 기준이며 저장하지 않습니다. |
 | 고객사 회원 연결 | `CustomerMemberLink`, `CustomerMemberMatchReason` | 고객사 담당자와 오공고 기업 회원을 잇는 브릿지(`customer_member_link`). 담당자당 하나이고 자동으로 잇지 않습니다. 후보는 이메일·이름과 회사·회사 이메일 도메인으로 조회할 때 찾습니다. |
 | 고객사 CSV 가져오기 | `AdminCustomerService.importCsv`, `CustomerCsvParser` | 관리자 콘솔이 올린 CSV로 고객사를 한꺼번에 넣습니다. 한 행이라도 틀리면 아무것도 넣지 않습니다. 법인 표기·공백을 뺀 회사명과 이메일(대소문자 무시)이 모두 같은 고객사가 이미 있거나 파일 앞 행에 있으면 그 행을 건너뜁니다. 이메일이 없는 행은 같은 회사의 다른 담당자일 수 있어 중복으로 보지 않습니다. |
+| 고객사 회사 단위 목록 | `CustomerReader.readCompanyPage`, `CustomerCompanyOverviewDto` | 담당자 목록을 법인 표기·공백을 뺀 회사명으로 묶어 회사 한 줄씩 줍니다. 대표 표기는 가장 많이 적힌 표기이고 같으면 먼저 등록된 표기입니다. 총 결제액은 회사 담당자들의 승인 계약을 계약 식별자로 중복 없이 더한 값이라 담당자별 금액의 합과 다를 수 있습니다(같은 회원을 여러 담당자에게 연결하거나 같은 이메일을 쓰면 같은 계약이 여럿에게 잡힘). 가입은 담당자 중 한 명이라도 가입이면 가입입니다. 검색어·담당자 조건은 담당자에 걸어 맞는 담당자가 있는 회사만 남기고, 가입·딜 조건과 가입·딜·총 결제액은 회사 전체로 셉니다. |
+| 고객사 회사 단위 정렬 | `CustomerCompanySortType` | 회사명순(`COMPANY_NAME`, 기본)과 총 결제액 높은 순(`TOTAL_PAYMENT_DESC`). 금액이 같으면 회사명순입니다. |
 | 공고별 우선 노출 | `Job.priorityExposed`, `Bootcamp.priorityExposed` | 기업회원 공고 우선 노출을 그 공고·과정에 줄지. 등록할 때 켜짐으로 시작하고 운영자가 관리자 콘솔에서 공고마다 끕니다. 기업회원 공고(`source = COMPANY`)에만 영향이 있습니다. |
 | 대리 등록 | `Job.adminRegistered`, `Bootcamp.adminRegistered` | 운영자가 비즈니스 회원 대신 채용공고·부트캠프를 등록한 것. 콘텐츠는 그 회원의 비즈니스 등록(`source = COMPANY`)이 되고 검수 없이 승인으로 시작합니다. 운영자가 올렸다는 표시만 남기며, 회원이 나중에 고쳐도 지우지 않습니다. |
 | 관리 목록 / 콘솔 목록 | `*ManagementSearchCondition`, `*ConsoleSearchCondition` | 게시 상태와 무관하게 콘텐츠를 관리할 때 쓰는 목록 조건. 관리자 콘솔이나 작성자 본인의 관리 화면에서 씁니다. |

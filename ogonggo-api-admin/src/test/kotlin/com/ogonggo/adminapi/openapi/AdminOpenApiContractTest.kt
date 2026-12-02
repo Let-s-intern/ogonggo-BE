@@ -120,6 +120,8 @@ class AdminOpenApiContractTest @Autowired constructor(
             "/paths/~1api~1v1~1admin~1customers/get",
             "/paths/~1api~1v1~1admin~1customers/post",
             "/paths/~1api~1v1~1admin~1customers~1filter-counts/get",
+            "/paths/~1api~1v1~1admin~1customers~1companies/get",
+            "/paths/~1api~1v1~1admin~1customers~1companies~1filter-counts/get",
             "/paths/~1api~1v1~1admin~1customers~1{customerId}/get",
             "/paths/~1api~1v1~1admin~1customers~1{customerId}/put",
             "/paths/~1api~1v1~1admin~1customers~1{customerId}/delete",
@@ -183,6 +185,49 @@ class AdminOpenApiContractTest @Autowired constructor(
         assertTrue(upload.at("/responses/400/description").asText().startsWith("BAD_REQUEST"))
         val result = document.at("/components/schemas/AdminCustomerCsvImportResponse/properties")
         assertEquals(setOf("createdCount", "skippedCount"), result.fieldNames().asSequence().toSet())
+    }
+
+    @Test
+    fun `고객사 회사 단위 목록은 담당자 목록과 같은 조건에 정렬을 더하고 회사 한 줄의 합계를 돌려준다`() {
+        val document = openApiDocument()
+
+        val list = document.at("/paths/~1api~1v1~1admin~1customers~1companies/get")
+        assertEquals("listCustomerCompanies", list.at("/operationId").asText())
+        assertEquals(
+            listOf("page", "size", "keyword", "managerUserId", "joined", "hasActiveDeal", "sort"),
+            list.at("/parameters").map { it.at("/name").asText() },
+        )
+        val parameters = list.at("/parameters").associateBy { it.at("/name").asText() }
+        assertEquals(1, parameters.getValue("page").at("/schema/minimum").asInt())
+        assertEquals(100, parameters.getValue("size").at("/schema/maximum").asInt())
+        assertEquals(20, parameters.getValue("size").at("/schema/default").asInt())
+        assertEquals(100, parameters.getValue("keyword").at("/schema/maxLength").asInt())
+        assertEquals("COMPANY_NAME", parameters.getValue("sort").at("/schema/default").asText())
+        assertEquals(listOf("COMPANY_NAME", "TOTAL_PAYMENT_DESC"), parameters.getValue("sort").at("/schema/enum").map { it.asText() })
+        assertTrue(list.at("/responses/200/content/application~1json/schema").isObject)
+        assertTrue(list.at("/responses/400/description").asText().startsWith("BAD_REQUEST"))
+
+        val company = document.at("/components/schemas/AdminCustomerCompanySummaryResponse/properties")
+        assertEquals(
+            setOf(
+                "companyKey", "companyName", "contactCount", "joined", "activeDealCount",
+                "totalPaymentAmount", "lastContactedDate", "contacts",
+            ),
+            company.fieldNames().asSequence().toSet(),
+        )
+        assertEquals("int64", company.at("/totalPaymentAmount/format").asText())
+
+        val counts = document.at("/paths/~1api~1v1~1admin~1customers~1companies~1filter-counts/get")
+        assertEquals("getCustomerCompanyFilterCounts", counts.at("/operationId").asText())
+        assertEquals(listOf("keyword", "managerUserId"), counts.at("/parameters").map { it.at("/name").asText() })
+        assertEquals(
+            setOf("total", "joined", "notJoined", "activeDeal"),
+            document.at("/components/schemas/AdminCustomerCompanyFilterCountResponse/properties").fieldNames().asSequence().toSet(),
+        )
+        // 담당자별 목록과 칩 숫자는 그대로 있고 경로가 겹치지 않는다.
+        assertEquals("listCustomers", document.at("/paths/~1api~1v1~1admin~1customers/get/operationId").asText())
+        assertEquals("getCustomerFilterCounts", document.at("/paths/~1api~1v1~1admin~1customers~1filter-counts/get/operationId").asText())
+        assertEquals("getCustomer", document.at("/paths/~1api~1v1~1admin~1customers~1{customerId}/get/operationId").asText())
     }
 
     @Test
