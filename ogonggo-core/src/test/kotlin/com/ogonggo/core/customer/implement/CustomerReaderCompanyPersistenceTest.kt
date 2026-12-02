@@ -19,6 +19,7 @@ import com.ogonggo.core.user.implement.UserAppender
 import com.ogonggo.core.user.implement.dto.CompanyAccountAppendDto
 import com.ogonggo.core.user.implement.dto.CompanyProfileAppendDto
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -245,6 +246,35 @@ internal class CustomerReaderCompanyPersistenceTest @Autowired constructor(
         assertEquals(listOf("마마"), last.items.map { it.companyName })
         assertTrue(beyond.items.isEmpty())
         assertEquals(5L, beyond.totalElements)
+    }
+
+    @Test
+    fun `칩 숫자는 회사 단위로 세고 가입과 미가입의 합이 전체이며 가입과 딜 조건은 무시한다`() {
+        // given
+        companyMember("a@x.kr", "클래스101")
+        add("클래스101", "김하늘", email = "hanul@x.kr")
+        add("클래스101", "박서준")
+        add("코멘토", "백승아", email = "sa@comento.kr")
+        add("셀리맥스", "이도윤")
+        contract("sa@comento.kr", null, AdvertisementContractStatus.NEGOTIATING, null)
+        contract("hanul@x.kr", null, AdvertisementContractStatus.REQUESTED, null)
+
+        // when
+        val counts = reader.countCompanyFilters(CustomerManagementSearchCondition())
+        val filtered = reader.countCompanyFilters(CustomerManagementSearchCondition(joined = false, hasActiveDeal = false))
+        val searched = reader.countCompanyFilters(CustomerManagementSearchCondition(keyword = "클래스"))
+
+        // then
+        assertEquals(3, counts.total)
+        assertEquals(1, counts.joined)
+        assertEquals(2, counts.notJoined)
+        assertEquals(counts.total, counts.joined + counts.notJoined)
+        assertEquals(2, counts.activeDeal)
+        assertEquals(counts, filtered)
+        assertEquals(1, searched.total)
+        assertEquals(1, searched.joined)
+        assertEquals(1, searched.activeDeal)
+        assertFalse(counts.activeDeal > counts.total)
     }
 
     private fun readCompanies(

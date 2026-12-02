@@ -105,6 +105,18 @@ class CustomerReader internal constructor(
         )
     }
 
+    /** 회사 단위 필터 칩 숫자. 가입·딜 조건은 무시하고 검색어·담당자 조건만 건다. 센 단위가 회사다. */
+    fun countCompanyFilters(condition: CustomerManagementSearchCondition): CustomerFilterCountDto {
+        val companies = companiesOf(condition)
+        val joined = companies.count { it.joined }
+        return CustomerFilterCountDto(
+            total = companies.size,
+            joined = joined,
+            notJoined = companies.size - joined,
+            activeDeal = companies.count { it.activeDealCount > 0 },
+        )
+    }
+
     fun readDetail(customer: Customer): CustomerDetailDto {
         val customerId = checkNotNull(customer.id)
         val members = customerQueryRepository.findAllCompanyMembers()
