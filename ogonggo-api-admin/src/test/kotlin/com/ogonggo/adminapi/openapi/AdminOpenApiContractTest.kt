@@ -125,6 +125,7 @@ class AdminOpenApiContractTest @Autowired constructor(
             "/paths/~1api~1v1~1admin~1customers~1{customerId}/delete",
             "/paths/~1api~1v1~1admin~1customers~1{customerId}~1member-link/put",
             "/paths/~1api~1v1~1admin~1customers~1{customerId}~1member-link/delete",
+            "/paths/~1api~1v1~1admin~1customers~1csv-import/post",
             "/paths/~1api~1v1~1admin~1ec2-instances/get",
             "/paths/~1api~1v1~1admin~1ec2-instances~1{instance}~1start/post",
             "/paths/~1api~1v1~1admin~1ec2-instances~1{instance}~1stop/post",
@@ -166,6 +167,21 @@ class AdminOpenApiContractTest @Autowired constructor(
         assertTrue(multipart.at("/properties/file").isObject)
         assertEquals("file", multipart.at("/required/0").asText())
         val result = document.at("/components/schemas/AdminSalesLeadCsvImportResponse/properties")
+        assertEquals(setOf("createdCount", "skippedCount"), result.fieldNames().asSequence().toSet())
+    }
+
+    @Test
+    fun `고객사 CSV 업로드는 multipart file 하나를 받고 건수를 돌려준다`() {
+        val document = openApiDocument()
+
+        val upload = document.at("/paths/~1api~1v1~1admin~1customers~1csv-import/post")
+        assertEquals("importCustomerCsv", upload.at("/operationId").asText())
+        val multipart = upload.at("/requestBody/content/multipart~1form-data/schema")
+        assertTrue(multipart.at("/properties/file").isObject)
+        assertEquals("file", multipart.at("/required/0").asText())
+        assertTrue(upload.at("/responses/200/content/application~1json/schema").isObject)
+        assertTrue(upload.at("/responses/400/description").asText().startsWith("BAD_REQUEST"))
+        val result = document.at("/components/schemas/AdminCustomerCsvImportResponse/properties")
         assertEquals(setOf("createdCount", "skippedCount"), result.fieldNames().asSequence().toSet())
     }
 

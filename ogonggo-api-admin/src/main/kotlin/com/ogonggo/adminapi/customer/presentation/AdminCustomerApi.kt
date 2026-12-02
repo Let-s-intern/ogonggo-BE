@@ -3,6 +3,7 @@ package com.ogonggo.adminapi.customer.presentation
 import com.ogonggo.adminapi.config.ADMIN_BEARER_AUTH_SCHEME
 import com.ogonggo.adminapi.customer.presentation.request.AdminCustomerMemberRequest
 import com.ogonggo.adminapi.customer.presentation.request.AdminCustomerRequest
+import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerCsvImportResponse
 import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerDetailResponse
 import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerFilterCountResponse
 import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerSummaryResponse
@@ -10,6 +11,7 @@ import com.ogonggo.adminapi.response.ErrorResponse
 import com.ogonggo.adminapi.response.PageResponse
 import com.ogonggo.adminapi.response.SuccessResponse
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
@@ -22,6 +24,7 @@ import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.Positive
 import jakarta.validation.constraints.Size
 import org.springframework.http.ResponseEntity
+import org.springframework.web.multipart.MultipartFile
 
 private const val CUSTOMER_NOT_FOUND_DESCRIPTION = "CUSTOMER_NOT_FOUND: 고객사를 찾을 수 없습니다."
 
@@ -190,4 +193,31 @@ interface AdminCustomerApi {
     fun unlinkMember(
         @Positive customerId: Long,
     ): ResponseEntity<SuccessResponse<Unit>>
+
+    @Operation(
+        operationId = "importCustomerCsv",
+        summary = "고객사 CSV 업로드",
+        description = """
+            정해진 양식의 CSV로 고객사를 한꺼번에 넣습니다. 한 행이 담당자 한 명입니다.
+            열(순서 자유, 회사명과 이름 필수): 회사명, 이름, 직함, 이메일, 전화, 유입 경로, 카테고리, 메모. 담당 관리자는 CSV로 받지 않습니다.
+            유입 경로와 카테고리는 enum의 desc(화면 라벨) 또는 name을 받습니다.
+            UTF-8(BOM 포함)과 엑셀 기본 저장(EUC-KR)을 읽습니다. 행은 2,000개까지이고 파일은 1MB까지입니다.
+            한 행이라도 잘못되면 아무것도 넣지 않고 400으로 모든 문제(헤더를 1행으로 센 행 번호와 열)를 message에 담습니다.
+            법인 표기·공백을 뺀 회사명과 이메일(대소문자 무시)이 모두 같은 고객사가 이미 있거나 파일 앞 행과 같으면 그 행은 건너뜁니다.
+            이메일이 없는 행은 중복으로 보지 않습니다.
+        """,
+    )
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "200", description = "업로드 성공", useReturnTypeSchema = true),
+            ApiResponse(
+                responseCode = "400",
+                description = "BAD_REQUEST: 파일이 없거나 양식과 다르거나 잘못된 행이 있습니다. message가 `[file] 3행 이메일: ...` 형식입니다.",
+                content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+            ),
+        ],
+    )
+    fun importCustomerCsv(
+        @Parameter(description = "고객사 CSV 파일", required = true) file: MultipartFile,
+    ): ResponseEntity<SuccessResponse<AdminCustomerCsvImportResponse>>
 }

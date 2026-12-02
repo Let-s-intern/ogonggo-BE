@@ -3,12 +3,15 @@ package com.ogonggo.adminapi.customer.presentation
 import com.ogonggo.adminapi.customer.business.AdminCustomerService
 import com.ogonggo.adminapi.customer.presentation.request.AdminCustomerMemberRequest
 import com.ogonggo.adminapi.customer.presentation.request.AdminCustomerRequest
+import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerCsvImportResponse
 import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerDetailResponse
 import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerFilterCountResponse
 import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerSummaryResponse
+import com.ogonggo.adminapi.error.InvalidRequestFieldException
 import com.ogonggo.adminapi.response.PageResponse
 import com.ogonggo.adminapi.response.SuccessResponse
 import com.ogonggo.core.customer.domain.CustomerManagementSearchCondition
+import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.validation.annotation.Validated
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -19,7 +22,9 @@ import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.RequestPart
 import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.multipart.MultipartFile
 
 @Validated
 @RestController
@@ -116,5 +121,16 @@ class AdminCustomerController(
     ): ResponseEntity<SuccessResponse<Unit>> {
         adminCustomerService.unlinkMember(customerId)
         return SuccessResponse.ok()
+    }
+
+    /** 고객사 여러 건을 만들지만 하나를 가리킬 식별자가 없어 201이 아니라 200으로 건수를 돌려준다. */
+    @PostMapping("/csv-import", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
+    override fun importCustomerCsv(
+        @RequestPart("file") file: MultipartFile,
+    ): ResponseEntity<SuccessResponse<AdminCustomerCsvImportResponse>> {
+        if (file.isEmpty) {
+            throw InvalidRequestFieldException("file", "파일이 비어 있습니다.")
+        }
+        return SuccessResponse.ok(AdminCustomerCsvImportResponse.from(adminCustomerService.importCsv(file.bytes)))
     }
 }

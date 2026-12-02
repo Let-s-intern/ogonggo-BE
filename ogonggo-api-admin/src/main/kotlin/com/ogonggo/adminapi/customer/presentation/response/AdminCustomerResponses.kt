@@ -1,6 +1,7 @@
 package com.ogonggo.adminapi.customer.presentation.response
 
 import com.ogonggo.adminapi.customer.business.AdminCustomerColleagueResult
+import com.ogonggo.adminapi.customer.business.AdminCustomerCsvImportResult
 import com.ogonggo.adminapi.customer.business.AdminCustomerDealResult
 import com.ogonggo.adminapi.customer.business.AdminCustomerFilterCountResult
 import com.ogonggo.adminapi.customer.business.AdminCustomerManagerResult
@@ -219,5 +220,17 @@ data class AdminCustomerFilterCountResponse(
             notJoined = result.notJoined,
             activeDeal = result.activeDeal,
         )
+    }
+}
+
+data class AdminCustomerCsvImportResponse(
+    @Schema(description = "새로 만든 고객사 수")
+    val createdCount: Int,
+    @Schema(description = "같은 회사명과 이메일의 고객사가 이미 있거나 파일 앞 행과 같아 건너뛴 행 수")
+    val skippedCount: Int,
+) {
+    companion object {
+        internal fun from(result: AdminCustomerCsvImportResult): AdminCustomerCsvImportResponse =
+            AdminCustomerCsvImportResponse(createdCount = result.createdCount, skippedCount = result.skippedCount)
     }
 }

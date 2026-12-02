@@ -3,8 +3,10 @@ package com.ogonggo.adminapi.customer.presentation
 import com.ogonggo.adminapi.auth.business.AdminAuthService
 import com.ogonggo.adminapi.auth.presentation.AdminAuthenticationFilter.Companion.ADMIN_AUTHORITY
 import com.ogonggo.adminapi.config.AdminSecurityConfiguration
+import com.ogonggo.adminapi.customer.business.AdminCustomerCsvImportResult
 import com.ogonggo.adminapi.customer.business.AdminCustomerService
 import com.ogonggo.adminapi.error.AdminApiExceptionHandler
+import com.ogonggo.adminapi.error.InvalidRequestFieldException
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
 import org.springframework.beans.factory.annotation.Autowired
@@ -12,11 +14,13 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
 import org.springframework.boot.test.mock.mockito.MockBean
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
+import org.springframework.mock.web.MockMultipartFile
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.authority.SimpleGrantedAuthority
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
@@ -62,6 +66,54 @@ class AdminCustomerControllerTest @Autowired constructor(
         Mockito.verifyNoInteractions(adminCustomerService)
     }
 
+    @Test
+    fun `CSV 업로드는 file 파트의 바이트를 넘기고 건수를 돌려준다`() {
+        // given
+        val bytes = "회사명,이름\n클래스101,김하늘\n".toByteArray()
+        stubImport { received ->
+            check(received.contentEquals(bytes)) { "업로드한 바이트가 아닙니다." }
+            AdminCustomerCsvImportResult(createdCount = 1, skippedCount = 2)
+        }
+
+        // when & then
+        mockMvc.perform(admin(multipart(CSV_PATH).file(MockMultipartFile("file", "customers.csv", "text/csv", bytes))))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.createdCount").value(1))
+            .andExpect(jsonPath("$.data.skippedCount").value(2))
+    }
+
+    @Test
+    fun `CSV 파일이 없거나 비었거나 행이 잘못되면 400 BAD_REQUEST이고 message에 file 문제를 담는다`() {
+        // given
+        val invalid = "회사명,이름,이메일\n클래스101,김하늘,hanul\n".toByteArray()
+        stubImport { throw InvalidRequestFieldException("file", "2행 이메일: 'hanul'은(는) 이메일 형식이 아닙니다.") }
+
+        // when & then
+        mockMvc.perform(admin(multipart(CSV_PATH)))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+        mockMvc.perform(admin(multipart(CSV_PATH).file(MockMultipartFile("file", "customers.csv", "text/csv", ByteArray(0)))))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value("[file] 파일이 비어 있습니다."))
+        mockMvc.perform(admin(multipart(CSV_PATH).file(MockMultipartFile("file", "customers.csv", "text/csv", invalid))))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value("[file] 2행 이메일: 'hanul'은(는) 이메일 형식이 아닙니다."))
+    }
+
+    @Test
+    fun `CSV 업로드는 인증 없이는 401이고 서비스를 부르지 않는다`() {
+        // when & then
+        mockMvc.perform(multipart(CSV_PATH).file(MockMultipartFile("file", "customers.csv", "text/csv", "회사명,이름\n".toByteArray())))
+            .andExpect(status().isUnauthorized)
+            .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+        Mockito.verifyNoInteractions(adminCustomerService)
+    }
+
+    private fun stubImport(answer: (ByteArray) -> AdminCustomerCsvImportResult) {
+        Mockito.`when`(adminCustomerService.importCsv(Mockito.any(ByteArray::class.java) ?: ByteArray(0)))
+            .thenAnswer { invocation -> answer(invocation.getArgument(0)) }
+    }
+
     private fun admin(request: MockHttpServletRequestBuilder): MockHttpServletRequestBuilder =
         request.with(
             authentication(
@@ -71,6 +123,7 @@ class AdminCustomerControllerTest @Autowired constructor(
 
     private companion object {
         const val PATH = "/api/v1/admin/customers"
+        const val CSV_PATH = "$PATH/csv-import"
         const val ADMIN_ID = 7L
     }
 }
