@@ -3,9 +3,12 @@ package com.ogonggo.core.customer.implement
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.companyname.domain.CompanyIdentity
 import com.ogonggo.core.customer.domain.Customer
+import com.ogonggo.core.customer.domain.CustomerCompanySortType
 import com.ogonggo.core.customer.domain.CustomerManagementSearchCondition
 import com.ogonggo.core.customer.domain.CustomerMemberMatcher
 import com.ogonggo.core.customer.error.CustomerErrorCode
+import com.ogonggo.core.customer.implement.dto.CustomerCompanyOverviewDto
+import com.ogonggo.core.customer.implement.dto.CustomerCompanyPageDto
 import com.ogonggo.core.customer.implement.dto.CustomerContractDto
 import com.ogonggo.core.customer.implement.dto.CustomerDetailDto
 import com.ogonggo.core.customer.implement.dto.CustomerFilterCountDto
@@ -78,6 +81,30 @@ class CustomerReader internal constructor(
         )
     }
 
+    /**
+     * 회사 단위 목록. 검색어·담당자 조건에 맞는 담당자가 한 명이라도 있는 회사를 돌려준다.
+     * 가입·딜 조건은 담당자가 아니라 회사로 건다. 그래야 회사 줄에 보이는 가입 여부·딜 수와 필터 결과가 어긋나지 않는다.
+     */
+    fun readCompanyPage(
+        condition: CustomerManagementSearchCondition,
+        sort: CustomerCompanySortType,
+        page: Int,
+        size: Int,
+    ): CustomerCompanyPageDto {
+        validatePageRequest(page, size)
+        val companies = companiesOf(condition)
+            .filter { condition.joined == null || it.joined == condition.joined }
+            .filter { condition.hasActiveDeal == null || (it.activeDealCount > 0) == condition.hasActiveDeal }
+            .sortedWith(sort.comparator())
+        return CustomerCompanyPageDto(
+            items = companies.drop(page * size).take(size),
+            page = page,
+            size = size,
+            totalElements = companies.size.toLong(),
+            totalPages = (companies.size + size - 1) / size,
+        )
+    }
+
     fun readDetail(customer: Customer): CustomerDetailDto {
         val customerId = checkNotNull(customer.id)
         val members = customerQueryRepository.findAllCompanyMembers()
@@ -96,17 +123,64 @@ class CustomerReader internal constructor(
         return CustomerDetailDto(overview, candidates, sameCompany)
     }
 
-    private fun readSearched(condition: CustomerManagementSearchCondition): List<Customer> {
+    private fun readSearched(condition: CustomerManagementSearchCondition): List<Customer> =
+        searched(customerRepository.findAllByDeletedAtIsNullOrderByIdDesc(), condition)
+
+    private fun searched(customers: List<Customer>, condition: CustomerManagementSearchCondition): List<Customer> {
         val keyword = condition.keyword?.trim()?.takeIf { it.isNotEmpty() }
-        return customerRepository.findAllByDeletedAtIsNullOrderByIdDesc()
+        return customers
             .filter { condition.managerUserId == null || it.managerUserId == condition.managerUserId }
             .filter { keyword == null || it.matches(keyword) }
+    }
+
+    /** 검색어·담당자 조건에 맞는 담당자가 있는 회사 전부. 정렬은 하지 않는다. */
+    private fun companiesOf(condition: CustomerManagementSearchCondition): List<CustomerCompanyOverviewDto> {
+        val all = customerRepository.findAllByDeletedAtIsNullOrderByIdDesc()
+        val matchedIds = searched(all, condition).mapNotNull { it.id }.toSet()
+        if (matchedIds.isEmpty()) return emptyList()
+        val matchedKeys = all.filter { it.id in matchedIds }.map { it.companyKey() }.toSet()
+        return peopleOf(all.filter { it.companyKey() in matchedKeys })
+            .groupBy { it.customer.companyKey() }
+            .map { (key, people) ->
+                // 같은 계약이 이메일과 연결 회원으로 여러 담당자에게 잡히므로 계약 식별자로 한 번만 센다.
+                val contracts = people.flatMap { it.own }.distinctBy { it.contractId }
+                CustomerCompanyOverviewDto(
+                    companyKey = key,
+                    companyName = people.map { it.customer }.representativeCompanyName(),
+                    contactCount = people.size,
+                    joined = people.any { it.joined },
+                    activeDealCount = contracts.count { it.status in CustomerMemberMatcher.ACTIVE_DEAL_STATUSES },
+                    totalPaymentAmount = contracts.totalPaymentAmount(),
+                    contacts = people.map { it.customer }.filter { it.id in matchedIds },
+                )
+            }
     }
 
     private fun overviewsOf(
         customers: List<Customer>,
         members: List<CustomerMemberDto> = customerQueryRepository.findAllCompanyMembers(),
-    ): List<CustomerOverviewDto> {
+    ): List<CustomerOverviewDto> = peopleOf(customers, members).map { person ->
+        CustomerOverviewDto(
+            customer = person.customer,
+            joined = person.joined,
+            linkedMember = person.linkedMember,
+            activeDeals = person.own.filter { it.status in CustomerMemberMatcher.ACTIVE_DEAL_STATUSES },
+            totalPaymentAmount = person.own.totalPaymentAmount(),
+        )
+    }
+
+    /** 담당자 한 명과 그 사람의 계약. 계약은 등록 역순이다. */
+    private class Person(
+        val customer: Customer,
+        val joined: Boolean,
+        val linkedMember: CustomerMemberDto?,
+        val own: List<CustomerContractDto>,
+    )
+
+    private fun peopleOf(
+        customers: List<Customer>,
+        members: List<CustomerMemberDto> = customerQueryRepository.findAllCompanyMembers(),
+    ): List<Person> {
         if (customers.isEmpty()) return emptyList()
         val membersById = members.associateBy { it.userId }
         val joinedCompanies = members
@@ -127,14 +201,33 @@ class CustomerReader internal constructor(
             val own = contracts.filter {
                 CustomerMemberMatcher.isOwnContract(customer.email, linkedMember?.userId, it.email, it.userId)
             }
-            CustomerOverviewDto(
+            Person(
                 customer = customer,
                 joined = (linkedMember != null && linkedMember.status != UserStatus.WITHDRAWN) ||
                     CompanyIdentity.normalizeCompanyName(customer.companyName) in joinedCompanies,
                 linkedMember = linkedMember,
-                activeDeals = own.filter { it.status in CustomerMemberMatcher.ACTIVE_DEAL_STATUSES },
-                totalPaymentAmount = own.totalPaymentAmount(),
+                own = own,
             )
+        }
+    }
+
+    private fun Customer.companyKey(): String =
+        CompanyIdentity.normalizeCompanyName(companyName).ifEmpty { "#$id" }
+
+    /** 가장 많이 적힌 표기, 같으면 가장 먼저 등록된(식별자가 작은) 표기. */
+    private fun List<Customer>.representativeCompanyName(): String =
+        groupBy { it.companyName.trim() }
+            .maxWith(
+                compareBy<Map.Entry<String, List<Customer>>> { it.value.size }
+                    .thenByDescending { entry -> entry.value.minOf { it.id ?: Long.MAX_VALUE } },
+            )
+            .key
+
+    private fun CustomerCompanySortType.comparator(): Comparator<CustomerCompanyOverviewDto> {
+        val byName = compareBy<CustomerCompanyOverviewDto> { it.companyKey }
+        return when (this) {
+            CustomerCompanySortType.COMPANY_NAME -> byName
+            CustomerCompanySortType.TOTAL_PAYMENT_DESC -> compareByDescending<CustomerCompanyOverviewDto> { it.totalPaymentAmount }.then(byName)
         }
     }
 

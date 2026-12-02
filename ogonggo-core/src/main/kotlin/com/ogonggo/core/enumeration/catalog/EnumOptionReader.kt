@@ -87,6 +87,7 @@ import com.ogonggo.core.usernotification.domain.UserNotificationPushSkipReason
 import com.ogonggo.core.user.domain.UserStatus
 import com.ogonggo.core.notificationbatch.domain.NotificationBatchTargetType
 import com.ogonggo.core.customer.domain.CustomerCategory
+import com.ogonggo.core.customer.domain.CustomerCompanySortType
 import com.ogonggo.core.customer.domain.CustomerMemberMatchReason
 import com.ogonggo.core.customer.domain.CustomerSource
 import com.ogonggo.core.saleslead.domain.SalesLeadCategory
@@ -220,6 +221,7 @@ class EnumOptionReader {
             // 고객사
             enumOptionsOf<CustomerSource>(),
             enumOptionsOf<CustomerCategory>(),
+            enumOptionsOf<CustomerCompanySortType>(),
             enumOptionsOf<CustomerMemberMatchReason>(),
         )
     }
