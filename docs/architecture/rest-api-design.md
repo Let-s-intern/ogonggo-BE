@@ -312,6 +312,7 @@ PUT    /api/v1/admin/customers/{customerId}                        수정(고정
 DELETE /api/v1/admin/customers/{customerId}                        삭제
 PUT    /api/v1/admin/customers/{customerId}/member-link            오공고 회원 연결
 DELETE /api/v1/admin/customers/{customerId}/member-link            오공고 회원 연결 끊기
+POST   /api/v1/admin/customers/csv-import                            CSV 업로드(multipart `file`)
 ```
 
 - 결정일: 2026-12-01 (LC-3685) / 리뷰 상태: 팀 리뷰 필요
@@ -320,6 +321,7 @@ DELETE /api/v1/admin/customers/{customerId}/member-link            오공고 회
 - 수정은 리드와 같은 이유로 PUT으로 통째로 바꿉니다(3절). 담당 관리자(`managerUserId`)는 관리자 회원이어야 하며 아니면 400 `BAD_REQUEST`(`[managerUserId]`)입니다.
 - 삭제는 소프트 삭제이고 이미 삭제한 고객사여도 200입니다. 회원 연결도 함께 지웁니다.
 - 회원 연결은 담당자당 하나라 PUT이고 `{ "userId": 7 }`로 잇거나 바꿉니다. 끊기는 연결이 없어도 200입니다. 회원이 없거나 기업 회원이 아니면 404 `USER_NOT_FOUND`입니다. 리드와 달리 후보 아님은 두지 않습니다.
+- CSV 업로드는 리드와 같은 방식입니다(2026-12-02, LC-3702). 정해진 양식만 받고 한 행이라도 잘못되면 아무것도 넣지 않고 400 `BAD_REQUEST`의 message에 `[file] 3행 이메일: ...`처럼 모든 문제를 담습니다(앞 50건, 나머지는 건수만). 법인 표기·공백을 뺀 회사명과 이메일(대소문자 무시)이 모두 같은 고객사가 이미 있거나 파일 앞 행과 같으면 그 행은 건너뜁니다. 이메일이 없는 행은 같은 회사의 다른 담당자일 수 있어 중복으로 보지 않습니다. 여러 건을 만들지만 하나를 가리킬 식별자가 없어 201이 아니라 200과 `{ createdCount, skippedCount }`로 응답합니다. 파일 크기는 리드와 같은 multipart 한도(1MB)를 따릅니다. 양식은 [API 성공 응답의 고객사](api-response.md#고객사)에 있습니다.
 - 오공고 가입·진행 중 딜·누적 거래액은 저장하지 않고 조회할 때 셉니다. 회사명은 법인 표기·공백을 빼고 견줘야 해 SQL로 거르지 않고, 삭제되지 않은 고객사를 전부 읽어 메모리에서 거르고 나눕니다. 고객사가 수십~수백 건이라 충분하다고 보았고, 천 건을 넘기면 정규화한 회사명 칼럼을 두는 쪽으로 바꿉니다. 응답 계약은 [API 성공 응답의 고객사](api-response.md#고객사)에 있습니다.
 
 ### 광고 문의

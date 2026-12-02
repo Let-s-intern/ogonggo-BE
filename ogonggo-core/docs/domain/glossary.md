@@ -200,6 +200,7 @@
 | 오공고 가입(고객사) | `CustomerOverviewDto.joined` | 연결한 회원이 있거나 회사명이 같은 기업 회원이 있음. 저장하지 않고 조회할 때 셉니다. |
 | 진행 중 딜 / 누적 거래액 | `CustomerOverviewDto.activeDeals`, `totalPaymentAmount` | 이 담당자의 광고 계약(계약 담당자 이메일이 같거나 연결 회원이 신청) 중 신청·협의 중인 계약 / 승인 계약의 결제 금액 합. 사람 기준이며 저장하지 않습니다. |
 | 고객사 회원 연결 | `CustomerMemberLink`, `CustomerMemberMatchReason` | 고객사 담당자와 오공고 기업 회원을 잇는 브릿지(`customer_member_link`). 담당자당 하나이고 자동으로 잇지 않습니다. 후보는 이메일·이름과 회사·회사 이메일 도메인으로 조회할 때 찾습니다. |
+| 고객사 CSV 가져오기 | `AdminCustomerService.importCsv`, `CustomerCsvParser` | 관리자 콘솔이 올린 CSV로 고객사를 한꺼번에 넣습니다. 한 행이라도 틀리면 아무것도 넣지 않습니다. 법인 표기·공백을 뺀 회사명과 이메일(대소문자 무시)이 모두 같은 고객사가 이미 있거나 파일 앞 행에 있으면 그 행을 건너뜁니다. 이메일이 없는 행은 같은 회사의 다른 담당자일 수 있어 중복으로 보지 않습니다. |
 | 공고별 우선 노출 | `Job.priorityExposed`, `Bootcamp.priorityExposed` | 기업회원 공고 우선 노출을 그 공고·과정에 줄지. 등록할 때 켜짐으로 시작하고 운영자가 관리자 콘솔에서 공고마다 끕니다. 기업회원 공고(`source = COMPANY`)에만 영향이 있습니다. |
 | 대리 등록 | `Job.adminRegistered`, `Bootcamp.adminRegistered` | 운영자가 비즈니스 회원 대신 채용공고·부트캠프를 등록한 것. 콘텐츠는 그 회원의 비즈니스 등록(`source = COMPANY`)이 되고 검수 없이 승인으로 시작합니다. 운영자가 올렸다는 표시만 남기며, 회원이 나중에 고쳐도 지우지 않습니다. |
 | 관리 목록 / 콘솔 목록 | `*ManagementSearchCondition`, `*ConsoleSearchCondition` | 게시 상태와 무관하게 콘텐츠를 관리할 때 쓰는 목록 조건. 관리자 콘솔이나 작성자 본인의 관리 화면에서 씁니다. |

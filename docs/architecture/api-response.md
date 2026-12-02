@@ -396,6 +396,23 @@ CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. �
 - 필터 칩 `GET /api/v1/admin/customers/filter-counts`는 `{ "total": 18, "joined": 11, "notJoined": 7, "activeDeal": 6 }`이고 목록과 같은 `keyword`·`managerUserId`를 받습니다.
 - 상세·추가·수정·회원 연결 응답은 같은 모양이며 `memo`(고정 메모), `activeDeals`(등록 역순), `linkedMember`, `memberCandidates`(`{ member, reasons }`, 연결이 있으면 빈 배열), `sameCompanyCustomers`(`{ id, name, title }`, 등록 역순)를 더합니다. 후보 근거 `reasons`는 `EMAIL`·`NAME_AND_COMPANY`·`EMAIL_DOMAIN`(`CustomerMemberMatchReason`)입니다.
 
+CSV 업로드 `POST /api/v1/admin/customers/csv-import`의 양식입니다(2026-12-02, LC-3702). 한 행이 담당자 한 명이고 첫 줄은 열 이름이며 순서는 자유, 없는 선택 열은 빈 값입니다. 양식에 없는 열 이름이나 같은 열이 두 번 있으면 파일 전체를 거절합니다. 담당 관리자는 CSV로 받지 않습니다.
+
+| 열 이름 | 들어가는 곳 | 값 규칙 |
+| --- | --- | --- |
+| 회사명 | `companyName` | 필수 열, 값도 필수, 150자 이하. 중복 판정에 씀(법인 표기·공백을 빼고 견줌) |
+| 이름 | `name` | 필수 열, 값도 필수, 50자 이하 |
+| 직함 | `title` | 50자 이하 |
+| 이메일 | `email` | 255자 이하, `이름@도메인.최상위` 모양. 중복 판정에 씀(대소문자 무시) |
+| 전화 | `phone` | 20자 이하, 받은 그대로 |
+| 유입 경로 | `source` | `CustomerSource` |
+| 카테고리 | `category` | `CustomerCategory` |
+| 메모 | `memo` | 10,000자 이하 |
+
+- 응답은 200과 `{ createdCount, skippedCount }`입니다. 같은 회사명과 이메일의 고객사가 이미 있거나 파일 앞 행과 같으면 그 행은 `skippedCount`에 셉니다. 이메일이 없는 행은 중복으로 보지 않습니다.
+- 선택지 열은 enum의 `desc`(화면 라벨, 예: `기업 인하우스`)나 `name`(예: `IN_HOUSE`)을 받고, 칸의 앞뒤 공백은 지우며 빈 칸은 없는 값입니다. 모든 칸이 빈 행은 건너뛰고 고객사 행은 2,000개까지입니다.
+- 인코딩, 오류 message의 행 번호는 리드 CSV와 같습니다. 오류는 한 행이라도 있으면 아무것도 넣지 않고 모든 문제를 담습니다.
+
 ### 광고 성과 리포트 CSV
 
 `.../products/{contractProductId}/report.csv`(사용자·관리자)는 성공 응답 봉투 없이 `text/csv; charset=UTF-8` 본문을 돌려줍니다. 엑셀이 UTF-8로 열도록 맨 앞에 BOM을 붙이고 `Content-Disposition: attachment`로 내려받게 합니다. 파일 다운로드라 JSON으로 감싸면 브라우저가 그대로 저장할 수 없기 때문입니다. 오류는 다른 API와 같은 JSON 오류 응답입니다(결정일: 2026-11-19, LC-3647 / 리뷰 상태: 팀 리뷰 필요). 경로와 상태 코드는 [REST API 설계의 광고 성과 리포트](rest-api-design.md#광고-성과-리포트)에 있습니다.
