@@ -49,6 +49,8 @@ internal interface AdvertisementContractJpaRepository : JpaRepository<Advertisem
 internal interface AdvertisementContractProductJpaRepository : JpaRepository<AdvertisementContractProduct, Long> {
     fun findAllByContractIdAndDeletedAtIsNullOrderByIdAsc(contractId: Long): List<AdvertisementContractProduct>
 
+    fun findAllByContractIdInAndDeletedAtIsNullOrderByIdAsc(contractIds: Collection<Long>): List<AdvertisementContractProduct>
+
     fun findByIdAndContractIdAndDeletedAtIsNull(id: Long, contractId: Long): AdvertisementContractProduct?
 }
 

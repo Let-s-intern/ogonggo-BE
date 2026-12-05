@@ -48,6 +48,13 @@ class SalesLeadMemberReader internal constructor(
             .firstOrNull { it.status == SalesLeadMemberLinkStatus.LINKED }
             ?.userId
 
+    /** 넘긴 리드마다 연결한 기업 회원 식별자. 연결이 없는 리드는 맵에 없다. */
+    fun readLinkedUserIds(salesLeadIds: Collection<Long>): Map<Long, Long> =
+        salesLeadIds.distinct().chunked(LINK_CHUNK_SIZE)
+            .flatMap(salesLeadMemberLinkRepository::findAllBySalesLeadIdIn)
+            .filter { it.status == SalesLeadMemberLinkStatus.LINKED }
+            .associate { it.salesLeadId to it.userId }
+
     private fun statusesOf(keys: List<SalesLeadMatchKey>): Map<Long, SalesLeadMemberStatus> {
         if (keys.isEmpty()) return emptyMap()
         val members = salesLeadMemberQueryRepository.findAllCompanyMembers()

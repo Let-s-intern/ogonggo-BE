@@ -1,5 +1,6 @@
 package com.ogonggo.core.customer.implement.dto
 
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.customer.domain.Customer
 import com.ogonggo.core.customer.domain.CustomerCategory
@@ -45,12 +46,20 @@ data class CustomerContractDto(
     val userId: Long?,
     val email: String?,
     val status: AdvertisementContractStatus,
+    /** 계약이 생긴 경로(광고 신청 폼·비즈니스 공고 등). */
+    val source: AdvertisementContractSource,
     val recruitmentTitle: String,
     /** 신청 때 적은 예정 예산. 없을 수 있다. */
     val budgetAmount: Int?,
     /** 협의로 정한 실제 결제 금액. 없을 수 있다. */
     val paymentAmount: Int?,
     val registeredAt: LocalDateTime,
+)
+
+/** 광고 계약을 찾을 사람. 계약 담당자 이메일이 같거나 연결 회원이 신청한 계약이 그 사람의 계약이다. */
+data class CustomerContractOwnerDto(
+    val email: String?,
+    val linkedUserId: Long?,
 )
 
 /**
