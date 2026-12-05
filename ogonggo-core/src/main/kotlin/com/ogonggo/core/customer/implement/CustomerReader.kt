@@ -63,7 +63,7 @@ class CustomerReader internal constructor(
         )
     }
 
-    /** 필터 칩 숫자. 가입·딜 조건은 무시하고 검색어·담당자 조건만 건다. */
+    /** 필터 칩 숫자. 가입·딜 조건은 무시하고 검색어·담당자·단계 조건만 건다. */
     fun countFilters(condition: CustomerManagementSearchCondition): CustomerFilterCountDto {
         val overviews = overviewsOf(readSearched(condition))
         val joined = overviews.count { it.joined }
@@ -93,10 +93,21 @@ class CustomerReader internal constructor(
         return CustomerDetailDto(overview, candidates, sameCompany)
     }
 
+    /**
+     * 담당자 한 명의 광고 계약을 등록 역순으로 준다. 계약 담당자 이메일이 같거나 계약을 신청한 회원이 연결 회원인 계약이다.
+     * 고객사로 보내기 전의 리드도 같은 규칙으로 본다(2026-12-05). 이메일도 연결도 없으면 비어 있다.
+     */
+    fun readPersonContracts(email: String?, linkedUserId: Long?): List<CustomerContractDto> {
+        val normalizedEmail = email?.let(CompanyIdentity::normalizeEmail)
+        return customerQueryRepository.findContracts(listOfNotNull(normalizedEmail), listOfNotNull(linkedUserId))
+            .filter { CustomerMemberMatcher.isOwnContract(normalizedEmail, linkedUserId, it.email, it.userId) }
+    }
+
     private fun readSearched(condition: CustomerManagementSearchCondition): List<Customer> {
         val keyword = condition.keyword?.trim()?.takeIf { it.isNotEmpty() }
         return customerRepository.findAllByDeletedAtIsNullOrderByIdDesc()
             .filter { condition.managerUserId == null || it.managerUserId == condition.managerUserId }
+            .filter { condition.stage == null || it.stage == condition.stage }
             .filter { keyword == null || it.matches(keyword) }
     }
 
@@ -129,6 +140,7 @@ class CustomerReader internal constructor(
                 joined = (linkedMember != null && linkedMember.status != UserStatus.WITHDRAWN) ||
                     CompanyIdentity.normalizeCompanyName(customer.companyName) in joinedCompanies,
                 linkedMember = linkedMember,
+                contracts = own,
                 activeDeals = own.filter { it.status in CustomerMemberMatcher.ACTIVE_DEAL_STATUSES },
                 totalPaymentAmount = own.totalPaymentAmount(),
             )

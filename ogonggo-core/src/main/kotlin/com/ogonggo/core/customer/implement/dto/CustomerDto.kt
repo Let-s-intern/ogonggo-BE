@@ -55,12 +55,14 @@ data class CustomerContractDto(
 
 /**
  * 고객사 담당자 한 명과 조회할 때 센 값이다.
- * 진행 중 딜은 등록 역순이고, 누적 거래액은 승인한 계약의 결제 금액 합이다.
+ * 계약과 진행 중 딜은 등록 역순이고, 누적 거래액은 승인한 계약의 결제 금액 합이다.
  */
 data class CustomerOverviewDto(
     val customer: Customer,
     val joined: Boolean,
     val linkedMember: CustomerMemberDto?,
+    /** 이 사람의 광고 계약 전부. */
+    val contracts: List<CustomerContractDto>,
     val activeDeals: List<CustomerContractDto>,
     val totalPaymentAmount: Long,
 )

@@ -18,4 +18,10 @@ data class UserManagementSearchCondition(
     val role: UserRole? = null,
     /** 일반 회원 목록에서만 쓴다. 아직 정하지 못한 회원은 어느 값으로 걸러도 나오지 않는다. */
     val inflowSource: UserInflowSource? = null,
+    /** 기업 회원 목록에서만 쓴다. 담당자 이름이 공백·대소문자를 빼고 같은 회원. 세일즈 상세의 회원 연결 검색이다. */
+    val managerName: String? = null,
+    /** 기업 회원 목록에서만 쓴다. 숫자만 넘긴다. 담당자 전화번호의 숫자가 같은 회원. */
+    val phoneDigits: String? = null,
+    /** 기업 회원 목록에서만 쓴다. 로그인 이메일이나 수신 이메일이 대소문자 없이 같은 회원. */
+    val email: String? = null,
 )

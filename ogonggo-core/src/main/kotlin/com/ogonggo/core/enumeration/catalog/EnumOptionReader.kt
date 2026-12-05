@@ -89,6 +89,7 @@ import com.ogonggo.core.notificationbatch.domain.NotificationBatchTargetType
 import com.ogonggo.core.customer.domain.CustomerCategory
 import com.ogonggo.core.customer.domain.CustomerMemberMatchReason
 import com.ogonggo.core.customer.domain.CustomerSource
+import com.ogonggo.core.customer.domain.CustomerStage
 import com.ogonggo.core.saleslead.domain.SalesLeadCategory
 import com.ogonggo.core.saleslead.domain.SalesLeadContactChannel
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberLinkStatus
@@ -96,6 +97,9 @@ import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
 import com.ogonggo.core.saleslead.domain.SalesLeadSource
 import com.ogonggo.core.saleslead.domain.SalesLeadStage
+import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteChannel
+import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteTargetType
+import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
 import org.springframework.stereotype.Component
 
 /**
@@ -221,6 +225,10 @@ class EnumOptionReader {
             enumOptionsOf<CustomerSource>(),
             enumOptionsOf<CustomerCategory>(),
             enumOptionsOf<CustomerMemberMatchReason>(),
+            enumOptionsOf<CustomerStage>(),
+            enumOptionsOf<SalesTimelineNoteType>(),
+            enumOptionsOf<SalesTimelineNoteChannel>(),
+            enumOptionsOf<SalesTimelineNoteTargetType>(),
         )
     }
 }

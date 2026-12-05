@@ -15,7 +15,8 @@ import java.time.LocalDateTime
  * 운영자가 관리자 콘솔에서 관리하는 고객사 담당자다. 한 행이 담당자 한 명이고 회사는 행마다 글자로 가진다.
  * 같은 회사인지는 법인 표기와 공백을 뺀 회사명으로 본다.
  *
- * 영업 리드와 연관을 두지 않는다. 리드가 고객사로 이어지는지 정해지지 않아서다(2026-12-01).
+ * 리드를 고객사로 보내면 새 고객사가 생기고 리드가 그 고객사를 가리킨다(2026-12-05). 고객사는 리드를 모른다.
+ * 단계는 고객사 단계([CustomerStage])로 따로 두고, 컨택 시작에서 출발한다.
  * 오공고 가입·진행 중 딜·누적 거래액은 저장하지 않고 조회할 때 기업 회원과 광고 계약에서 센다.
  */
 @Entity
@@ -75,6 +76,11 @@ class Customer internal constructor(
     var memo: String? = memo /* 고정 메모 */
         protected set
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "stage", nullable = false, length = 30)
+    var stage: CustomerStage = CustomerStage.INITIAL /* 영업 단계. 단계 변경으로만 바꾼다 */
+        protected set
+
     @Column(name = "deleted_at")
     var deletedAt: LocalDateTime? = null /* 삭제 일시 */
         protected set
@@ -106,6 +112,14 @@ class Customer internal constructor(
         this.category = category
         this.managerUserId = managerUserId
         this.memo = memo
+    }
+
+    /** 단계를 바꾸고 이전 단계를 돌려준다. 같은 단계면 그대로다. */
+    fun changeStage(stage: CustomerStage): CustomerStage {
+        check(deletedAt == null) { "삭제된 고객사는 단계를 바꿀 수 없습니다." }
+        val previous = this.stage
+        this.stage = stage
+        return previous
     }
 
     /** 삭제는 반복해도 최초 삭제 일시를 유지한다. */

@@ -226,6 +226,27 @@ internal class UserManagementPersistenceTest @Autowired constructor(
     }
 
     @Test
+    fun `세일즈 상세의 회원 찾기는 담당자 이름을 공백 없이 같게, 전화는 숫자만 같게, 이메일은 대소문자 없이 같게 본다`() {
+        // given
+        val hanul = userAppender.appendCompany(CompanyAccountAppendDto("Hanul@Class101.net", "encoded", NOW)).userId
+        companyProfileAppender.append(
+            CompanyProfileAppendDto(userId = hanul, organizationName = "클래스101", managerName = "김 하늘", managerPhone = "010.1234 5678"),
+        )
+        val partial = companyMember(email = "haneul@test.com", organizationName = "다른회사", managerName = "김하늘님")
+
+        // when
+        fun search(condition: UserManagementSearchCondition) =
+            userManagementReader.readCompanyMemberPage(condition, page = 0, size = 20).members.map { it.userId }
+
+        // then
+        assertEquals(listOf(hanul), search(UserManagementSearchCondition(managerName = "김하늘")))
+        assertEquals(listOf(hanul), search(UserManagementSearchCondition(managerName = "김하늘", phoneDigits = "01012345678")))
+        assertEquals(emptyList<Long>(), search(UserManagementSearchCondition(managerName = "김하늘", phoneDigits = "01099998888")))
+        assertEquals(listOf(hanul), search(UserManagementSearchCondition(managerName = "김하늘", email = " hanul@class101.NET ")))
+        assertEquals(listOf(partial), search(UserManagementSearchCondition(managerName = "김하늘님")))
+    }
+
+    @Test
     fun `회원 상세는 역할에 맞는 회원만 주고 없거나 다른 쪽 회원이면 찾을 수 없다고 알린다`() {
         // given
         val general = generalMember(letsCareerUserId = 1L, nickname = "렛츠")

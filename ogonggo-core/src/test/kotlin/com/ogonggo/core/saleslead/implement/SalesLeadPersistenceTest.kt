@@ -1,20 +1,21 @@
 package com.ogonggo.core.saleslead.implement
 
+import com.ogonggo.core.error.EntityNotFoundException
 import com.ogonggo.core.jpa.CoreJpaConfiguration
 import com.ogonggo.core.saleslead.domain.SalesLead
 import com.ogonggo.core.saleslead.domain.SalesLeadManagementSearchCondition
 import com.ogonggo.core.saleslead.domain.SalesLeadStage
-import com.ogonggo.core.saleslead.implement.dto.SalesLeadActivityAppendDto
+import com.ogonggo.core.saleslead.error.SalesLeadErrorCode
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
 import com.ogonggo.core.saleslead.persistence.SalesLeadMemberQueryRepository
 import com.ogonggo.core.saleslead.persistence.SalesLeadQueryRepository
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.ContextConfiguration
-import java.time.LocalDate
 import java.time.LocalDateTime
 
 @DataJpaTest
@@ -57,22 +58,23 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
     }
 
     @Test
-    fun `마지막 컨택일은 삭제하지 않은 기록 중 가장 늦은 날이고 기록이 없으면 비운다`() {
+    fun `고객사로 보낸 리드는 목록·단계 수·조회에서 빠지지만 연락처 중복 검사에는 남는다`() {
         // given
-        val withActivities = append("클래스101")
-        salesLeadAppender.appendActivity(withActivities.requireId(), SalesLeadActivityAppendDto(LocalDate.of(2025, 11, 14), "콜드메일"))
-        salesLeadAppender.appendActivity(withActivities.requireId(), SalesLeadActivityAppendDto(LocalDate.of(2025, 11, 20), "통화"))
-        val deletedLatest = salesLeadAppender.appendActivity(withActivities.requireId(), SalesLeadActivityAppendDto(LocalDate.of(2025, 11, 26), "미팅"))
-        salesLeadManager.deleteActivity(deletedLatest, NOW)
-        val withoutActivities = append("와디즈")
+        val converted = append("클래스101", contact = "hanul@class101.net", stage = SalesLeadStage.MEETING)
+        salesLeadManager.convert(converted, 77L)
+        val remaining = append("와디즈")
 
         // when
         val page = salesLeadReader.readManagementPage(SalesLeadManagementSearchCondition(), 0, 10)
+        val counts = salesLeadReader.countByStage()
+        val missing = assertThrows(EntityNotFoundException::class.java) { salesLeadReader.read(converted.requireId()) }
+        val existing = salesLeadReader.readExistingContacts(listOf("HANUL@class101.net"))
 
         // then
-        assertEquals(LocalDate.of(2025, 11, 20), page.lastContactedDates[withActivities.requireId()])
-        assertEquals(null, page.lastContactedDates[withoutActivities.requireId()])
-        assertEquals(listOf("통화", "콜드메일"), salesLeadReader.readActivities(withActivities.requireId()).map { it.content })
+        assertEquals(listOf(remaining.id), page.salesLeads.map { it.id })
+        assertEquals(0L, counts[SalesLeadStage.MEETING])
+        assertEquals(SalesLeadErrorCode.SALES_LEAD_NOT_FOUND, missing.errorCode)
+        assertEquals(setOf("hanul@class101.net"), existing)
     }
 
     @Test
@@ -119,11 +121,10 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
             category = null,
             websiteUrl = null,
             businessNumber = null,
-            stage = stage,
-            nextActionDate = null,
-            nextAction = null,
+            managerUserId = null,
             memo = null,
         ),
+        stage,
     )
 
     private fun SalesLead.requireId(): Long = checkNotNull(id)

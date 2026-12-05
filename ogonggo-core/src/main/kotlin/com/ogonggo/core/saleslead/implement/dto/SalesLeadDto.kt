@@ -11,7 +11,7 @@ import com.ogonggo.core.saleslead.domain.SalesLeadStage
 import com.ogonggo.core.user.domain.UserStatus
 import java.time.LocalDate
 
-/** 리드 등록과 전체 교체에 넣는 값이다. 선택 값의 빈 글자는 넣기 전에 null로 바꾼다. */
+/** 리드 등록과 전체 교체에 넣는 값이다. 단계는 따로 받는다. 선택 값의 빈 글자는 넣기 전에 null로 바꾼다. */
 data class SalesLeadFieldsDto(
     val companyName: String,
     val name: String?,
@@ -22,30 +22,27 @@ data class SalesLeadFieldsDto(
     val category: SalesLeadCategory?,
     val websiteUrl: String?,
     val businessNumber: String?,
-    val stage: SalesLeadStage,
-    val nextActionDate: LocalDate?,
-    val nextAction: String?,
+    val managerUserId: Long?,
     val memo: String?,
 )
 
-data class SalesLeadActivityAppendDto(
-    val contactedDate: LocalDate,
+/** CSV 한 행에서 타임라인 메모로 옮길 값(날짜·내용)이다. */
+data class SalesLeadImportNoteDto(
+    val date: LocalDate,
     val content: String,
 )
 
-/** CSV 한 행으로 만드는 리드와, 있으면 그 행의 컨택 기록이다. */
+/** CSV 한 행으로 만드는 리드와, 있으면 그 행의 기록·예정 메모다. */
 data class SalesLeadImportDto(
     val fields: SalesLeadFieldsDto,
-    val activity: SalesLeadActivityAppendDto?,
+    val stage: SalesLeadStage,
+    val record: SalesLeadImportNoteDto?,
+    val scheduled: SalesLeadImportNoteDto?,
 )
 
-/**
- * 목록 한 쪽. 리드마다 마지막 컨택일(컨택 기록의 가장 늦은 날)과 회원 연결 상태를 함께 준다.
- * 기록이 없는 리드는 마지막 컨택일 맵에 없다. 회원 연결 상태는 쪽의 모든 리드가 맵에 있다.
- */
+/** 목록 한 쪽. 리드마다 회원 연결 상태를 함께 준다. 쪽의 모든 리드가 맵에 있다. */
 data class SalesLeadPageDto(
     val salesLeads: List<SalesLead>,
-    val lastContactedDates: Map<Long, LocalDate>,
     val memberStatuses: Map<Long, SalesLeadMemberStatus>,
     val page: Int,
     val size: Int,

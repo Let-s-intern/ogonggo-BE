@@ -12,6 +12,7 @@ import com.ogonggo.core.user.domain.UserProfile
 import com.ogonggo.core.user.domain.UserRole
 import com.ogonggo.core.user.domain.UserStatus
 import com.querydsl.core.types.Predicate
+import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
@@ -70,6 +71,18 @@ internal class UserQueryRepository(
                 companyProfile.organizationName.containsIgnoreCase(it)
                     .or(companyProfile.managerName.containsIgnoreCase(it))
                     .or(user.email.containsIgnoreCase(it))
+            },
+            condition.managerName?.filterNot(Char::isWhitespace)?.lowercase()?.takeIf { it.isNotEmpty() }?.let {
+                Expressions.stringTemplate("replace({0}, ' ', '')", companyProfile.managerName).lower().eq(it)
+            },
+            condition.phoneDigits?.takeIf { it.isNotEmpty() }?.let {
+                Expressions.stringTemplate(
+                    "replace(replace(replace({0}, '-', ''), ' ', ''), '.', '')",
+                    companyProfile.managerPhone,
+                ).eq(it)
+            },
+            condition.email?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }?.let {
+                user.email.lower().eq(it).or(companyProfile.notificationEmail.lower().eq(it))
             },
         )
 

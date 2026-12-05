@@ -1,10 +1,8 @@
 package com.ogonggo.core.saleslead.implement
 
 import com.ogonggo.core.saleslead.domain.SalesLead
-import com.ogonggo.core.saleslead.domain.SalesLeadActivity
-import com.ogonggo.core.saleslead.implement.dto.SalesLeadActivityAppendDto
+import com.ogonggo.core.saleslead.domain.SalesLeadStage
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
-import com.ogonggo.core.saleslead.persistence.SalesLeadActivityJpaRepository
 import com.ogonggo.core.saleslead.persistence.SalesLeadJpaRepository
 import java.time.LocalDateTime
 import org.springframework.stereotype.Component
@@ -12,7 +10,6 @@ import org.springframework.stereotype.Component
 @Component
 class SalesLeadManager internal constructor(
     private val salesLeadRepository: SalesLeadJpaRepository,
-    private val salesLeadActivityRepository: SalesLeadActivityJpaRepository,
 ) {
 
     fun replace(salesLead: SalesLead, dto: SalesLeadFieldsDto) {
@@ -26,27 +23,28 @@ class SalesLeadManager internal constructor(
             category = dto.category,
             websiteUrl = dto.websiteUrl,
             businessNumber = dto.businessNumber,
-            stage = dto.stage,
-            nextActionDate = dto.nextActionDate,
-            nextAction = dto.nextAction,
+            managerUserId = dto.managerUserId,
             memo = dto.memo,
         )
         salesLeadRepository.save(salesLead)
     }
 
-    /** 리드를 지운다. 기록은 리드 없이 보이지 않으므로 따로 지우지 않는다. */
-    fun delete(salesLead: SalesLead, now: LocalDateTime) {
-        salesLead.delete(now)
+    /** 단계를 바꾸고 이전 단계를 돌려준다. */
+    fun changeStage(salesLead: SalesLead, stage: SalesLeadStage): SalesLeadStage {
+        val previous = salesLead.changeStage(stage)
+        salesLeadRepository.save(salesLead)
+        return previous
+    }
+
+    /** 리드가 보낸 고객사를 가리키게 한다. 그 뒤로 리드 목록·조회에서 빠진다. */
+    fun convert(salesLead: SalesLead, customerId: Long) {
+        salesLead.convertTo(customerId)
         salesLeadRepository.save(salesLead)
     }
 
-    fun replaceActivity(activity: SalesLeadActivity, dto: SalesLeadActivityAppendDto) {
-        activity.replace(dto.contactedDate, dto.content)
-        salesLeadActivityRepository.save(activity)
-    }
-
-    fun deleteActivity(activity: SalesLeadActivity, now: LocalDateTime) {
-        activity.delete(now)
-        salesLeadActivityRepository.save(activity)
+    /** 리드를 지운다. 타임라인 메모는 리드 없이 보이지 않으므로 따로 지우지 않는다. */
+    fun delete(salesLead: SalesLead, now: LocalDateTime) {
+        salesLead.delete(now)
+        salesLeadRepository.save(salesLead)
     }
 }

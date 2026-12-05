@@ -3,12 +3,10 @@ package com.ogonggo.core.saleslead.implement
 import com.ogonggo.core.error.EntityNotFoundException
 import com.ogonggo.core.paging.validatePageRequest
 import com.ogonggo.core.saleslead.domain.SalesLead
-import com.ogonggo.core.saleslead.domain.SalesLeadActivity
 import com.ogonggo.core.saleslead.domain.SalesLeadManagementSearchCondition
 import com.ogonggo.core.saleslead.domain.SalesLeadStage
 import com.ogonggo.core.saleslead.error.SalesLeadErrorCode
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadPageDto
-import com.ogonggo.core.saleslead.persistence.SalesLeadActivityJpaRepository
 import com.ogonggo.core.saleslead.persistence.SalesLeadJpaRepository
 import com.ogonggo.core.saleslead.persistence.SalesLeadQueryRepository
 import org.springframework.data.domain.PageImpl
@@ -18,13 +16,13 @@ import org.springframework.stereotype.Component
 @Component
 class SalesLeadReader internal constructor(
     private val salesLeadRepository: SalesLeadJpaRepository,
-    private val salesLeadActivityRepository: SalesLeadActivityJpaRepository,
     private val salesLeadQueryRepository: SalesLeadQueryRepository,
     private val salesLeadMemberReader: SalesLeadMemberReader,
 ) {
 
+    /** 삭제했거나 고객사로 보낸 리드면 없는 리드와 같다. */
     fun read(salesLeadId: Long): SalesLead =
-        salesLeadRepository.findByIdAndDeletedAtIsNull(salesLeadId)
+        salesLeadRepository.findByIdAndDeletedAtIsNullAndCustomerIdIsNull(salesLeadId)
             ?: throw EntityNotFoundException(SalesLeadErrorCode.SALES_LEAD_NOT_FOUND)
 
     fun readForUpdate(salesLeadId: Long): SalesLead =
@@ -51,7 +49,6 @@ class SalesLeadReader internal constructor(
         }
         return SalesLeadPageDto(
             salesLeads = result.content,
-            lastContactedDates = salesLeadQueryRepository.findLastContactedDates(result.content.mapNotNull { it.id }),
             memberStatuses = salesLeadMemberReader.readStatuses(result.content),
             page = result.number,
             size = result.size,
@@ -65,20 +62,6 @@ class SalesLeadReader internal constructor(
         val counts = salesLeadQueryRepository.countByStage()
         return SalesLeadStage.entries.associateWith { counts[it] ?: 0L }
     }
-
-    /** 삭제되지 않은 기록을 연락한 날이 늦은 순으로 준다. */
-    fun readActivities(salesLeadId: Long): List<SalesLeadActivity> =
-        salesLeadActivityRepository.findAllBySalesLeadIdAndDeletedAtIsNullOrderByContactedDateDescIdDesc(salesLeadId)
-
-    /** 삭제한 기록이나 다른 리드의 기록이면 없는 기록과 같다. */
-    fun readActivity(salesLeadId: Long, activityId: Long): SalesLeadActivity =
-        salesLeadActivityRepository.findByIdAndSalesLeadIdAndDeletedAtIsNull(activityId, salesLeadId)
-            ?: throw EntityNotFoundException(SalesLeadErrorCode.SALES_LEAD_ACTIVITY_NOT_FOUND)
-
-    /** 삭제는 멱등해야 하므로 이미 삭제된 기록도 찾는다. 다른 리드의 기록이면 없는 기록과 같다. */
-    fun readActivityForDelete(salesLeadId: Long, activityId: Long): SalesLeadActivity =
-        salesLeadActivityRepository.findByIdAndSalesLeadId(activityId, salesLeadId)
-            ?: throw EntityNotFoundException(SalesLeadErrorCode.SALES_LEAD_ACTIVITY_NOT_FOUND)
 
     /** 넘긴 연락처 중 삭제되지 않은 리드가 이미 가진 것. 대소문자를 가리지 않고 소문자로 돌려준다. */
     fun readExistingContacts(contacts: Collection<String>): Set<String> =
