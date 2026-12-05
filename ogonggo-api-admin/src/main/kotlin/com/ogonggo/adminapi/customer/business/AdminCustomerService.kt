@@ -1,5 +1,6 @@
 package com.ogonggo.adminapi.customer.business
 
+import com.ogonggo.adminapi.customer.implement.CustomerStageManager
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesScheduledNoteResult
 import com.ogonggo.adminapi.salestimelinenote.implement.SalesTimelineNoteResultReader
@@ -11,10 +12,7 @@ import com.ogonggo.core.customer.implement.CustomerReader
 import com.ogonggo.core.customer.implement.dto.CustomerFieldsDto
 import com.ogonggo.core.error.EntityNotFoundException
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteTargetType
-import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
-import com.ogonggo.core.salestimelinenote.implement.SalesTimelineNoteAppender
 import com.ogonggo.core.salestimelinenote.implement.SalesTimelineNoteReader
-import com.ogonggo.core.salestimelinenote.implement.dto.SalesTimelineNoteAppendDto
 import com.ogonggo.core.user.domain.UserRole
 import com.ogonggo.core.user.error.UserErrorCode
 import com.ogonggo.core.user.implement.UserReader
@@ -30,7 +28,7 @@ class AdminCustomerService(
     private val customerAppender: CustomerAppender,
     private val customerManager: CustomerManager,
     private val salesTimelineNoteReader: SalesTimelineNoteReader,
-    private val salesTimelineNoteAppender: SalesTimelineNoteAppender,
+    private val customerStageManager: CustomerStageManager,
     private val salesTimelineNoteResultReader: SalesTimelineNoteResultReader,
     private val userReader: UserReader,
     private val clock: Clock,
@@ -103,22 +101,7 @@ class AdminCustomerService(
     /** 단계를 바꾸고 오늘 날짜의 상태변경 메모를 남긴다. 같은 단계면 아무것도 하지 않는다. */
     @Transactional
     fun changeStage(customerId: Long, adminUserId: Long, stage: CustomerStage, content: String?) {
-        val customer = customerReader.readForUpdate(customerId)
-        if (customer.stage == stage) return
-        val previous = customerManager.changeStage(customer, stage)
-        salesTimelineNoteAppender.append(
-            SalesTimelineNoteAppendDto(
-                targetType = SalesTimelineNoteTargetType.CUSTOMER,
-                targetId = customerId,
-                noteType = SalesTimelineNoteType.STAGE_CHANGE,
-                noteDate = LocalDate.now(clock),
-                channels = emptySet(),
-                content = content,
-                authorUserId = adminUserId,
-                fromStage = previous.name,
-                toStage = stage.name,
-            ),
-        )
+        customerStageManager.change(customerId, adminUserId, stage, content)
     }
 
     @Transactional
