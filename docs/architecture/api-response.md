@@ -348,12 +348,13 @@ Controller는 외부 `page`에서 1을 빼 API Service에 전달합니다. core�
 
 관리자 콘솔 영업 리드(결정일: 2026-11-30, LC-3686 / 리뷰 상태: 팀 리뷰 필요). 경로와 상태 코드는 [REST API 설계의 영업 리드](rest-api-design.md#영업-리드)에 있습니다.
 
-- 목록 `GET /api/v1/admin/sales-leads`는 콘솔 공통 `PageResponse`이고 등록 역순(`id DESC`)이며 `sort`는 받지 않습니다. 필터는 `stage`(`SalesLeadStage`), 검색어 `keyword`는 회사명·담당자 이름·연락처를 봅니다. 항목에는 리드의 모든 칸과 `lastContactedDate`(삭제되지 않은 컨택 기록 중 가장 늦은 날, 없으면 `null`)를 싣고 메모·컨택 기록은 싣지 않습니다. 마지막 컨택일은 저장하지 않고 조회할 때 기록에서 셉니다.
+- 목록 `GET /api/v1/admin/sales-leads`는 콘솔 공통 `PageResponse`이고 등록 역순(`id DESC`)이며 `sort`는 받지 않습니다. 필터는 `stage`(`SalesLeadStage`), 검색어 `keyword`는 회사명·담당자 이름·연락처를 봅니다. 항목에는 리드의 모든 칸과 `manager`(`{ userId, name }`), `lastContactedDate`(삭제되지 않은 타임라인 메모 중 가장 늦은 날, 없으면 `null`), `nextScheduledNote`(`{ id, date, content }`, 오늘 이후 가장 이른 예정 메모, 없으면 `null`)를 싣고 메모·타임라인은 싣지 않습니다. 고객사로 보낸 리드는 목록에 없습니다.
 - 목록 항목의 `memberStatus`는 화면의 "오공고 가입" 칸입니다. 연결이 있으면 `LINKED`, 없으면 사람 후보가 있을 때 `CANDIDATE`, 회사 후보만 있을 때 `COMPANY_CANDIDATE`, 그 밖은 `NONE`입니다. 목록은 같은 이름의 `memberStatus` 필터를 받아 배너를 누르면 후보가 있는 리드만 보여 줍니다.
-- 상세·추가·수정 응답은 같은 모양이며 목록 항목에 `memo`와 `activities`(연락한 날이 늦은 순), `linkedMember`, `memberCandidates`, `companyCandidates`를 더합니다. 회원은 `{ userId, email, status, organizationName, managerName }`이고 후보는 `{ member, reasons }`입니다. `reasons`는 `EMAIL`·`NAME_AND_COMPANY`·`EMAIL_DOMAIN`·`BUSINESS_NUMBER` 중 맞은 근거를 정의 순서로 담습니다. 연결이 있으면 두 후보 목록은 비어 있습니다.
+- 세일즈 상세·추가·수정·단계 변경 응답은 같은 모양이며 목록 항목에 `targetType`(`SALES_LEAD`), `email`·`phone`(연락처가 그 채널이면 그 값, 아니면 `null`), `memo`, `timelineNotes`, `advertisementContracts`, `linkedMember`, `memberCandidates`, `companyCandidates`를 더합니다. 고객사 상세와 칸 이름을 맞춰 프런트가 모달 하나로 그립니다. 광고 계약은 고객사와 같은 사람 기준(이메일 또는 연결 회원)으로 모든 상태를 등록 역순으로 주고 `{ contractId, recruitmentTitle, status, budgetAmount, paymentAmount, registeredAt }`입니다. 회원은 `{ userId, email, status, organizationName, managerName }`이고 후보는 `{ member, reasons }`입니다. `reasons`는 `EMAIL`·`NAME_AND_COMPANY`·`EMAIL_DOMAIN`·`BUSINESS_NUMBER` 중 맞은 근거를 정의 순서로 담습니다. 연결이 있으면 두 후보 목록은 비어 있습니다.
 - 오공고 회원 후보 배너 `GET /api/v1/admin/sales-leads/member-candidate-counts`는 `{ "candidate": 3, "companyCandidate": 1 }`입니다. 연결하지 않은 리드 중 사람 후보가 있는 리드 수와, 회사 후보만 있는 리드 수입니다. 회원 연결과 후보 아님은 200과 리드 상세를, 연결 끊기는 200과 `data: null`을 돌려줍니다.
 - 단계 탭 숫자 `GET /api/v1/admin/sales-leads/stage-counts`는 `{ "total": 9, "counts": { "DISCOVERED": 2, "CONTACTED": 3, ... } }`입니다. 모든 단계를 정의 순서대로 담고 리드가 없는 단계는 0입니다. 검색어와 상관없는 전체 숫자입니다.
-- 컨택 기록 추가는 201, 수정은 200과 기록 하나(`id`, `contactedDate`, `content`, `registeredAt`)를 돌려줍니다. 수정하면 마지막 컨택일도 바뀐 날짜로 다시 셉니다.
+- 타임라인 메모(`timelineNotes`, 리드·고객사 공통)는 날짜가 늦은 순(같으면 나중에 쓴 순)이며 `{ id, type, date, channels, content, fromStage, toStage, author, registeredAt, updatedAt }`입니다. `channels`는 enum 정의 순서, `fromStage`·`toStage`는 상태변경 메모만 있고 대상의 단계 enum 이름(리드면 `SalesLeadStage`, 고객사면 `CustomerStage`)입니다. `author`는 `{ userId, name }`이고 컨택 기록에서 옮긴 메모는 `null`입니다. 메모 추가는 201, 수정은 200과 메모 하나를, 삭제는 200과 `data: null`을 돌려줍니다.
+- 고객사로 보내기는 201과 새 고객사 상세([고객사](#고객사))입니다.
 - 담당자 이름(`name`)은 회사만 있는 리드면 `null`입니다. 연락처(`contact`)는 이메일·전화·프로필 URL 중 하나이고 무엇인지는 `contactChannel`이 알려 줍니다.
 
 CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. 한 행이 리드 한 명이고 첫 줄은 열 이름이며 순서는 자유, 없는 열은 빈 값입니다. 양식에 없는 열 이름이나 같은 열이 두 번 있으면 오타를 잡으려고 파일 전체를 거절합니다.
@@ -370,11 +371,11 @@ CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. �
 | 웹사이트 | `websiteUrl` | 2048자 이하 |
 | 사업자등록번호 | `businessNumber` | 20자 이하, 받은 그대로 |
 | 단계 | `stage` | `SalesLeadStage`, 비우면 발굴 |
-| 다음 액션일 | `nextActionDate` | 날짜 |
-| 다음 액션 | `nextAction` | 100자 이하 |
+| 다음 액션일 | 예정 메모의 날짜 | 날짜. 있으면 예정 메모 하나를 만듦 |
+| 다음 액션 | 예정 메모의 내용 | 100자 이하. 다음 액션일이 있는데 비면 `다음 액션`. 다음 액션일이 없으면 메모 끝에 `다음 액션: …` 줄로 붙임 |
 | 메모 | `memo` | 10,000자 이하 |
-| 컨택일 | 컨택 기록의 `contactedDate` | 날짜. 컨택 기록이 있는데 비면 올린 날. 기록이 없으면 버림 |
-| 컨택 기록 | 컨택 기록의 `content` | 10,000자 이하. 있으면 기록 하나를 만듦 |
+| 컨택일 | 기록 메모의 날짜 | 날짜. 컨택 기록이 있는데 비면 올린 날. 기록이 없으면 버림 |
+| 컨택 기록 | 기록 메모의 내용 | 10,000자 이하. 있으면 기록 메모 하나를 만듦. 작성자는 올린 관리자 |
 
 - 선택지 열은 enum의 `desc`(화면 라벨, 예: `미팅·제안`)나 `name`(예: `MEETING`)을 받습니다.
 - 날짜는 `2025-11-14`, `2025.11.14`, `2025/11/14`를 받습니다. 엑셀이 저장하며 구분자를 바꾸는 일이 있어서입니다. 두 자리 연도는 받지 않습니다.
@@ -387,12 +388,12 @@ CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. �
 
 관리자 콘솔 고객사(결정일: 2026-12-01, LC-3685 / 리뷰 상태: 팀 리뷰 필요). 경로와 상태 코드는 [REST API 설계의 고객사](rest-api-design.md#고객사)에 있습니다.
 
-- 목록 `GET /api/v1/admin/customers`는 콘솔 공통 `PageResponse`이고 등록 역순(`id DESC`)이며 `sort`는 받지 않습니다. `keyword`는 회사명·이름·이메일을 대소문자 없이 부분 일치로 보고, 숫자·하이픈·공백만인 검색어는 전화번호도 숫자만 견줍니다. 필터는 `managerUserId`, `joined`(참·거짓), `hasActiveDeal`(참·거짓)입니다.
-- 항목은 고객사의 칸과 `manager`(`{ userId, name }`, 이름은 프로필 이름 또는 닉네임), `joined`, `latestActiveDeal`, `activeDealCount`, `totalPaymentAmount`, `lastContactedDate`(타임라인이 정해지기 전까지 늘 `null`)입니다.
+- 목록 `GET /api/v1/admin/customers`는 콘솔 공통 `PageResponse`이고 등록 역순(`id DESC`)이며 `sort`는 받지 않습니다. `keyword`는 회사명·이름·이메일을 대소문자 없이 부분 일치로 보고, 숫자·하이픈·공백만인 검색어는 전화번호도 숫자만 견줍니다. 필터는 `managerUserId`, `joined`(참·거짓), `hasActiveDeal`(참·거짓), `stage`(`CustomerStage`)입니다.
+- 항목은 고객사의 칸과 `manager`(`{ userId, name }`, 이름은 프로필 이름 또는 닉네임), `joined`, `latestActiveDeal`, `activeDealCount`, `totalPaymentAmount`, `stage`, `lastContactedDate`·`nextScheduledNote`(리드와 같은 규칙, [영업 리드](#영업-리드))입니다.
 - `joined`(오공고 가입)는 연결한 회원이 있거나, 법인 표기·공백을 뺀 회사명이 같은 기업 회원이 있으면 `true`입니다. 탈퇴 회원은 보지 않습니다. 회사 기준입니다.
-- 딜과 거래액은 사람 기준입니다(2026-12-01 결정). 광고 계약 담당자 이메일이 고객사 이메일과 같거나(대소문자 무시) 그 담당자에게 연결한 회원이 신청한 계약을 이 사람의 계약으로 봅니다. 비즈니스 공고 계약은 이메일 없이 회원만 있어서 둘째 조건이 필요합니다. 진행 중 딜은 그중 신청(`REQUESTED`)·협의 중(`NEGOTIATING`)이고 `{ contractId, recruitmentTitle, status, budgetAmount, registeredAt }`입니다. `totalPaymentAmount`는 승인(`APPROVED`) 계약의 `paymentAmount` 합(원)입니다.
+- 딜과 거래액은 사람 기준입니다(2026-12-01 결정). 광고 계약 담당자 이메일이 고객사 이메일과 같거나(대소문자 무시) 그 담당자에게 연결한 회원이 신청한 계약을 이 사람의 계약으로 봅니다. 비즈니스 공고 계약은 이메일 없이 회원만 있어서 둘째 조건이 필요합니다. 진행 중 딜은 그중 신청(`REQUESTED`)·협의 중(`NEGOTIATING`)이고 `{ contractId, recruitmentTitle, status, budgetAmount, paymentAmount, registeredAt }`입니다. `totalPaymentAmount`는 승인(`APPROVED`) 계약의 `paymentAmount` 합(원)입니다.
 - 필터 칩 `GET /api/v1/admin/customers/filter-counts`는 `{ "total": 18, "joined": 11, "notJoined": 7, "activeDeal": 6 }`이고 목록과 같은 `keyword`·`managerUserId`를 받습니다.
-- 상세·추가·수정·회원 연결 응답은 같은 모양이며 `memo`(고정 메모), `activeDeals`(등록 역순), `linkedMember`, `memberCandidates`(`{ member, reasons }`, 연결이 있으면 빈 배열), `sameCompanyCustomers`(`{ id, name, title }`, 등록 역순)를 더합니다. 후보 근거 `reasons`는 `EMAIL`·`NAME_AND_COMPANY`·`EMAIL_DOMAIN`(`CustomerMemberMatchReason`)입니다.
+- 세일즈 상세·추가·수정·회원 연결·단계 변경 응답은 같은 모양이며 `targetType`(`CUSTOMER`), `memo`(고정 메모), `activeDeals`(등록 역순), `advertisementContracts`(모든 상태의 이 사람 계약, 등록 역순), `timelineNotes`, `linkedMember`, `memberCandidates`(`{ member, reasons }`, 연결이 있으면 빈 배열), `sameCompanyCustomers`(`{ id, name, title }`, 등록 역순)를 더합니다. 후보 근거 `reasons`는 `EMAIL`·`NAME_AND_COMPANY`·`EMAIL_DOMAIN`(`CustomerMemberMatchReason`)입니다.
 
 ### 광고 성과 리포트 CSV
 
@@ -419,10 +420,10 @@ CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. �
 | `GET /api/v1/admin/announcements` | `visibility`, `pinned` | 제목 |
 | `GET /api/v1/admin/service-feedbacks` | 없음. `sort`도 받지 않습니다([서비스 개선 의견](#서비스-개선-의견) 참고) | 없음 |
 | `GET /api/v1/admin/general-members` | `status`, `joinedFrom`, `joinedTo`, `role`(`USER`·`MENTOR`·`ADMIN`). `sort`는 받지 않습니다([관리자 회원 조회](#관리자-회원-조회) 참고) | 닉네임, 이메일 |
-| `GET /api/v1/admin/company-members` | `status`, `joinedFrom`, `joinedTo` | 회사명, 담당자 이름 |
+| `GET /api/v1/admin/company-members` | `status`, `joinedFrom`, `joinedTo`. 세일즈 상세의 회원 찾기용 `managerName`(공백 빼고 같음), `phone`(숫자만 같음), `email`(계정·수신 이메일, 대소문자 무시 같음) | 회사명, 담당자 이름 |
 | `GET /api/v1/admin/advertisement-inquiries` | `inquiryType`, `campaignCode`, `status`(여러 값), `memberType`, `inflowChannel`, `companyNameSource`, `createdFrom`, `createdTo`. `sort`는 받지 않습니다([B2B 광고 문의](#b2b-광고-문의) 참고) | 없음 |
 | `GET /api/v1/admin/sales-leads` | `stage`(`SalesLeadStage`). `sort`는 받지 않습니다([영업 리드](#영업-리드) 참고) | 회사명, 담당자 이름, 연락처 |
-| `GET /api/v1/admin/customers` | `managerUserId`, `joined`, `hasActiveDeal`. `sort`는 받지 않습니다([고객사](#고객사) 참고) | 회사명, 이름, 이메일, 전화번호(숫자만) |
+| `GET /api/v1/admin/customers` | `managerUserId`, `joined`, `hasActiveDeal`, `stage`. `sort`는 받지 않습니다([고객사](#고객사) 참고) | 회사명, 이름, 이메일, 전화번호(숫자만) |
 
 - `visibility`는 게시 상태 네 값을 둘로 접습니다. `PUBLISHED`만 `VISIBLE`이고 나머지는 `HIDDEN`입니다.
 - 사이드·스터디 모집글 목록은 임시저장을 싣지 않으므로 `HIDDEN`은 운영자가 숨긴 모집글입니다. 항목에는 작성자 `authorUserId`와 프로필 닉네임 `authorNickname`(프로필이 없으면 `null`)을 싣고, 조회·북마크·댓글 수를 함께 줍니다. 상세·수정·삭제 API는 아직 두지 않았습니다.
