@@ -1,15 +1,15 @@
 package com.ogonggo.adminapi.saleslead.presentation
 
+import com.ogonggo.adminapi.customer.business.AdminCustomerService
+import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerDetailResponse
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
 import com.ogonggo.adminapi.response.PageResponse
 import com.ogonggo.adminapi.response.SuccessResponse
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadService
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadMemberRequest
-import com.ogonggo.adminapi.saleslead.presentation.request.CreateAdminSalesLeadActivityRequest
+import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadStageRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.CreateAdminSalesLeadRequest
-import com.ogonggo.adminapi.saleslead.presentation.request.ReplaceAdminSalesLeadActivityRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.ReplaceAdminSalesLeadRequest
-import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadActivityResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadCsvImportResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadDetailResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadMemberCandidateCountResponse
@@ -20,9 +20,11 @@ import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
 import com.ogonggo.core.saleslead.domain.SalesLeadStage
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
+import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.validation.annotation.Validated
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
@@ -38,6 +40,7 @@ import org.springframework.web.multipart.MultipartFile
 @RequestMapping("/api/v1/admin/sales-leads")
 class AdminSalesLeadController(
     private val adminSalesLeadService: AdminSalesLeadService,
+    private val adminCustomerService: AdminCustomerService,
 ) : AdminSalesLeadApi {
 
     @GetMapping
@@ -87,7 +90,7 @@ class AdminSalesLeadController(
     override fun createSalesLead(
         @RequestBody request: CreateAdminSalesLeadRequest,
     ): ResponseEntity<SuccessResponse<AdminSalesLeadDetailResponse>> {
-        val salesLeadId = adminSalesLeadService.createSalesLead(request.toFields())
+        val salesLeadId = adminSalesLeadService.createSalesLead(request.toFields(), request.stage)
         return SuccessResponse.created(AdminSalesLeadDetailResponse.from(adminSalesLeadService.getSalesLead(salesLeadId)))
     }
 
@@ -109,30 +112,24 @@ class AdminSalesLeadController(
         return SuccessResponse.ok()
     }
 
-    @PostMapping("/{salesLeadId}/activities")
-    override fun createActivity(
+    /** 단계 변경이 커밋된 뒤의 리드를 다시 읽어 응답한다. */
+    @PatchMapping("/{salesLeadId}/stage")
+    override fun changeStage(
+        @AuthenticationPrincipal adminUserId: Long,
         @PathVariable("salesLeadId") salesLeadId: Long,
-        @RequestBody request: CreateAdminSalesLeadActivityRequest,
-    ): ResponseEntity<SuccessResponse<AdminSalesLeadActivityResponse>> =
-        SuccessResponse.created(AdminSalesLeadActivityResponse.from(adminSalesLeadService.createActivity(salesLeadId, request.toDto())))
+        @RequestBody request: AdminSalesLeadStageRequest,
+    ): ResponseEntity<SuccessResponse<AdminSalesLeadDetailResponse>> {
+        adminSalesLeadService.changeStage(salesLeadId, adminUserId, request.stage, request.contentOrNull())
+        return SuccessResponse.ok(AdminSalesLeadDetailResponse.from(adminSalesLeadService.getSalesLead(salesLeadId)))
+    }
 
-    @PutMapping("/{salesLeadId}/activities/{activityId}")
-    override fun replaceActivity(
+    /** 보내기가 커밋된 뒤 새 고객사를 다시 읽어 응답한다. 새 고객사가 생기므로 201이다. */
+    @PostMapping("/{salesLeadId}/customer-conversion")
+    override fun convertToCustomer(
         @PathVariable("salesLeadId") salesLeadId: Long,
-        @PathVariable("activityId") activityId: Long,
-        @RequestBody request: ReplaceAdminSalesLeadActivityRequest,
-    ): ResponseEntity<SuccessResponse<AdminSalesLeadActivityResponse>> =
-        SuccessResponse.ok(
-            AdminSalesLeadActivityResponse.from(adminSalesLeadService.replaceActivity(salesLeadId, activityId, request.toDto())),
-        )
-
-    @DeleteMapping("/{salesLeadId}/activities/{activityId}")
-    override fun deleteActivity(
-        @PathVariable("salesLeadId") salesLeadId: Long,
-        @PathVariable("activityId") activityId: Long,
-    ): ResponseEntity<SuccessResponse<Unit>> {
-        adminSalesLeadService.deleteActivity(salesLeadId, activityId)
-        return SuccessResponse.ok()
+    ): ResponseEntity<SuccessResponse<AdminCustomerDetailResponse>> {
+        val customerId = adminSalesLeadService.convertToCustomer(salesLeadId)
+        return SuccessResponse.created(AdminCustomerDetailResponse.from(adminCustomerService.getCustomer(customerId)))
     }
 
     /** 연결이 커밋된 뒤의 리드를 다시 읽어 응답한다. */
@@ -166,11 +163,12 @@ class AdminSalesLeadController(
     /** 리드 여러 건을 만들지만 하나를 가리킬 식별자가 없어 201이 아니라 200으로 건수를 돌려준다. */
     @PostMapping("/csv-import", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
     override fun importCsv(
+        @AuthenticationPrincipal adminUserId: Long,
         @RequestPart("file") file: MultipartFile,
     ): ResponseEntity<SuccessResponse<AdminSalesLeadCsvImportResponse>> {
         if (file.isEmpty) {
             throw InvalidRequestFieldException("file", "파일이 비어 있습니다.")
         }
-        return SuccessResponse.ok(AdminSalesLeadCsvImportResponse.from(adminSalesLeadService.importCsv(file.bytes)))
+        return SuccessResponse.ok(AdminSalesLeadCsvImportResponse.from(adminSalesLeadService.importCsv(adminUserId, file.bytes)))
     }
 }

@@ -4,9 +4,11 @@ import com.ogonggo.adminapi.auth.business.AdminAuthService
 import com.ogonggo.adminapi.auth.presentation.AdminAuthenticationFilter.Companion.ADMIN_AUTHORITY
 import com.ogonggo.adminapi.config.AdminSecurityConfiguration
 import com.ogonggo.adminapi.error.AdminApiExceptionHandler
+import com.ogonggo.adminapi.customer.business.AdminCustomerService
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadCsvImportResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadService
+import com.ogonggo.core.saleslead.domain.SalesLeadStage
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
 import org.springframework.beans.factory.annotation.Autowired
@@ -21,6 +23,7 @@ import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequ
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
@@ -37,6 +40,9 @@ class AdminSalesLeadControllerTest @Autowired constructor(
 
     @MockBean
     private lateinit var adminSalesLeadService: AdminSalesLeadService
+
+    @MockBean
+    private lateinit var adminCustomerService: AdminCustomerService
 
     @Test
     fun `CSV 업로드는 file 파트의 바이트를 넘기고 건수를 돌려준다`() {
@@ -92,18 +98,29 @@ class AdminSalesLeadControllerTest @Autowired constructor(
     }
 
     @Test
-    fun `컨택 기록 수정은 날짜와 내용이 필수다`() {
+    fun `단계 변경은 단계가 필수이고 리드 단계가 아닌 값은 400이다`() {
         // given
-        val missingDate = """{"content": "통화"}"""
-        val blankContent = """{"contactedDate": "2025-11-20", "content": " "}"""
+        val missingStage = """{"content": "메모"}"""
+        val customerStage = """{"stage": "CONTACT_STARTED"}"""
 
         // when & then
-        listOf(missingDate, blankContent).forEach { body ->
-            mockMvc.perform(admin(put("$PATH/1/activities/2").contentType(MediaType.APPLICATION_JSON).content(body)))
+        listOf(missingStage, customerStage).forEach { body ->
+            mockMvc.perform(admin(patch("$PATH/1/stage").contentType(MediaType.APPLICATION_JSON).content(body)))
                 .andExpect(status().isBadRequest)
                 .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
         }
         Mockito.verifyNoInteractions(adminSalesLeadService)
+    }
+
+    @Test
+    fun `단계 변경은 로그인한 관리자를 작성자로 넘기고 빈 메모는 null로 넘긴다`() {
+        // when
+        mockMvc.perform(
+            admin(patch("$PATH/3/stage").contentType(MediaType.APPLICATION_JSON).content("""{"stage": "CONTACTED", "content": " "}""")),
+        )
+
+        // then
+        Mockito.verify(adminSalesLeadService).changeStage(3L, ADMIN_ID, SalesLeadStage.CONTACTED, null)
     }
 
     @Test
@@ -119,8 +136,8 @@ class AdminSalesLeadControllerTest @Autowired constructor(
     }
 
     private fun stubImport(answer: (ByteArray) -> AdminSalesLeadCsvImportResult) {
-        Mockito.`when`(adminSalesLeadService.importCsv(Mockito.any(ByteArray::class.java) ?: ByteArray(0)))
-            .thenAnswer { invocation -> answer(invocation.getArgument(0)) }
+        Mockito.`when`(adminSalesLeadService.importCsv(Mockito.eq(ADMIN_ID), Mockito.any(ByteArray::class.java) ?: ByteArray(0)))
+            .thenAnswer { invocation -> answer(invocation.getArgument(1)) }
     }
 
     private fun admin(request: MockHttpServletRequestBuilder): MockHttpServletRequestBuilder =

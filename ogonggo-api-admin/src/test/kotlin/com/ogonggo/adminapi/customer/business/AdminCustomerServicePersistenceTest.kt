@@ -1,6 +1,8 @@
 package com.ogonggo.adminapi.customer.business
 
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
+import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesTimelineNoteCommand
+import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesTimelineNoteService
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractCreativeMethod
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractInvoiceMethod
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPromotionTarget
@@ -13,9 +15,12 @@ import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContrac
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractFormAppendDto
 import com.ogonggo.core.customer.domain.CustomerManagementSearchCondition
 import com.ogonggo.core.customer.domain.CustomerMemberMatchReason
+import com.ogonggo.core.customer.domain.CustomerStage
 import com.ogonggo.core.customer.error.CustomerErrorCode
 import com.ogonggo.core.customer.implement.dto.CustomerFieldsDto
 import com.ogonggo.core.error.EntityNotFoundException
+import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteTargetType
+import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
 import com.ogonggo.core.user.domain.UserRole
 import com.ogonggo.core.user.error.UserErrorCode
 import com.ogonggo.core.user.implement.CompanyProfileAppender
@@ -33,6 +38,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.jdbc.core.JdbcTemplate
+import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -53,7 +59,9 @@ class AdminCustomerServicePersistenceTest @Autowired constructor(
     private val contractAppender: AdvertisementContractAppender,
     private val contractReader: AdvertisementContractReader,
     private val contractManager: AdvertisementContractManager,
+    private val noteService: AdminSalesTimelineNoteService,
     private val jdbcTemplate: JdbcTemplate,
+    private val clock: Clock,
 ) {
 
     /** 광고 계약은 지우지 않으므로 테스트마다 이메일 도메인을 나눠 다른 테스트의 계약을 보지 않는다. */
@@ -61,6 +69,8 @@ class AdminCustomerServicePersistenceTest @Autowired constructor(
 
     @BeforeEach
     fun clean() {
+        jdbcTemplate.update("delete from sales_timeline_note_channel")
+        jdbcTemplate.update("delete from sales_timeline_note")
         jdbcTemplate.update("delete from customer_member_link")
         jdbcTemplate.update("delete from customer")
         jdbcTemplate.update("delete from company_profiles")
@@ -206,6 +216,57 @@ class AdminCustomerServicePersistenceTest @Autowired constructor(
         val replaced = service.getCustomer(customerId)
         assertEquals("12월 중순 예산 마감", replaced.memo)
         assertNull(replaced.summary.manager)
+    }
+
+    @Test
+    fun `고객사는 컨택 시작에서 출발하고, 단계를 바꾸면 상태변경 메모가 남으며 단계로 거를 수 있다`() {
+        // given
+        val admin = adminMember()
+        val hanul = service.createCustomer(fields("클래스101", "김하늘"))
+        val yujin = service.createCustomer(fields("리프마케팅", "최유진"))
+
+        // when
+        service.changeStage(hanul, admin, CustomerStage.AWAITING_CONTRACT, "계약서 보냄")
+        service.changeStage(hanul, admin, CustomerStage.AWAITING_CONTRACT, null)
+        noteService.createNote(
+            SalesTimelineNoteTargetType.CUSTOMER,
+            yujin,
+            admin,
+            AdminSalesTimelineNoteCommand(SalesTimelineNoteType.SCHEDULED, LocalDate.of(2099, 2, 1), emptySet(), "재계약 미팅"),
+        )
+
+        // then
+        val detail = service.getCustomer(hanul)
+        assertEquals(CustomerStage.AWAITING_CONTRACT, detail.summary.stage)
+        val note = detail.timelineNotes.single()
+        assertEquals(SalesTimelineNoteType.STAGE_CHANGE, note.type)
+        assertEquals("CONTACT_STARTED" to "AWAITING_CONTRACT", note.fromStage to note.toStage)
+        assertEquals("계약서 보냄", note.content)
+        assertEquals(LocalDate.now(clock), detail.summary.lastContactedDate)
+        assertEquals(
+            listOf(hanul),
+            service.getCustomers(CustomerManagementSearchCondition(stage = CustomerStage.AWAITING_CONTRACT), 0, 10).items.map { it.id },
+        )
+        val yujinItem = service.getCustomers(CustomerManagementSearchCondition(stage = CustomerStage.CONTACT_STARTED), 0, 10).items.single()
+        assertEquals(yujin, yujinItem.id)
+        assertEquals("재계약 미팅", yujinItem.nextScheduledNote?.content)
+        assertEquals(LocalDate.of(2099, 2, 1), yujinItem.lastContactedDate)
+    }
+
+    @Test
+    fun `상세의 광고 계약 건은 진행 중이 아닌 계약까지 모두 준다`() {
+        // given
+        val yujin = service.createCustomer(fields("리프마케팅", "최유진", email = "yujin@$domain"))
+        contract("yujin@$domain", AdvertisementContractStatus.APPROVED, paymentAmount = 5_000_000, title = "승인된 광고")
+        contract("yujin@$domain", AdvertisementContractStatus.NEGOTIATING, title = "협의 중 광고")
+
+        // when
+        val detail = service.getCustomer(yujin)
+
+        // then
+        assertEquals(setOf("승인된 광고", "협의 중 광고"), detail.advertisementContracts.map { it.recruitmentTitle }.toSet())
+        assertEquals(listOf("협의 중 광고"), detail.activeDeals.map { it.recruitmentTitle })
+        assertEquals(5_000_000, detail.advertisementContracts.single { it.status == AdvertisementContractStatus.APPROVED }.paymentAmount)
     }
 
     private fun search(keyword: String): List<Long> =

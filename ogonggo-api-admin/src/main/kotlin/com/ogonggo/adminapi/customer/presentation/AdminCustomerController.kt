@@ -3,16 +3,20 @@ package com.ogonggo.adminapi.customer.presentation
 import com.ogonggo.adminapi.customer.business.AdminCustomerService
 import com.ogonggo.adminapi.customer.presentation.request.AdminCustomerMemberRequest
 import com.ogonggo.adminapi.customer.presentation.request.AdminCustomerRequest
+import com.ogonggo.adminapi.customer.presentation.request.AdminCustomerStageRequest
 import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerDetailResponse
 import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerFilterCountResponse
 import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerSummaryResponse
 import com.ogonggo.adminapi.response.PageResponse
 import com.ogonggo.adminapi.response.SuccessResponse
 import com.ogonggo.core.customer.domain.CustomerManagementSearchCondition
+import com.ogonggo.core.customer.domain.CustomerStage
 import org.springframework.http.ResponseEntity
+import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.validation.annotation.Validated
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
@@ -36,6 +40,7 @@ class AdminCustomerController(
         @RequestParam(name = "managerUserId", required = false) managerUserId: Long?,
         @RequestParam(name = "joined", required = false) joined: Boolean?,
         @RequestParam(name = "hasActiveDeal", required = false) hasActiveDeal: Boolean?,
+        @RequestParam(name = "stage", required = false) stage: CustomerStage?,
     ): ResponseEntity<SuccessResponse<PageResponse<AdminCustomerSummaryResponse>>> {
         val result = adminCustomerService.getCustomers(
             condition = CustomerManagementSearchCondition(
@@ -43,6 +48,7 @@ class AdminCustomerController(
                 managerUserId = managerUserId,
                 joined = joined,
                 hasActiveDeal = hasActiveDeal,
+                stage = stage,
             ),
             page = page - 1,
             size = size,
@@ -89,6 +95,17 @@ class AdminCustomerController(
         @RequestBody request: AdminCustomerRequest,
     ): ResponseEntity<SuccessResponse<AdminCustomerDetailResponse>> {
         adminCustomerService.replaceCustomer(customerId, request.toFields())
+        return SuccessResponse.ok(AdminCustomerDetailResponse.from(adminCustomerService.getCustomer(customerId)))
+    }
+
+    /** 단계 변경이 커밋된 뒤의 고객사를 다시 읽어 응답한다. */
+    @PatchMapping("/{customerId}/stage")
+    override fun changeStage(
+        @AuthenticationPrincipal adminUserId: Long,
+        @PathVariable("customerId") customerId: Long,
+        @RequestBody request: AdminCustomerStageRequest,
+    ): ResponseEntity<SuccessResponse<AdminCustomerDetailResponse>> {
+        adminCustomerService.changeStage(customerId, adminUserId, request.stage, request.contentOrNull())
         return SuccessResponse.ok(AdminCustomerDetailResponse.from(adminCustomerService.getCustomer(customerId)))
     }
 

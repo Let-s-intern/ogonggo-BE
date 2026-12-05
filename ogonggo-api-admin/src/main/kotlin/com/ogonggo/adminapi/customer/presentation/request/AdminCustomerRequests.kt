@@ -2,6 +2,7 @@ package com.ogonggo.adminapi.customer.presentation.request
 
 import com.ogonggo.core.customer.domain.CustomerCategory
 import com.ogonggo.core.customer.domain.CustomerSource
+import com.ogonggo.core.customer.domain.CustomerStage
 import com.ogonggo.core.customer.implement.dto.CustomerFieldsDto
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.Email
@@ -10,7 +11,7 @@ import jakarta.validation.constraints.Positive
 import jakarta.validation.constraints.Size
 
 /**
- * 고객사 추가·수정 폼. 회사명과 담당자 이름이 필수다. 수정은 통째로 바꾸며 보내지 않거나 비운 선택 값은 지운다.
+ * 고객사 추가·수정 폼. 회사명과 담당자 이름이 필수다. 단계는 받지 않는다(추가는 컨택 시작, 변경은 단계 변경 API). 수정은 통째로 바꾸며 보내지 않거나 비운 선택 값은 지운다.
  * 같은 회사 사람 추가도 회사명을 채워 이 폼으로 보낸다.
  */
 data class AdminCustomerRequest(
@@ -49,6 +50,16 @@ data class AdminCustomerRequest(
         managerUserId = managerUserId,
         memo = memo.orNullIfBlank(),
     )
+}
+
+/** 단계 변경. 바뀐 단계와 함께 상태변경 메모에 남길 한 줄을 받는다. */
+data class AdminCustomerStageRequest(
+    val stage: CustomerStage,
+    @Schema(description = "상태변경 메모에 남길 내용. 비워도 됩니다.")
+    @field:Size(max = 10_000)
+    val content: String? = null,
+) {
+    fun contentOrNull(): String? = content.orNullIfBlank()
 }
 
 /** 고객사 담당자와 이을 오공고 기업 회원. */

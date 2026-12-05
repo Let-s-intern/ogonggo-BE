@@ -2,6 +2,7 @@ package com.ogonggo.adminapi.saleslead.implement
 
 import com.ogonggo.core.saleslead.domain.SalesLeadContactChannel
 import com.ogonggo.core.saleslead.domain.SalesLeadStage
+import com.ogonggo.core.saleslead.implement.dto.SalesLeadImportNoteDto
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -19,12 +20,12 @@ class SalesLeadCsvParserTest {
     )
 
     @Test
-    fun `양식대로 쓴 행을 리드로 바꾸고 선택지는 화면 라벨과 이름을 모두 받는다`() {
+    fun `양식대로 쓴 행을 리드로 바꾸고, 컨택 기록은 기록 메모로 다음 액션은 예정 메모로 나눈다`() {
         // given
         val csv = """
-            단계,회사명,이름,연락 채널,연락처,다음 액션일,컨택일,컨택 기록
-            미팅·제안,클래스101,김하늘,이메일,hanul@class101.net,2025.11.26,2025/11/20,통화 메모
-            CONTACTED,하이퍼앰,,,,,,
+            단계,회사명,이름,연락 채널,연락처,다음 액션일,다음 액션,컨택일,컨택 기록
+            미팅·제안,클래스101,김하늘,이메일,hanul@class101.net,2025.11.26,미팅 확정,2025/11/20,통화 메모
+            CONTACTED,하이퍼앰,,,,,,,
         """.trimIndent()
 
         // when
@@ -33,23 +34,32 @@ class SalesLeadCsvParserTest {
         // then
         assertEquals(emptyList<String>(), result.errors)
         val (first, second) = result.rows
-        assertEquals(SalesLeadStage.MEETING, first.fields.stage)
+        assertEquals(SalesLeadStage.MEETING, first.stage)
         assertEquals(SalesLeadContactChannel.EMAIL, first.fields.contactChannel)
-        assertEquals(LocalDate.of(2025, 11, 26), first.fields.nextActionDate)
-        assertEquals(LocalDate.of(2025, 11, 20), first.activity?.contactedDate)
-        assertEquals("통화 메모", first.activity?.content)
+        assertEquals(SalesLeadImportNoteDto(LocalDate.of(2025, 11, 20), "통화 메모"), first.record)
+        assertEquals(SalesLeadImportNoteDto(LocalDate.of(2025, 11, 26), "미팅 확정"), first.scheduled)
+        assertNull(first.fields.memo)
         assertEquals("하이퍼앰", second.fields.companyName)
-        assertEquals(SalesLeadStage.CONTACTED, second.fields.stage)
+        assertEquals(SalesLeadStage.CONTACTED, second.stage)
         assertNull(second.fields.name)
-        assertNull(second.activity)
+        assertNull(second.record)
+        assertNull(second.scheduled)
     }
 
     @Test
-    fun `단계를 비우면 발굴이고 컨택일 없는 기록은 올린 날로 둔다`() {
-        val result = parser.parse("회사명,컨택 기록\n와디즈,소개서 요청함\n".toByteArray())
+    fun `단계를 비우면 발굴이고, 컨택일 없는 기록은 올린 날로 두며, 날짜 없는 다음 액션은 메모 끝에 붙인다`() {
+        // given
+        val csv = "회사명,메모,컨택 기록,다음 액션일,다음 액션\n와디즈,기존 메모,소개서 요청함,,제안서 보내기\n하이퍼앰,,,2099-01-05,\n"
 
-        assertEquals(SalesLeadStage.DISCOVERED, result.rows.single().fields.stage)
-        assertEquals(LocalDate.of(2026, 11, 30), result.rows.single().activity?.contactedDate)
+        // when
+        val (wadiz, hyperam) = parser.parse(csv.toByteArray()).rows
+
+        // then
+        assertEquals(SalesLeadStage.DISCOVERED, wadiz.stage)
+        assertEquals(SalesLeadImportNoteDto(LocalDate.of(2026, 11, 30), "소개서 요청함"), wadiz.record)
+        assertNull(wadiz.scheduled)
+        assertEquals("기존 메모\n다음 액션: 제안서 보내기", wadiz.fields.memo)
+        assertEquals(SalesLeadImportNoteDto(LocalDate.of(2099, 1, 5), "다음 액션"), hyperam.scheduled)
     }
 
     @Test

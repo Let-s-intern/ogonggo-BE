@@ -34,6 +34,8 @@ interface AdminCompanyMemberApi {
 
             keyword는 회사명, 담당자 이름, 계정 이메일에서 대소문자를 가리지 않고 부분 일치로 찾습니다.
             joinedFrom·joinedTo는 가입일(YYYY-MM-DD) 범위이며 두 날짜를 모두 포함합니다.
+            managerName·phone·email은 리드·고객사 세일즈 상세에서 연결할 회원을 찾는 값으로, 부분 일치가 아니라 같은 값을 찾습니다.
+            managerName은 공백·대소문자를 빼고, phone은 숫자만 담당자 전화번호와 견주며, email은 로그인 이메일이나 수신 이메일과 대소문자 없이 견줍니다.
             필터는 모두 AND로 묶이고 값을 보내지 않거나 빈 값을 보내면 그 조건을 적용하지 않습니다.
         """,
     )
@@ -54,6 +56,9 @@ interface AdminCompanyMemberApi {
         status: UserStatus?,
         @Parameter(description = "가입일 시작(포함)") joinedFrom: LocalDate?,
         @Parameter(description = "가입일 끝(포함)") joinedTo: LocalDate?,
+        @Parameter(description = "담당자 이름(공백·대소문자 무시, 같은 값)") @Size(max = 100) managerName: String?,
+        @Parameter(description = "담당자 전화번호(숫자만 비교, 같은 값)") @Size(max = 30) phone: String?,
+        @Parameter(description = "로그인 또는 수신 이메일(대소문자 무시, 같은 값)") @Size(max = 255) email: String?,
     ): ResponseEntity<SuccessResponse<PageResponse<AdminCompanyMemberResponse>>>
 
     @Operation(
