@@ -82,4 +82,22 @@ class AdvertisementContractReader internal constructor(
             )
         }
     }
+
+    /** 여러 계약의 상품을 계약별로, 붙인 순서로 준다. 계약에서 뺀 상품은 주지 않고, 상품이 없는 계약은 맵에 없다. */
+    fun readProductsByContractIds(contractIds: Collection<Long>): Map<Long, List<AdvertisementContractProductDto>> {
+        if (contractIds.isEmpty()) return emptyMap()
+        val contractProducts = contractIds.distinct().chunked(CHUNK_SIZE)
+            .flatMap(advertisementContractProductRepository::findAllByContractIdInAndDeletedAtIsNullOrderByIdAsc)
+        val products = advertisementProductReader.readAllByIds(contractProducts.map { it.productId }.distinct())
+        return contractProducts.groupBy({ it.contractId }) {
+            AdvertisementContractProductDto.of(
+                contractProduct = it,
+                product = checkNotNull(products[it.productId]) { "계약에 붙인 광고 상품이 없습니다." },
+            )
+        }
+    }
+
+    private companion object {
+        const val CHUNK_SIZE = 500
+    }
 }

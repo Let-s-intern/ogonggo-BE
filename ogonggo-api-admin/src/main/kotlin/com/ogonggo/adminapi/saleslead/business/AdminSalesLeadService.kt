@@ -1,12 +1,11 @@
 package com.ogonggo.adminapi.saleslead.business
 
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
+import com.ogonggo.adminapi.saleslead.implement.SalesLeadConversionManager
 import com.ogonggo.adminapi.saleslead.implement.SalesLeadCsvParser
 import com.ogonggo.adminapi.saleslead.implement.SalesLeadCustomerFields
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesScheduledNoteResult
 import com.ogonggo.adminapi.salestimelinenote.implement.SalesTimelineNoteResultReader
-import com.ogonggo.core.customer.implement.CustomerAppender
-import com.ogonggo.core.customer.implement.CustomerManager
 import com.ogonggo.core.customer.implement.CustomerReader
 import com.ogonggo.core.error.EntityNotFoundException
 import com.ogonggo.core.saleslead.domain.SalesLead
@@ -24,7 +23,6 @@ import com.ogonggo.core.saleslead.implement.dto.SalesLeadImportNoteDto
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteTargetType
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
 import com.ogonggo.core.salestimelinenote.implement.SalesTimelineNoteAppender
-import com.ogonggo.core.salestimelinenote.implement.SalesTimelineNoteManager
 import com.ogonggo.core.salestimelinenote.implement.SalesTimelineNoteReader
 import com.ogonggo.core.salestimelinenote.implement.dto.SalesTimelineNoteAppendDto
 import com.ogonggo.core.user.domain.UserRole
@@ -46,11 +44,9 @@ class AdminSalesLeadService(
     private val salesLeadCsvParser: SalesLeadCsvParser,
     private val salesTimelineNoteReader: SalesTimelineNoteReader,
     private val salesTimelineNoteAppender: SalesTimelineNoteAppender,
-    private val salesTimelineNoteManager: SalesTimelineNoteManager,
     private val salesTimelineNoteResultReader: SalesTimelineNoteResultReader,
     private val customerReader: CustomerReader,
-    private val customerAppender: CustomerAppender,
-    private val customerManager: CustomerManager,
+    private val salesLeadConversionManager: SalesLeadConversionManager,
     private val userReader: UserReader,
     private val clock: Clock,
 ) {
@@ -185,19 +181,7 @@ class AdminSalesLeadService(
      * 같은 사람이 이미 고객사에 있어도 합치지 않는다.
      */
     @Transactional
-    fun convertToCustomer(salesLeadId: Long): Long {
-        val salesLead = salesLeadReader.readForUpdate(salesLeadId)
-        val customerId = checkNotNull(customerAppender.append(SalesLeadCustomerFields.of(salesLead)).id)
-        salesLeadManager.convert(salesLead, customerId)
-        salesTimelineNoteManager.moveAll(
-            SalesTimelineNoteTargetType.SALES_LEAD,
-            salesLeadId,
-            SalesTimelineNoteTargetType.CUSTOMER,
-            customerId,
-        )
-        salesLeadMemberReader.readLinkedUserId(salesLeadId)?.let { customerManager.linkMember(customerId, it) }
-        return customerId
-    }
+    fun convertToCustomer(salesLeadId: Long): Long = salesLeadConversionManager.convert(salesLeadId)
 
     @Transactional
     fun deleteSalesLead(salesLeadId: Long) {

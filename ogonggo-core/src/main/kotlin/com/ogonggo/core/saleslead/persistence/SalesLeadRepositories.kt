@@ -20,6 +20,8 @@ import org.springframework.stereotype.Repository
 internal interface SalesLeadJpaRepository : JpaRepository<SalesLead, Long> {
     fun findByIdAndDeletedAtIsNullAndCustomerIdIsNull(id: Long): SalesLead?
 
+    fun findAllByDeletedAtIsNullAndCustomerIdIsNullOrderByIdDesc(): List<SalesLead>
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query(
         "select salesLead from SalesLead salesLead " +

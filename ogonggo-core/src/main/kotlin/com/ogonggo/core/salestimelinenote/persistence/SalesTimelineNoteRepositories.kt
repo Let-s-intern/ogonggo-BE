@@ -24,6 +24,11 @@ internal interface SalesTimelineNoteJpaRepository : JpaRepository<SalesTimelineN
     /** 삭제는 멱등해야 하므로 이미 삭제된 메모도 찾는다. */
     fun findByIdAndTargetTypeAndTargetId(id: Long, targetType: SalesTimelineNoteTargetType, targetId: Long): SalesTimelineNote?
 
+    fun findAllByTargetTypeAndTargetIdInAndDeletedAtIsNull(
+        targetType: SalesTimelineNoteTargetType,
+        targetIds: Collection<Long>,
+    ): List<SalesTimelineNote>
+
     /** 대상을 옮길 때는 삭제한 메모도 함께 옮겨 대상과 어긋나는 메모를 남기지 않는다. */
     fun findAllByTargetTypeAndTargetId(targetType: SalesTimelineNoteTargetType, targetId: Long): List<SalesTimelineNote>
 }
