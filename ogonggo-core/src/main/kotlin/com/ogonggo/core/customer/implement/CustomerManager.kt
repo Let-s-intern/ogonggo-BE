@@ -2,6 +2,7 @@ package com.ogonggo.core.customer.implement
 
 import com.ogonggo.core.customer.domain.Customer
 import com.ogonggo.core.customer.domain.CustomerMemberLink
+import com.ogonggo.core.customer.domain.CustomerStage
 import com.ogonggo.core.customer.implement.dto.CustomerFieldsDto
 import com.ogonggo.core.customer.persistence.CustomerJpaRepository
 import com.ogonggo.core.customer.persistence.CustomerMemberLinkJpaRepository
@@ -27,6 +28,13 @@ class CustomerManager internal constructor(
             memo = dto.memo,
         )
         customerRepository.save(customer)
+    }
+
+    /** 단계를 바꾸고 이전 단계를 돌려준다. */
+    fun changeStage(customer: Customer, stage: CustomerStage): CustomerStage {
+        val previous = customer.changeStage(stage)
+        customerRepository.save(customer)
+        return previous
     }
 
     /** 고객사를 지우고 회원 연결도 끊는다. 지운 고객사의 연결은 다시 볼 일이 없다. */

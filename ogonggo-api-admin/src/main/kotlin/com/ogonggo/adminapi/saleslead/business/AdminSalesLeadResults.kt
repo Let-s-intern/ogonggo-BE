@@ -1,7 +1,10 @@
 package com.ogonggo.adminapi.saleslead.business
 
+import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesScheduledNoteResult
+import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesTimelineNoteResult
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
+import com.ogonggo.core.customer.implement.dto.CustomerContractDto
 import com.ogonggo.core.saleslead.domain.SalesLead
-import com.ogonggo.core.saleslead.domain.SalesLeadActivity
 import com.ogonggo.core.saleslead.domain.SalesLeadCategory
 import com.ogonggo.core.saleslead.domain.SalesLeadContactChannel
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
@@ -10,8 +13,6 @@ import com.ogonggo.core.saleslead.domain.SalesLeadSource
 import com.ogonggo.core.saleslead.domain.SalesLeadStage
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadMemberCandidateDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadMemberDto
-import com.ogonggo.core.saleslead.implement.dto.SalesLeadMemberMatchDto
-import com.ogonggo.core.saleslead.implement.dto.SalesLeadPageDto
 import com.ogonggo.core.user.domain.UserStatus
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -22,25 +23,9 @@ data class AdminSalesLeadPageResult(
     val size: Int,
     val totalElements: Long,
     val totalPages: Int,
-) {
-    companion object {
-        internal fun from(result: SalesLeadPageDto): AdminSalesLeadPageResult = AdminSalesLeadPageResult(
-            items = result.salesLeads.map {
-                AdminSalesLeadSummary.from(
-                    salesLead = it,
-                    lastContactedDate = result.lastContactedDates[it.requiredId()],
-                    memberStatus = result.memberStatuses.getValue(it.requiredId()),
-                )
-            },
-            page = result.page,
-            size = result.size,
-            totalElements = result.totalElements,
-            totalPages = result.totalPages,
-        )
-    }
-}
+)
 
-/** 목록 항목. 메모와 컨택 기록은 상세에만 싣는다. */
+/** 목록 항목. 메모와 타임라인은 상세에만 싣는다. */
 data class AdminSalesLeadSummary(
     val id: Long,
     val companyName: String,
@@ -53,10 +38,11 @@ data class AdminSalesLeadSummary(
     val websiteUrl: String?,
     val businessNumber: String?,
     val stage: SalesLeadStage,
-    val nextActionDate: LocalDate?,
-    val nextAction: String?,
-    /** 삭제되지 않은 컨택 기록 중 가장 늦은 날. 기록이 없으면 null이다. */
+    val manager: AdminSalesLeadManagerResult?,
+    /** 타임라인 메모 중 가장 늦은 날짜. 메모가 없으면 null이다. */
     val lastContactedDate: LocalDate?,
+    /** 오늘 이후(당일 포함) 가장 이른 예정 메모. 없으면 null이다. */
+    val nextScheduledNote: AdminSalesScheduledNoteResult?,
     /** 오공고 회원 연결 상태. 목록의 "오공고 가입" 칸이다. */
     val memberStatus: SalesLeadMemberStatus,
     val registeredAt: LocalDateTime,
@@ -65,7 +51,9 @@ data class AdminSalesLeadSummary(
     companion object {
         internal fun from(
             salesLead: SalesLead,
+            managerNames: Map<Long, String?>,
             lastContactedDate: LocalDate?,
+            nextScheduledNote: AdminSalesScheduledNoteResult?,
             memberStatus: SalesLeadMemberStatus,
         ): AdminSalesLeadSummary = AdminSalesLeadSummary(
             id = salesLead.requiredId(),
@@ -79,9 +67,9 @@ data class AdminSalesLeadSummary(
             websiteUrl = salesLead.websiteUrl,
             businessNumber = salesLead.businessNumber,
             stage = salesLead.stage,
-            nextActionDate = salesLead.nextActionDate,
-            nextAction = salesLead.nextAction,
+            manager = salesLead.managerUserId?.let { AdminSalesLeadManagerResult(it, managerNames[it]) },
             lastContactedDate = lastContactedDate,
+            nextScheduledNote = nextScheduledNote,
             memberStatus = memberStatus,
             registeredAt = salesLead.createdAt,
             updatedAt = salesLead.updatedAt,
@@ -89,30 +77,49 @@ data class AdminSalesLeadSummary(
     }
 }
 
+/** 담당 관리자. 프로필이 없으면 이름이 null이다. */
+data class AdminSalesLeadManagerResult(
+    val userId: Long,
+    val name: String?,
+)
+
+/**
+ * 리드 상세(세일즈 상세 모달). 고객사 상세와 칸 이름을 맞췄다.
+ * 이메일·전화는 연락 채널이 이메일·전화일 때 연락처를 옮겨 담는다.
+ */
 data class AdminSalesLeadResult(
     val summary: AdminSalesLeadSummary,
+    val email: String?,
+    val phone: String?,
     val memo: String?,
-    /** 연락한 날이 늦은 순이다. */
-    val activities: List<AdminSalesLeadActivityResult>,
+    /** 날짜가 늦은 순이다. */
+    val timelineNotes: List<AdminSalesTimelineNoteResult>,
+    /** 이 사람의 광고 계약 전부. 등록 역순이다. */
+    val advertisementContracts: List<AdminSalesLeadContractResult>,
     /** 연결한 오공고 기업 회원. 없으면 null이다. */
     val linkedMember: AdminSalesLeadMemberResult?,
     /** 사람 후보. 연결이 있으면 비어 있다. */
     val memberCandidates: List<AdminSalesLeadMemberCandidateResult>,
     /** 사업자등록번호만 같은 회사 후보. 연결이 있으면 비어 있다. */
     val companyCandidates: List<AdminSalesLeadMemberCandidateResult>,
+)
+
+data class AdminSalesLeadContractResult(
+    val contractId: Long,
+    val recruitmentTitle: String,
+    val status: AdvertisementContractStatus,
+    val budgetAmount: Int?,
+    val paymentAmount: Int?,
+    val registeredAt: LocalDateTime,
 ) {
     companion object {
-        internal fun from(
-            salesLead: SalesLead,
-            activities: List<SalesLeadActivity>,
-            memberMatch: SalesLeadMemberMatchDto,
-        ): AdminSalesLeadResult = AdminSalesLeadResult(
-            summary = AdminSalesLeadSummary.from(salesLead, activities.maxOfOrNull { it.contactedDate }, memberMatch.status),
-            memo = salesLead.memo,
-            activities = activities.map(AdminSalesLeadActivityResult::from),
-            linkedMember = memberMatch.linkedMember?.let(AdminSalesLeadMemberResult::from),
-            memberCandidates = memberMatch.candidates.map(AdminSalesLeadMemberCandidateResult::from),
-            companyCandidates = memberMatch.companyCandidates.map(AdminSalesLeadMemberCandidateResult::from),
+        internal fun from(contract: CustomerContractDto): AdminSalesLeadContractResult = AdminSalesLeadContractResult(
+            contractId = contract.contractId,
+            recruitmentTitle = contract.recruitmentTitle,
+            status = contract.status,
+            budgetAmount = contract.budgetAmount,
+            paymentAmount = contract.paymentAmount,
+            registeredAt = contract.registeredAt,
         )
     }
 }
@@ -154,22 +161,6 @@ data class AdminSalesLeadMemberCandidateCountResult(
     val candidate: Int,
     val companyCandidate: Int,
 )
-
-data class AdminSalesLeadActivityResult(
-    val id: Long,
-    val contactedDate: LocalDate,
-    val content: String,
-    val registeredAt: LocalDateTime,
-) {
-    companion object {
-        internal fun from(activity: SalesLeadActivity): AdminSalesLeadActivityResult = AdminSalesLeadActivityResult(
-            id = checkNotNull(activity.id) { "컨택 기록 식별자가 없습니다." },
-            contactedDate = activity.contactedDate,
-            content = activity.content,
-            registeredAt = activity.createdAt,
-        )
-    }
-}
 
 data class AdminSalesLeadStageCountResult(
     val total: Long,

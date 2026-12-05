@@ -6,9 +6,9 @@ import com.ogonggo.core.saleslead.domain.SalesLeadCategory
 import com.ogonggo.core.saleslead.domain.SalesLeadContactChannel
 import com.ogonggo.core.saleslead.domain.SalesLeadSource
 import com.ogonggo.core.saleslead.domain.SalesLeadStage
-import com.ogonggo.core.saleslead.implement.dto.SalesLeadActivityAppendDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadImportDto
+import com.ogonggo.core.saleslead.implement.dto.SalesLeadImportNoteDto
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
@@ -20,6 +20,7 @@ import org.springframework.stereotype.Component
 
 /**
  * 관리자 콘솔이 올린 리드 CSV를 읽어 리드 행으로 바꾼다. 양식은 정해져 있고(열 이름 = 리드 필드) AI로 열을 맞추지 않는다.
+ * 컨택일·컨택 기록은 기록 메모로, 다음 액션일·다음 액션은 예정 메모로 옮긴다(2026-12-05, 양식은 그대로).
  *
  * 하나라도 잘못되면 [SalesLeadCsvParseResult.errors]에 모든 문제를 담는다. 호출하는 쪽은 오류가 있으면 아무것도 넣지 않는다.
  * 되돌리기가 없어 일부만 들어가는 일을 막기 위해서다.
@@ -103,16 +104,23 @@ class SalesLeadCsvParser(
                 category = enumValue<SalesLeadCategory>(CATEGORY),
                 websiteUrl = text(WEBSITE, SalesLead.MAX_WEBSITE_URL_LENGTH),
                 businessNumber = text(BUSINESS_NUMBER, SalesLead.MAX_BUSINESS_NUMBER_LENGTH),
-                stage = enumValue<SalesLeadStage>(STAGE) ?: SalesLeadStage.DISCOVERED,
-                nextActionDate = date(NEXT_ACTION_DATE),
-                nextAction = text(NEXT_ACTION, SalesLead.MAX_NEXT_ACTION_LENGTH),
-                memo = text(MEMO, MAX_TEXT_LENGTH),
+                managerUserId = null,
+                memo = null,
             )
+            val stage = enumValue<SalesLeadStage>(STAGE) ?: SalesLeadStage.DISCOVERED
             // 컨택일만 있고 기록이 없으면 남길 것이 없어 날짜는 버린다.
             val contactedDate = date(CONTACTED_DATE)
-            val activity = text(ACTIVITY, MAX_TEXT_LENGTH)?.let { SalesLeadActivityAppendDto(contactedDate ?: today, it) }
+            val record = text(ACTIVITY, MAX_TEXT_LENGTH)?.let { SalesLeadImportNoteDto(contactedDate ?: today, it) }
+            // 다음 액션일이 있으면 예정 메모로 옮기고, 날짜 없이 내용만 있으면 메모 끝에 붙인다.
+            val nextActionDate = date(NEXT_ACTION_DATE)
+            val nextAction = text(NEXT_ACTION, MAX_TEXT_LENGTH)
+            val scheduled = nextActionDate?.let { SalesLeadImportNoteDto(it, nextAction ?: DEFAULT_NEXT_ACTION) }
+            val memo = listOfNotNull(
+                text(MEMO, MAX_TEXT_LENGTH),
+                nextAction?.takeIf { nextActionDate == null }?.let { "$NEXT_ACTION: $it" },
+            ).joinToString("\n").takeIf { it.isNotEmpty() }
 
-            return if (failed) null else SalesLeadImportDto(fields, activity)
+            return if (failed) null else SalesLeadImportDto(fields.copy(memo = memo), stage, record, scheduled)
         }
 
         private fun raw(column: String): String? {
@@ -180,6 +188,9 @@ class SalesLeadCsvParser(
         const val MEMO = "메모"
         const val CONTACTED_DATE = "컨택일"
         const val ACTIVITY = "컨택 기록"
+
+        /** 다음 액션일만 있고 내용이 없을 때의 예정 메모 내용. */
+        const val DEFAULT_NEXT_ACTION = "다음 액션"
 
         /** 양식의 열. 순서는 자유다. */
         val COLUMNS: List<String> = listOf(

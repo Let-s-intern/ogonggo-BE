@@ -33,9 +33,16 @@ class AdminCompanyMemberController(
         joinedFrom: LocalDate?,
         @RequestParam(name = "joinedTo", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
         joinedTo: LocalDate?,
+        @RequestParam(name = "managerName", required = false) managerName: String?,
+        @RequestParam(name = "phone", required = false) phone: String?,
+        @RequestParam(name = "email", required = false) email: String?,
     ): ResponseEntity<SuccessResponse<PageResponse<AdminCompanyMemberResponse>>> {
         val result = adminMemberService.getCompanyMembers(
-            condition = memberSearchCondition(keyword, status, joinedFrom, joinedTo),
+            condition = memberSearchCondition(keyword, status, joinedFrom, joinedTo).copy(
+                managerName = managerName?.takeIf { it.isNotBlank() },
+                phoneDigits = phone?.filter(Char::isDigit)?.takeIf { it.isNotEmpty() },
+                email = email?.takeIf { it.isNotBlank() },
+            ),
             page = page - 1,
             size = size,
         )

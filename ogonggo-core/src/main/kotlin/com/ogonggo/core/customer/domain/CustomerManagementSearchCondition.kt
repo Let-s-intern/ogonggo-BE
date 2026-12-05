@@ -10,4 +10,6 @@ data class CustomerManagementSearchCondition(
     val joined: Boolean? = null,
     /** 진행 중인 광고 계약(딜)이 있는지. */
     val hasActiveDeal: Boolean? = null,
+    /** 영업 단계. */
+    val stage: CustomerStage? = null,
 )

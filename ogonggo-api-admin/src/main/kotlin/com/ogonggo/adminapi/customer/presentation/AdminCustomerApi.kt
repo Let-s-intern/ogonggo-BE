@@ -3,13 +3,16 @@ package com.ogonggo.adminapi.customer.presentation
 import com.ogonggo.adminapi.config.ADMIN_BEARER_AUTH_SCHEME
 import com.ogonggo.adminapi.customer.presentation.request.AdminCustomerMemberRequest
 import com.ogonggo.adminapi.customer.presentation.request.AdminCustomerRequest
+import com.ogonggo.adminapi.customer.presentation.request.AdminCustomerStageRequest
 import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerDetailResponse
 import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerFilterCountResponse
 import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerSummaryResponse
 import com.ogonggo.adminapi.response.ErrorResponse
 import com.ogonggo.adminapi.response.PageResponse
 import com.ogonggo.adminapi.response.SuccessResponse
+import com.ogonggo.core.customer.domain.CustomerStage
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
@@ -35,7 +38,8 @@ interface AdminCustomerApi {
         description = """
             삭제되지 않은 고객사 담당자를 등록 역순으로 반환합니다. 한 항목이 담당자 한 명입니다.
             keyword는 회사명·이름·이메일에서 대소문자를 가리지 않고 부분 일치로 찾고, 숫자·하이픈·공백만인 검색어는 전화번호도 숫자만 견줍니다.
-            joined·hasActiveDeal은 조회할 때 센 오공고 가입·진행 중 딜로 거릅니다.
+            joined·hasActiveDeal은 조회할 때 센 오공고 가입·진행 중 딜로 거릅니다. stage는 고객사 단계로 거릅니다.
+            lastContactedDate는 타임라인 메모 중 가장 늦은 날짜이고, nextScheduledNote는 오늘 이후 가장 이른 예정 메모입니다.
         """,
     )
     @ApiResponses(
@@ -55,6 +59,7 @@ interface AdminCustomerApi {
         @Positive managerUserId: Long?,
         joined: Boolean?,
         hasActiveDeal: Boolean?,
+        stage: CustomerStage?,
     ): ResponseEntity<SuccessResponse<PageResponse<AdminCustomerSummaryResponse>>>
 
     @Operation(
@@ -70,7 +75,7 @@ interface AdminCustomerApi {
     @Operation(
         operationId = "getCustomer",
         summary = "고객사 상세 조회",
-        description = "고정 메모, 진행 중 딜, 오공고 회원 연결·후보, 같은 회사 담당자를 함께 반환합니다.",
+        description = "세일즈 상세 모달입니다. 고정 메모, 타임라인 메모(날짜가 늦은 순), 광고 계약 전부와 진행 중 딜, 오공고 회원 연결·후보, 같은 회사 담당자를 함께 반환합니다.",
     )
     @ApiResponses(
         value = [
@@ -89,7 +94,7 @@ interface AdminCustomerApi {
     @Operation(
         operationId = "createCustomer",
         summary = "고객사 추가",
-        description = "등록한 고객사 상세를 반환합니다. 같은 회사 사람 추가도 회사명을 채워 이 API로 합니다. 중복은 막지 않습니다.",
+        description = "등록한 고객사 상세를 반환합니다. 단계는 컨택 시작(CONTACT_STARTED)입니다. 같은 회사 사람 추가도 회사명을 채워 이 API로 합니다. 중복은 막지 않습니다.",
     )
     @ApiResponses(
         value = [
@@ -128,6 +133,36 @@ interface AdminCustomerApi {
     fun replaceCustomer(
         @Positive customerId: Long,
         @Valid request: AdminCustomerRequest,
+    ): ResponseEntity<SuccessResponse<AdminCustomerDetailResponse>>
+
+    @Operation(
+        operationId = "changeCustomerStage",
+        summary = "고객사 단계 변경",
+        description = """
+            단계를 바꾸고 오늘 날짜의 상태변경 메모(STAGE_CHANGE, 이전·이후 단계)를 타임라인에 남깁니다. 작성자는 로그인한 관리자입니다.
+            content는 그 메모에 남길 한 줄이며 비워도 됩니다. 단계 사이에 정해진 순서는 없습니다.
+            이미 그 단계면 아무것도 바꾸지 않고 메모도 남기지 않습니다. 고객사 상세를 반환합니다.
+        """,
+    )
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "200", description = "변경 성공", useReturnTypeSchema = true),
+            ApiResponse(
+                responseCode = "400",
+                description = "BAD_REQUEST: 단계가 없거나 내용이 길이를 넘었습니다.",
+                content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+            ),
+            ApiResponse(
+                responseCode = "404",
+                description = CUSTOMER_NOT_FOUND_DESCRIPTION,
+                content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+            ),
+        ],
+    )
+    fun changeStage(
+        @Parameter(hidden = true) adminUserId: Long,
+        @Positive customerId: Long,
+        @Valid request: AdminCustomerStageRequest,
     ): ResponseEntity<SuccessResponse<AdminCustomerDetailResponse>>
 
     @Operation(

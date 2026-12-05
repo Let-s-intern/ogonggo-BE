@@ -42,6 +42,12 @@ class SalesLeadMemberReader internal constructor(
         )
     }
 
+    /** 연결한 기업 회원 식별자. 연결이 없으면 null이다. 고객사로 보낼 때 연결을 옮긴다. */
+    fun readLinkedUserId(salesLeadId: Long): Long? =
+        salesLeadMemberLinkRepository.findAllBySalesLeadId(salesLeadId)
+            .firstOrNull { it.status == SalesLeadMemberLinkStatus.LINKED }
+            ?.userId
+
     private fun statusesOf(keys: List<SalesLeadMatchKey>): Map<Long, SalesLeadMemberStatus> {
         if (keys.isEmpty()) return emptyMap()
         val members = salesLeadMemberQueryRepository.findAllCompanyMembers()
