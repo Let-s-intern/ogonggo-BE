@@ -395,6 +395,17 @@ CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. �
 - 필터 칩 `GET /api/v1/admin/customers/filter-counts`는 `{ "total": 18, "joined": 11, "notJoined": 7, "activeDeal": 6 }`이고 목록과 같은 `keyword`·`managerUserId`를 받습니다.
 - 세일즈 상세·추가·수정·회원 연결·단계 변경 응답은 같은 모양이며 `targetType`(`CUSTOMER`), `memo`(고정 메모), `activeDeals`(등록 역순), `advertisementContracts`(모든 상태의 이 사람 계약, 등록 역순), `timelineNotes`, `linkedMember`, `memberCandidates`(`{ member, reasons }`, 연결이 있으면 빈 배열), `sameCompanyCustomers`(`{ id, name, title }`, 등록 역순)를 더합니다. 후보 근거 `reasons`는 `EMAIL`·`NAME_AND_COMPANY`·`EMAIL_DOMAIN`(`CustomerMemberMatchReason`)입니다.
 
+### 세일즈 보드
+
+관리자 콘솔 세일즈 보드(결정일: 2026-12-05, LC-3684 / 리뷰 상태: 팀 리뷰 필요). 경로와 상태 코드는 [REST API 설계의 세일즈 보드](rest-api-design.md#세일즈-보드)에 있습니다.
+
+- 카드 목록 `GET /api/v1/admin/sales-board/cards`는 `PageResponse`가 아니라 `{ total, columns, cards }`입니다. 칸반이 칸마다 모든 카드를 한 번에 그려야 해서 쪽을 나누지 않습니다. `columns`는 고객사 단계 6개를 정의 순서로 모두 담고 `{ stage, count, amount }`이며 카드가 없는 칸도 0입니다. `amount`는 그 칸 카드의 `contract.amount` 합(원)입니다. `cards`는 마지막 컨택일이 늦은 순(없으면 뒤), 같으면 등록 역순이며 프런트가 칸별로 나눠 그립니다. 목록 보기도 같은 응답을 씁니다.
+- 카드는 `{ targetType, id, companyName, name, title, stage, leadStage, source, category, manager, memberLinked, latestNote, recordCount, lastContactedDate, scheduledNote, stageEnteredDate, contract, registeredAt }`입니다. 리드 카드는 `stage`가 `CONTACT_STARTED`, `leadStage`가 리드 단계이고 고객사 카드는 `leadStage`가 `null`입니다. 리드의 `source`·`category`는 이름이 같은 고객사 값으로 줍니다. `memberLinked`는 오공고 회원 연결이 있는지입니다.
+- `latestNote`(`{ id, type, date, content }`)는 가장 늦은 메모, `recordCount`는 화면의 "컨택 N회"로 기록 메모 수, `lastContactedDate`는 [영업 리드](#영업-리드)와 같은 규칙입니다. `scheduledNote`(`{ id, date, content, overdue }`)는 오늘 이후(당일 포함) 가장 이른 예정이고, 없으면 가장 최근에 지난 예정을 `overdue: true`로 줍니다. 화면의 "팔로업 n일 지남"은 프런트가 날짜로 셉니다. `stageEnteredDate`는 고객사가 지금 단계로 옮긴 마지막 상태변경 메모의 날짜이고 없거나 리드면 등록일입니다.
+- `contract`는 그 사람의 계약([고객사](#고객사)의 사람 기준) 중 반려가 아닌 가장 최근 계약이고 없으면 `null`입니다. `{ contractId, recruitmentTitle, status, source, amount, amountConfirmed, startDate, endDate, productCount, endedProductCount }`이며 `amount`는 결제 금액, 없으면 예산 금액이고 `amountConfirmed`는 결제 금액인지(화면의 완료·예정)입니다. 기간은 계약 상품 게시 기간 중 가장 이른 시작·가장 늦은 종료, `endedProductCount`는 종료일이 오늘보다 앞인 상품 수(화면의 "광고 항목 n/m 완료")입니다. `source`(`APPLICATION_FORM` 광고 신청·`COMPANY_POSTING` 비즈니스 공고 등록)로 화면의 신청 경로 배지를 그립니다.
+- 카드 옮기기는 200과 옮긴 뒤의 카드 하나입니다. 리드를 고객사로 보냈으면 `targetType`이 `CUSTOMER`이고 `id`가 새 고객사입니다.
+- 캘린더 `GET /api/v1/admin/sales-board/calendar`는 `{ notes, advertisementPeriods }`입니다. `notes`는 기간 안의 예정·상태변경 메모를 날짜 순으로 담고 `{ id, type, date, content, fromStage, toStage, overdue, card }`입니다. `overdue`는 오늘보다 앞 날짜의 예정만 `true`입니다. `advertisementPeriods`는 반려가 아닌 계약의 상품 중 게시 기간이 조회 기간과 겹치는 것을 시작일 순으로 담고 `{ contractId, contractProductId, productName, recruitmentTitle, contractStatus, startDate, endDate, card }`입니다. `card`는 `{ targetType, id, companyName, name, stage }`로 누르면 세일즈 상세를 엽니다.
+
 ### 광고 성과 리포트 CSV
 
 `.../products/{contractProductId}/report.csv`(사용자·관리자)는 성공 응답 봉투 없이 `text/csv; charset=UTF-8` 본문을 돌려줍니다. 엑셀이 UTF-8로 열도록 맨 앞에 BOM을 붙이고 `Content-Disposition: attachment`로 내려받게 합니다. 파일 다운로드라 JSON으로 감싸면 브라우저가 그대로 저장할 수 없기 때문입니다. 오류는 다른 API와 같은 JSON 오류 응답입니다(결정일: 2026-11-19, LC-3647 / 리뷰 상태: 팀 리뷰 필요). 경로와 상태 코드는 [REST API 설계의 광고 성과 리포트](rest-api-design.md#광고-성과-리포트)에 있습니다.

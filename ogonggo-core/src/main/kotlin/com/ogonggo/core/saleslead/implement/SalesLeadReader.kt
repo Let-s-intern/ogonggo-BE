@@ -34,6 +34,9 @@ class SalesLeadReader internal constructor(
         salesLeadRepository.findIncludingDeletedByIdForUpdate(salesLeadId)
             ?: throw EntityNotFoundException(SalesLeadErrorCode.SALES_LEAD_NOT_FOUND)
 
+    /** 삭제되지 않고 고객사로 보내지 않은 리드 전부를 등록 역순으로 준다. 세일즈 보드가 쪽을 나누지 않고 쓴다. */
+    fun readAllActive(): List<SalesLead> = salesLeadRepository.findAllByDeletedAtIsNullAndCustomerIdIsNullOrderByIdDesc()
+
     fun readManagementPage(condition: SalesLeadManagementSearchCondition, page: Int, size: Int): SalesLeadPageDto {
         validatePageRequest(page, size)
         val pageable = PageRequest.of(page, size)

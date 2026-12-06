@@ -7,6 +7,7 @@ import com.ogonggo.core.customer.domain.CustomerManagementSearchCondition
 import com.ogonggo.core.customer.domain.CustomerMemberMatcher
 import com.ogonggo.core.customer.error.CustomerErrorCode
 import com.ogonggo.core.customer.implement.dto.CustomerContractDto
+import com.ogonggo.core.customer.implement.dto.CustomerContractOwnerDto
 import com.ogonggo.core.customer.implement.dto.CustomerDetailDto
 import com.ogonggo.core.customer.implement.dto.CustomerFilterCountDto
 import com.ogonggo.core.customer.implement.dto.CustomerMemberCandidateDto
@@ -101,6 +102,22 @@ class CustomerReader internal constructor(
         val normalizedEmail = email?.let(CompanyIdentity::normalizeEmail)
         return customerQueryRepository.findContracts(listOfNotNull(normalizedEmail), listOfNotNull(linkedUserId))
             .filter { CustomerMemberMatcher.isOwnContract(normalizedEmail, linkedUserId, it.email, it.userId) }
+    }
+
+    /** 조건에 맞는 고객사 전부를 등록 역순으로 센 값과 함께 준다. 세일즈 보드가 쪽을 나누지 않고 쓴다. */
+    fun readOverviews(condition: CustomerManagementSearchCondition): List<CustomerOverviewDto> =
+        overviewsOf(readSearched(condition))
+
+    /** 여러 사람의 광고 계약을 한 번에 읽어 넘긴 순서대로 준다. 사람마다 [readPersonContracts]와 같은 규칙이다. */
+    fun readPeopleContracts(owners: List<CustomerContractOwnerDto>): List<List<CustomerContractDto>> {
+        val normalized = owners.map { CustomerContractOwnerDto(it.email?.let(CompanyIdentity::normalizeEmail), it.linkedUserId) }
+        val contracts = customerQueryRepository.findContracts(
+            lowercaseEmails = normalized.mapNotNull { it.email }.distinct(),
+            userIds = normalized.mapNotNull { it.linkedUserId }.distinct(),
+        )
+        return normalized.map { owner ->
+            contracts.filter { CustomerMemberMatcher.isOwnContract(owner.email, owner.linkedUserId, it.email, it.userId) }
+        }
     }
 
     private fun readSearched(condition: CustomerManagementSearchCondition): List<Customer> {
