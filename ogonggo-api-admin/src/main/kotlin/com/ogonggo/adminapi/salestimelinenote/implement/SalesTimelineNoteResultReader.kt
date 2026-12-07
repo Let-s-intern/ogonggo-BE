@@ -1,7 +1,6 @@
 package com.ogonggo.adminapi.salestimelinenote.implement
 
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesTimelineNoteResult
-import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteTargetType
 import com.ogonggo.core.salestimelinenote.implement.SalesTimelineNoteReader
 import com.ogonggo.core.user.implement.UserProfileReader
 import org.springframework.stereotype.Component
@@ -14,8 +13,8 @@ class SalesTimelineNoteResultReader(
 ) {
 
     /** 날짜가 늦은 순, 같은 날은 나중에 쓴 것부터다. */
-    fun readAll(targetType: SalesTimelineNoteTargetType, targetId: Long): List<AdminSalesTimelineNoteResult> {
-        val notes = salesTimelineNoteReader.readAll(targetType, targetId)
+    fun readAll(salesLeadId: Long): List<AdminSalesTimelineNoteResult> {
+        val notes = salesTimelineNoteReader.readAll(salesLeadId)
         val authorNames = readAdminNames(notes.mapNotNull { it.authorUserId })
         return notes.map { AdminSalesTimelineNoteResult.from(it, authorNames) }
     }

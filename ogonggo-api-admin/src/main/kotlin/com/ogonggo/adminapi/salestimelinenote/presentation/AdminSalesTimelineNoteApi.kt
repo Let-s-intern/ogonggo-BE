@@ -32,14 +32,14 @@ private const val NOTE_BAD_REQUEST = "BAD_REQUEST: 기록·예정인데 내용�
 @SecurityRequirement(name = ADMIN_BEARER_AUTH_SCHEME)
 interface AdminSalesTimelineNoteApi {
 
-    @Operation(operationId = "createSalesLeadTimelineNote", summary = "리드 타임라인 메모 추가", description = CREATE_DESCRIPTION)
+    @Operation(operationId = "createSalesLeadTimelineNote", summary = "리드·고객사 타임라인 메모 추가", description = CREATE_DESCRIPTION)
     @ApiResponses(
         value = [
             ApiResponse(responseCode = "201", description = "추가 성공", useReturnTypeSchema = true),
             ApiResponse(responseCode = "400", description = NOTE_BAD_REQUEST, content = [Content(schema = Schema(implementation = ErrorResponse::class))]),
             ApiResponse(
                 responseCode = "404",
-                description = "SALES_LEAD_NOT_FOUND: 리드가 없거나 고객사로 보냈습니다.",
+                description = "SALES_LEAD_NOT_FOUND: 리드·고객사가 없거나 삭제했습니다.",
                 content = [Content(schema = Schema(implementation = ErrorResponse::class))],
             ),
         ],
@@ -50,14 +50,14 @@ interface AdminSalesTimelineNoteApi {
         @Valid request: AdminSalesTimelineNoteRequest,
     ): ResponseEntity<SuccessResponse<AdminSalesTimelineNoteResponse>>
 
-    @Operation(operationId = "replaceSalesLeadTimelineNote", summary = "리드 타임라인 메모 수정", description = REPLACE_DESCRIPTION)
+    @Operation(operationId = "replaceSalesLeadTimelineNote", summary = "리드·고객사 타임라인 메모 수정", description = REPLACE_DESCRIPTION)
     @ApiResponses(
         value = [
             ApiResponse(responseCode = "200", description = "수정 성공", useReturnTypeSchema = true),
             ApiResponse(responseCode = "400", description = NOTE_BAD_REQUEST, content = [Content(schema = Schema(implementation = ErrorResponse::class))]),
             ApiResponse(
                 responseCode = "404",
-                description = "SALES_LEAD_NOT_FOUND 또는 SALES_TIMELINE_NOTE_NOT_FOUND: 리드가 없거나, 삭제했거나 다른 대상의 메모입니다.",
+                description = "SALES_LEAD_NOT_FOUND 또는 SALES_TIMELINE_NOTE_NOT_FOUND: 리드·고객사가 없거나, 삭제했거나 다른 대상의 메모입니다.",
                 content = [Content(schema = Schema(implementation = ErrorResponse::class))],
             ),
         ],
@@ -68,71 +68,19 @@ interface AdminSalesTimelineNoteApi {
         @Valid request: AdminSalesTimelineNoteRequest,
     ): ResponseEntity<SuccessResponse<AdminSalesTimelineNoteResponse>>
 
-    @Operation(operationId = "deleteSalesLeadTimelineNote", summary = "리드 타임라인 메모 삭제", description = DELETE_DESCRIPTION)
+    @Operation(operationId = "deleteSalesLeadTimelineNote", summary = "리드·고객사 타임라인 메모 삭제", description = DELETE_DESCRIPTION)
     @ApiResponses(
         value = [
             ApiResponse(responseCode = "200", description = "삭제 성공", useReturnTypeSchema = true),
             ApiResponse(
                 responseCode = "404",
-                description = "SALES_LEAD_NOT_FOUND 또는 SALES_TIMELINE_NOTE_NOT_FOUND: 리드가 없거나 다른 대상의 메모입니다.",
+                description = "SALES_LEAD_NOT_FOUND 또는 SALES_TIMELINE_NOTE_NOT_FOUND: 리드·고객사가 없거나 다른 대상의 메모입니다.",
                 content = [Content(schema = Schema(implementation = ErrorResponse::class))],
             ),
         ],
     )
     fun deleteSalesLeadNote(
         @Positive salesLeadId: Long,
-        @Positive noteId: Long,
-    ): ResponseEntity<SuccessResponse<Unit>>
-
-    @Operation(operationId = "createCustomerTimelineNote", summary = "고객사 타임라인 메모 추가", description = CREATE_DESCRIPTION)
-    @ApiResponses(
-        value = [
-            ApiResponse(responseCode = "201", description = "추가 성공", useReturnTypeSchema = true),
-            ApiResponse(responseCode = "400", description = NOTE_BAD_REQUEST, content = [Content(schema = Schema(implementation = ErrorResponse::class))]),
-            ApiResponse(
-                responseCode = "404",
-                description = "CUSTOMER_NOT_FOUND: 고객사를 찾을 수 없습니다.",
-                content = [Content(schema = Schema(implementation = ErrorResponse::class))],
-            ),
-        ],
-    )
-    fun createCustomerNote(
-        @Parameter(hidden = true) adminUserId: Long,
-        @Positive customerId: Long,
-        @Valid request: AdminSalesTimelineNoteRequest,
-    ): ResponseEntity<SuccessResponse<AdminSalesTimelineNoteResponse>>
-
-    @Operation(operationId = "replaceCustomerTimelineNote", summary = "고객사 타임라인 메모 수정", description = REPLACE_DESCRIPTION)
-    @ApiResponses(
-        value = [
-            ApiResponse(responseCode = "200", description = "수정 성공", useReturnTypeSchema = true),
-            ApiResponse(responseCode = "400", description = NOTE_BAD_REQUEST, content = [Content(schema = Schema(implementation = ErrorResponse::class))]),
-            ApiResponse(
-                responseCode = "404",
-                description = "CUSTOMER_NOT_FOUND 또는 SALES_TIMELINE_NOTE_NOT_FOUND: 고객사가 없거나, 삭제했거나 다른 대상의 메모입니다.",
-                content = [Content(schema = Schema(implementation = ErrorResponse::class))],
-            ),
-        ],
-    )
-    fun replaceCustomerNote(
-        @Positive customerId: Long,
-        @Positive noteId: Long,
-        @Valid request: AdminSalesTimelineNoteRequest,
-    ): ResponseEntity<SuccessResponse<AdminSalesTimelineNoteResponse>>
-
-    @Operation(operationId = "deleteCustomerTimelineNote", summary = "고객사 타임라인 메모 삭제", description = DELETE_DESCRIPTION)
-    @ApiResponses(
-        value = [
-            ApiResponse(responseCode = "200", description = "삭제 성공", useReturnTypeSchema = true),
-            ApiResponse(
-                responseCode = "404",
-                description = "CUSTOMER_NOT_FOUND 또는 SALES_TIMELINE_NOTE_NOT_FOUND: 고객사가 없거나 다른 대상의 메모입니다.",
-                content = [Content(schema = Schema(implementation = ErrorResponse::class))],
-            ),
-        ],
-    )
-    fun deleteCustomerNote(
-        @Positive customerId: Long,
         @Positive noteId: Long,
     ): ResponseEntity<SuccessResponse<Unit>>
 }

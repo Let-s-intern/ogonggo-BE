@@ -14,7 +14,7 @@ data class AdminSalesTimelineNoteResult(
     /** enum 정의 순서다. */
     val channels: List<SalesTimelineNoteChannel>,
     val content: String?,
-    /** 상태변경 메모의 이전 단계 이름. 리드면 리드 단계, 고객사면 고객사 단계다. */
+    /** 상태변경 메모의 이전 단계 이름. 바꿀 때 단계 옵션의 이름 글자다. */
     val fromStage: String?,
     val toStage: String?,
     /** 작성한 관리자. 컨택 기록에서 옮긴 메모는 null이다. */

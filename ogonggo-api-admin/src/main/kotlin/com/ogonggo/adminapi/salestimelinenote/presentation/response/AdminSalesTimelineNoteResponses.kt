@@ -19,7 +19,7 @@ data class AdminSalesTimelineNoteResponse(
     val channels: List<SalesTimelineNoteChannel>,
     @Schema(description = "내용. 상태변경 메모는 null일 수 있습니다.")
     val content: String?,
-    @Schema(description = "상태변경 메모의 이전 단계 이름. 리드면 SalesLeadStage, 고객사면 CustomerStage 값입니다. 리드에서 보낸 고객사에는 리드 단계 이름이 남아 있을 수 있습니다.")
+    @Schema(description = "상태변경 메모의 이전 단계 이름. 바꿀 때 단계 옵션의 이름 글자이며, 옵션 이름을 바꿔도 옛 메모는 그대로입니다. 옛 메모에는 예전 단계 enum 이름이 남아 있을 수 있습니다.")
     val fromStage: String?,
     @Schema(description = "상태변경 메모의 바뀐 단계 이름")
     val toStage: String?,
