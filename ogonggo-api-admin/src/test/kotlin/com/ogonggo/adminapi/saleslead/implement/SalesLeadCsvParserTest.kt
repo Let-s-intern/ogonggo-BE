@@ -1,6 +1,7 @@
 package com.ogonggo.adminapi.saleslead.implement
 
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
+import com.ogonggo.core.saleslead.implement.dto.SalesLeadContactDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadImportNoteDto
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -35,6 +36,8 @@ class SalesLeadCsvParserTest {
         val (first, second) = result.rows
         assertEquals(MEETING, first.stageOptionId)
         assertEquals(SalesLeadKind.LEAD, first.kind)
+        assertEquals(SalesLeadContactDto(EMAIL_CHANNEL, "hanul@class101.net"), first.contact)
+        assertNull(second.contact)
         assertEquals(SalesLeadImportNoteDto(LocalDate.of(2025, 11, 20), "통화 메모"), first.record)
         assertEquals(SalesLeadImportNoteDto(LocalDate.of(2025, 11, 26), "미팅 확정"), first.scheduled)
         assertNull(first.fields.memo)
@@ -92,7 +95,7 @@ class SalesLeadCsvParserTest {
         val row = parse(csv.toByteArray()).rows.single()
 
         // then
-        assertEquals("hanul@class101.net", row.fields.contact)
+        assertEquals(SalesLeadContactDto(EMAIL_CHANNEL, "hanul@class101.net"), row.contact)
         assertNull(row.fields.email)
         assertNull(row.fields.phone)
         assertEquals(SalesLeadKind.LEAD, row.kind)
@@ -151,9 +154,9 @@ class SalesLeadCsvParserTest {
     }
 
     @Test
-    fun `첫 연락 수단·연락 채널의 없는 이름과 예전 enum 이름은 고를 수 있는 이름을 담아 행 오류다`() {
+    fun `첫 연락 수단·추가 연락수단의 없는 이름과 예전 enum 이름은 고를 수 있는 이름을 담아 행 오류다`() {
         // given
-        val csv = "회사명,출처,연락 채널\n클래스101,COLD_EMAIL,EMAIL\n와디즈,전시회,팩스\n"
+        val csv = "회사명,출처,연락 채널,연락처\n클래스101,COLD_EMAIL,EMAIL,a\n와디즈,전시회,팩스,b\n"
 
         // when
         val result = parse(csv.toByteArray())
@@ -162,13 +165,38 @@ class SalesLeadCsvParserTest {
         assertTrue(result.rows.isEmpty())
         assertEquals(
             listOf(
-                "2행 연락 채널: 'EMAIL'은(는) 없는 연락 채널입니다. (이메일, 링크드인)",
+                "2행 추가 연락수단: 'EMAIL'은(는) 없는 추가 연락수단입니다. (이메일, 링크드인, 기타)",
                 "2행 첫 연락 수단: 'COLD_EMAIL'은(는) 없는 첫 연락 수단입니다. (콜드 메일, 콜드콜)",
-                "3행 연락 채널: '팩스'은(는) 없는 연락 채널입니다. (이메일, 링크드인)",
+                "3행 추가 연락수단: '팩스'은(는) 없는 추가 연락수단입니다. (이메일, 링크드인, 기타)",
                 "3행 첫 연락 수단: '전시회'은(는) 없는 첫 연락 수단입니다. (콜드 메일, 콜드콜)",
             ),
             result.errors,
         )
+    }
+
+    @Test
+    fun `추가 연락수단·추가 연락처는 한 줄로 읽고, 종류가 비면 기타이며 종류만 있고 값이 없으면 버린다`() {
+        // given
+        val csv = "회사명,추가 연락수단,추가 연락처\n클래스101,링크드인, linkedin.com/in/hanul \n와디즈,,doyoon\n셀리맥스,링크드인,\n하이퍼앰,없는 종류,\n"
+
+        // when
+        val result = parse(csv.toByteArray())
+
+        // then
+        assertEquals(emptyList<String>(), result.errors)
+        assertEquals(
+            listOf(SalesLeadContactDto(LINKEDIN_CHANNEL, "linkedin.com/in/hanul"), SalesLeadContactDto(ETC_CHANNEL, "doyoon"), null, null),
+            result.rows.map { it.contact },
+        )
+    }
+
+    @Test
+    fun `종류 없이 추가 연락처만 있는데 기타 옵션이 없으면 행 오류다`() {
+        // when
+        val result = parser.parse("회사명,연락처\n클래스101,hanul\n".toByteArray(), STAGES, SOURCES, mapOf("이메일" to EMAIL_CHANNEL))
+
+        // then
+        assertEquals(listOf("2행 추가 연락수단: 비어 있고 '기타' 옵션이 없습니다."), result.errors)
     }
 
     @Test
@@ -209,10 +237,10 @@ class SalesLeadCsvParserTest {
     fun `잘못된 행이 하나라도 있으면 행을 돌려주지 않고 모든 문제를 행 번호와 열로 알린다`() {
         // given
         val csv = """
-            회사명,연락 채널,다음 액션일
-            클래스101,이메일,2025-11-14
-            ,팩스,25.11.14
-            와디즈,,2025-02-30
+            회사명,연락 채널,연락처,다음 액션일
+            클래스101,이메일,a,2025-11-14
+            ,팩스,b,25.11.14
+            와디즈,,,2025-02-30
         """.trimIndent()
 
         // when
@@ -222,7 +250,7 @@ class SalesLeadCsvParserTest {
         assertTrue(result.rows.isEmpty())
         assertEquals(4, result.errors.size)
         assertEquals("3행 회사명: 비어 있습니다.", result.errors[0])
-        assertTrue(result.errors[1].startsWith("3행 연락 채널: '팩스'"))
+        assertTrue(result.errors[1].startsWith("3행 추가 연락수단: '팩스'"))
         assertTrue(result.errors[2].startsWith("3행 다음 액션일: '25.11.14'"))
         assertTrue(result.errors[3].startsWith("4행 다음 액션일: '2025-02-30'"))
     }
@@ -248,6 +276,7 @@ class SalesLeadCsvParserTest {
         val SOURCES = mapOf("콜드 메일" to COLD_MAIL, "콜드콜" to COLD_CALL)
         const val EMAIL_CHANNEL = 21L
         const val LINKEDIN_CHANNEL = 22L
-        val CONTACT_CHANNELS = mapOf("이메일" to EMAIL_CHANNEL, "링크드인" to LINKEDIN_CHANNEL)
+        const val ETC_CHANNEL = 23L
+        val CONTACT_CHANNELS = mapOf("이메일" to EMAIL_CHANNEL, "링크드인" to LINKEDIN_CHANNEL, "기타" to ETC_CHANNEL)
     }
 }

@@ -14,13 +14,12 @@ import java.time.LocalDateTime
 
 /**
  * 리드 등록과 전체 교체에 넣는 값이다. 구분과 단계는 따로 받는다. 선택 값의 빈 글자는 넣기 전에 null로 바꾼다.
- * 연락 수단([SalesLead.contactChannelOptionId])은 받지 않는다. 새 행은 비워 두고 교체는 저장된 값을 그대로 둔다(2026-12-07, LC-3706).
+ * 추가 연락수단은 [SalesLeadContactDto] 목록으로 따로 받는다.
  */
 data class SalesLeadFieldsDto(
     val companyName: String,
     val name: String?,
     val title: String?,
-    val contact: String?,
     val email: String?,
     val phone: String?,
     /** 출처 옵션(sales_option.id). */
@@ -44,9 +43,10 @@ data class SalesLeadImportNoteDto(
     val content: String,
 )
 
-/** CSV 한 행으로 만드는 리드와, 있으면 그 행의 기록·예정 메모다. */
+/** CSV 한 행으로 만드는 리드와, 있으면 그 행의 추가 연락수단 한 줄과 기록·예정 메모다. */
 data class SalesLeadImportDto(
     val fields: SalesLeadFieldsDto,
+    val contact: SalesLeadContactDto?,
     val kind: SalesLeadKind,
     /** 단계 옵션(sales_option.id). null이면 고정 첫 단계(시작 전)다. */
     val stageOptionId: Long?,

@@ -7,6 +7,7 @@ import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesTimelineNoteRes
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.saleslead.domain.SalesLead
 import com.ogonggo.core.saleslead.domain.SalesLeadCategory
+import com.ogonggo.core.saleslead.domain.SalesLeadContact
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
@@ -18,6 +19,12 @@ import com.ogonggo.core.salesoption.domain.SalesOptionKind
 import com.ogonggo.core.user.domain.UserStatus
 import java.time.LocalDate
 import java.time.LocalDateTime
+
+/** 추가 연락수단 한 줄. 종류는 옵션의 지금 이름이다. */
+data class AdminSalesLeadContactResult(
+    val channel: AdminSalesOptionRefResult,
+    val value: String,
+)
 
 data class AdminSalesLeadPageResult(
     val items: List<AdminSalesLeadSummary>,
@@ -34,7 +41,8 @@ data class AdminSalesLeadSummary(
     val companyName: String,
     val name: String?,
     val title: String?,
-    val contact: String?,
+    /** 추가 연락수단. 순서대로다. */
+    val additionalContacts: List<AdminSalesLeadContactResult>,
     val email: String?,
     val phone: String?,
     /** 출처 옵션. 고르지 않았으면 null이다. */
@@ -64,6 +72,7 @@ data class AdminSalesLeadSummary(
         internal fun from(
             overview: SalesLeadOverviewDto,
             optionNames: AdminSalesOptionNames,
+            contacts: List<SalesLeadContact>,
             managerNames: Map<Long, String?>,
             memberStatus: SalesLeadMemberStatus,
             lastContactedDate: LocalDate?,
@@ -76,7 +85,9 @@ data class AdminSalesLeadSummary(
                 companyName = salesLead.companyName,
                 name = salesLead.name,
                 title = salesLead.title,
-                contact = salesLead.contact,
+                additionalContacts = contacts.map {
+                    AdminSalesLeadContactResult(optionNames.ref(SalesOptionKind.CONTACT_CHANNEL, it.channelOptionId), it.value)
+                },
                 email = salesLead.email,
                 phone = salesLead.phone,
                 source = optionNames.refOrNull(SalesOptionKind.SOURCE, salesLead.sourceOptionId),

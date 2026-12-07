@@ -127,10 +127,6 @@ class SalesLeadReader internal constructor(
     fun readSameCompany(salesLead: SalesLead): List<SalesLead> =
         readAllActive().filter { it.id != salesLead.id && SalesLeadMemberMatcher.isSameCompany(salesLead.companyName, it.companyName) }
 
-    /** 넘긴 연락처 중 삭제되지 않은 리드가 이미 가진 것. 대소문자를 가리지 않고 소문자로 돌려준다. */
-    fun readExistingContacts(contacts: Collection<String>): Set<String> =
-        salesLeadQueryRepository.findExistingContacts(contacts.map { it.lowercase() }.distinct())
-
     /** 넘긴 이메일 중 삭제되지 않은 행(리드·고객사)이 이메일 칸에 이미 가진 것. 대소문자를 가리지 않고 소문자로 돌려준다. */
     fun readExistingEmails(emails: Collection<String>): Set<String> =
         salesLeadQueryRepository.findExistingEmails(emails.map { it.lowercase() }.distinct())

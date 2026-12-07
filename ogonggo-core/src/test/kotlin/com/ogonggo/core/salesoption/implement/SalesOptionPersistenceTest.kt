@@ -377,8 +377,6 @@ internal class SalesOptionPersistenceTest @Autowired constructor(
                 companyName = "클래스101",
                 name = null,
                 title = null,
-                contactChannelOptionId = null,
-                contact = null,
                 email = null,
                 phone = null,
                 sourceOptionId = sourceOptionId,

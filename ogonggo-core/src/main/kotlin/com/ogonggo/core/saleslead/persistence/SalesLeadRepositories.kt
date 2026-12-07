@@ -3,11 +3,13 @@ package com.ogonggo.core.saleslead.persistence
 import com.ogonggo.core.jpa.pageOf
 import com.ogonggo.core.jpa.paged
 import com.ogonggo.core.saleslead.domain.QSalesLead.salesLead
+import com.ogonggo.core.saleslead.domain.QSalesLeadContact.salesLeadContact
 import com.ogonggo.core.saleslead.domain.SalesLead
 import com.ogonggo.core.saleslead.domain.SalesLeadManagementSearchCondition
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.core.types.dsl.StringExpression
+import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import jakarta.persistence.LockModeType
 import org.springframework.data.domain.Page
@@ -78,18 +80,6 @@ internal class SalesLeadQueryRepository(
             .fetch()
             .associate { row -> checkNotNull(row.get(salesLead.stageOptionId)) to (row.get(salesLead.count()) ?: 0L) }
 
-    /** 넘긴 연락처(소문자) 중 삭제되지 않은 리드가 이미 가진 것을 소문자로 준다. */
-    fun findExistingContacts(lowercaseContacts: Collection<String>): Set<String> {
-        if (lowercaseContacts.isEmpty()) return emptySet()
-        return lowercaseContacts.chunked(CONTACT_CHUNK_SIZE).flatMap { chunk ->
-            queryFactory.select(salesLead.contact.lower())
-                .from(salesLead)
-                .where(salesLead.deletedAt.isNull, salesLead.contact.lower().`in`(chunk))
-                .fetch()
-                .filterNotNull()
-        }.toSet()
-    }
-
     /** 넘긴 이메일(소문자) 중 삭제되지 않은 행이 이메일 칸에 이미 가진 것을 소문자로 준다. */
     fun findExistingEmails(lowercaseEmails: Collection<String>): Set<String> {
         if (lowercaseEmails.isEmpty()) return emptySet()
@@ -115,12 +105,22 @@ internal class SalesLeadQueryRepository(
         condition.keyword?.trim()?.takeIf { it.isNotEmpty() }?.let(::keywordOf),
     )
 
-    /** 회사명·이름·이메일·연락처는 대소문자 없이 부분 일치. 숫자·하이픈·공백·`+`만인 검색어는 전화번호도 숫자만 견준다. */
+    /**
+     * 회사명·이름·이메일·추가 연락수단 값(지우지 않은 줄)은 대소문자 없이 부분 일치. 숫자·하이픈·공백·`+`만인 검색어는 전화번호도 숫자만 견준다.
+     */
     private fun keywordOf(keyword: String): BooleanExpression {
         val text = salesLead.companyName.containsIgnoreCase(keyword)
             .or(salesLead.name.containsIgnoreCase(keyword))
             .or(salesLead.email.containsIgnoreCase(keyword))
-            .or(salesLead.contact.containsIgnoreCase(keyword))
+            .or(
+                JPAExpressions.selectOne().from(salesLeadContact)
+                    .where(
+                        salesLeadContact.salesLeadId.eq(salesLead.id),
+                        salesLeadContact.deletedAt.isNull,
+                        salesLeadContact.value.containsIgnoreCase(keyword),
+                    )
+                    .exists(),
+            )
         val digits = keyword.filter(Char::isDigit)
         if (!PHONE_KEYWORD.matches(keyword) || digits.isEmpty()) return text
         return text.or(phoneDigits().contains(digits))

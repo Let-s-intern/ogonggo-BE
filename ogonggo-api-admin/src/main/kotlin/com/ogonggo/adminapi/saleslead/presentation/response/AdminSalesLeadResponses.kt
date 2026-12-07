@@ -1,6 +1,7 @@
 package com.ogonggo.adminapi.saleslead.presentation.response
 
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadColleagueResult
+import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadContactResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadContractResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadCsvImportResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadFilterCountResult
@@ -24,6 +25,8 @@ import io.swagger.v3.oas.annotations.media.Schema
 import java.time.LocalDate
 import java.time.LocalDateTime
 
+private const val ADDITIONAL_CONTACTS_DESCRIPTION =
+    "추가 연락수단(링크드인·카카오톡 등). 저장한 순서대로입니다. 이메일·전화는 email·phone에 있습니다. 없으면 빈 배열입니다."
 private const val KIND_DESCRIPTION = "구분. LEAD 리드, CUSTOMER 고객사. 바꾸려면 PATCH /sales-leads/{salesLeadId}/kind"
 private const val STAGE_DESCRIPTION = "단계 옵션(세일즈 옵션의 STAGE). 바꾸려면 PATCH /sales-leads/{salesLeadId}/stage"
 private const val SOURCE_DESCRIPTION = "첫 연락 수단 옵션(세일즈 옵션의 SOURCE). 고르지 않았으면 null입니다."
@@ -44,8 +47,8 @@ data class AdminSalesLeadSummaryResponse(
     @Schema(description = "담당자 이름. 회사만 있는 행이면 null입니다.")
     val name: String?,
     val title: String?,
-    @Schema(description = "링크드인 프로필 URL 같은 그 밖의 연락처. 이메일·전화는 email·phone에 있습니다.")
-    val contact: String?,
+    @Schema(description = ADDITIONAL_CONTACTS_DESCRIPTION)
+    val additionalContacts: List<AdminSalesLeadContactResponse>,
     val email: String?,
     val phone: String?,
     @Schema(description = SOURCE_DESCRIPTION)
@@ -81,7 +84,7 @@ data class AdminSalesLeadSummaryResponse(
             companyName = result.companyName,
             name = result.name,
             title = result.title,
-            contact = result.contact,
+            additionalContacts = result.additionalContacts.map(AdminSalesLeadContactResponse::from),
             email = result.email,
             phone = result.phone,
             source = result.source?.let(AdminSalesOptionRefResponse::from),
@@ -112,8 +115,8 @@ data class AdminSalesLeadDetailResponse(
     @Schema(description = "담당자 이름. 회사만 있는 행이면 null입니다.")
     val name: String?,
     val title: String?,
-    @Schema(description = "링크드인 프로필 URL 같은 그 밖의 연락처. 이메일·전화는 email·phone에 있습니다.")
-    val contact: String?,
+    @Schema(description = ADDITIONAL_CONTACTS_DESCRIPTION)
+    val additionalContacts: List<AdminSalesLeadContactResponse>,
     val email: String?,
     val phone: String?,
     @Schema(description = SOURCE_DESCRIPTION)
@@ -167,7 +170,7 @@ data class AdminSalesLeadDetailResponse(
                 companyName = summary.companyName,
                 name = summary.name,
                 title = summary.title,
-                contact = summary.contact,
+                additionalContacts = summary.additionalContacts.map(AdminSalesLeadContactResponse::from),
                 email = summary.email,
                 phone = summary.phone,
                 source = summary.source?.let(AdminSalesOptionRefResponse::from),
@@ -341,5 +344,17 @@ data class AdminSalesLeadMemberCandidateResponse(
                 member = AdminSalesLeadMemberResponse.from(result.member),
                 reasons = result.reasons,
             )
+    }
+}
+
+/** 추가 연락수단 한 줄. */
+data class AdminSalesLeadContactResponse(
+    @Schema(description = "추가 연락수단 옵션(세일즈 옵션의 CONTACT_CHANNEL)")
+    val channel: AdminSalesOptionRefResponse,
+    val value: String,
+) {
+    companion object {
+        internal fun from(result: AdminSalesLeadContactResult): AdminSalesLeadContactResponse =
+            AdminSalesLeadContactResponse(channel = AdminSalesOptionRefResponse.from(result.channel), value = result.value)
     }
 }

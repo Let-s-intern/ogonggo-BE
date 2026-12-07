@@ -5,6 +5,7 @@ import com.ogonggo.adminapi.auth.presentation.AdminAuthenticationFilter.Companio
 import com.ogonggo.adminapi.config.AdminSecurityConfiguration
 import com.ogonggo.adminapi.error.AdminApiExceptionHandler
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
+import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadContactResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadCsvImportResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadPageResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadResult
@@ -15,6 +16,7 @@ import com.ogonggo.core.error.InvalidValueException
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadManagementSearchCondition
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
+import com.ogonggo.core.saleslead.implement.dto.SalesLeadContactDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
 import com.ogonggo.core.salesoption.error.SalesOptionErrorCode
 import java.time.LocalDateTime
@@ -138,6 +140,7 @@ class AdminSalesLeadControllerTest @Autowired constructor(
             Mockito.any(SalesLeadFieldsDto::class.java) ?: FIELDS,
             Mockito.eq(SalesLeadKind.LEAD) ?: SalesLeadKind.LEAD,
             Mockito.isNull(),
+            Mockito.anyList() ?: emptyList(),
         )
     }
 
@@ -157,16 +160,69 @@ class AdminSalesLeadControllerTest @Autowired constructor(
     }
 
     @Test
-    fun `예전 클라이언트가 연락 수단 식별자를 보내도 400 없이 무시하고 수정한다`() {
+    fun `예전 클라이언트가 연락처·연락 수단을 보내도 400 없이 무시하고, 추가 연락수단을 보내지 않으면 그대로 두게 넘긴다`() {
         // given
         Mockito.`when`(adminSalesLeadService.getSalesLead(1L)).thenReturn(detail(source = null))
-        val body = """{"companyName": "클래스101", "name": "김하늘", "contactChannelOptionId": -1}"""
+        val body = """{"companyName": "클래스101", "name": "김하늘", "contact": "linkedin.com/in/hanul", "contactChannelOptionId": -1}"""
 
         // when & then
         mockMvc.perform(admin(put("$PATH/1").contentType(MediaType.APPLICATION_JSON).content(body)))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.contactChannel").doesNotExist())
-        Mockito.verify(adminSalesLeadService).replaceSalesLead(Mockito.eq(1L), Mockito.any(SalesLeadFieldsDto::class.java) ?: FIELDS)
+            .andExpect(jsonPath("$.data.contact").doesNotExist())
+        Mockito.verify(adminSalesLeadService).replaceSalesLead(
+            Mockito.eq(1L),
+            Mockito.any(SalesLeadFieldsDto::class.java) ?: FIELDS,
+            Mockito.isNull(),
+        )
+    }
+
+    @Test
+    fun `추가 연락수단은 순서대로 넘기고 값의 앞뒤 공백을 지우며 응답에 종류 id·이름과 값으로 준다`() {
+        // given
+        val received = mutableListOf<List<SalesLeadContactDto>?>()
+        Mockito.doAnswer { invocation -> received += invocation.getArgument<List<SalesLeadContactDto>?>(2); null }
+            .`when`(adminSalesLeadService)
+            .replaceSalesLead(Mockito.eq(1L), Mockito.any(SalesLeadFieldsDto::class.java) ?: FIELDS, Mockito.anyList())
+        Mockito.`when`(adminSalesLeadService.getSalesLead(1L)).thenReturn(
+            detail(source = null, additionalContacts = listOf(AdminSalesLeadContactResult(AdminSalesOptionRefResult(31L, "링크드인"), "hanul"))),
+        )
+        val body = """
+            {"companyName": "클래스101", "additionalContacts": [
+              {"channelOptionId": 32, "value": " kakao "}, {"channelOptionId": 31, "value": "hanul"}
+            ]}
+        """
+
+        // when & then
+        mockMvc.perform(admin(put("$PATH/1").contentType(MediaType.APPLICATION_JSON).content(body)))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.additionalContacts[0].channel.id").value(31))
+            .andExpect(jsonPath("$.data.additionalContacts[0].channel.name").value("링크드인"))
+            .andExpect(jsonPath("$.data.additionalContacts[0].value").value("hanul"))
+        assertEquals(listOf(listOf(SalesLeadContactDto(32L, "kakao"), SalesLeadContactDto(31L, "hanul"))), received)
+    }
+
+    @Test
+    fun `추가 연락수단은 20줄까지이고 종류가 없거나 값이 비거나 255자를 넘으면 400이다`() {
+        // given
+        val line = """{"channelOptionId": 31, "value": "a"}"""
+        val bodies = listOf(
+            """{"companyName": "클래스101", "name": "김하늘", "additionalContacts": [${List(21) { line }.joinToString(",")}]}""",
+            """{"companyName": "클래스101", "name": "김하늘", "additionalContacts": [{"value": "a"}]}""",
+            """{"companyName": "클래스101", "name": "김하늘", "additionalContacts": [{"channelOptionId": 31, "value": " "}]}""",
+            """{"companyName": "클래스101", "name": "김하늘", "additionalContacts": [{"channelOptionId": 31, "value": "${"a".repeat(256)}"}]}""",
+        )
+
+        // when & then
+        bodies.forEach { body ->
+            mockMvc.perform(admin(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body)))
+                .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+            mockMvc.perform(admin(put("$PATH/1").contentType(MediaType.APPLICATION_JSON).content(body)))
+                .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+        }
+        Mockito.verifyNoInteractions(adminSalesLeadService)
     }
 
     @Test
@@ -178,6 +234,7 @@ class AdminSalesLeadControllerTest @Autowired constructor(
                 Mockito.any(SalesLeadFieldsDto::class.java) ?: FIELDS,
                 Mockito.eq(SalesLeadKind.LEAD) ?: SalesLeadKind.LEAD,
                 Mockito.isNull(),
+                Mockito.anyList() ?: emptyList(),
             ),
         ).thenAnswer { invocation -> received += invocation.getArgument<SalesLeadFieldsDto>(0); 3L }
         Mockito.`when`(adminSalesLeadService.getSalesLead(3L)).thenReturn(detail(source = SOURCE))
@@ -229,10 +286,11 @@ class AdminSalesLeadControllerTest @Autowired constructor(
                 Mockito.any(SalesLeadFieldsDto::class.java) ?: FIELDS,
                 Mockito.eq(SalesLeadKind.LEAD) ?: SalesLeadKind.LEAD,
                 Mockito.isNull(),
+                Mockito.anyList() ?: emptyList(),
             ),
         ).thenThrow(unavailable)
         Mockito.doThrow(unavailable).`when`(adminSalesLeadService)
-            .replaceSalesLead(Mockito.eq(1L), Mockito.any(SalesLeadFieldsDto::class.java) ?: FIELDS)
+            .replaceSalesLead(Mockito.eq(1L), Mockito.any(SalesLeadFieldsDto::class.java) ?: FIELDS, Mockito.isNull())
         val body = """{"companyName": "클래스101", "name": "김하늘", "sourceOptionId": 999999}"""
 
         // when & then
@@ -297,13 +355,16 @@ class AdminSalesLeadControllerTest @Autowired constructor(
         Mockito.verifyNoInteractions(adminSalesLeadService)
     }
 
-    private fun summary(source: AdminSalesOptionRefResult?) = AdminSalesLeadSummary(
+    private fun summary(
+        source: AdminSalesOptionRefResult?,
+        additionalContacts: List<AdminSalesLeadContactResult> = emptyList(),
+    ) = AdminSalesLeadSummary(
         id = 3L,
         kind = SalesLeadKind.LEAD,
         companyName = "클래스101",
         name = "김하늘",
         title = null,
-        contact = null,
+        additionalContacts = additionalContacts,
         email = null,
         phone = null,
         source = source,
@@ -323,8 +384,11 @@ class AdminSalesLeadControllerTest @Autowired constructor(
         updatedAt = REGISTERED_AT,
     )
 
-    private fun detail(source: AdminSalesOptionRefResult?) = AdminSalesLeadResult(
-        summary = summary(source),
+    private fun detail(
+        source: AdminSalesOptionRefResult?,
+        additionalContacts: List<AdminSalesLeadContactResult> = emptyList(),
+    ) = AdminSalesLeadResult(
+        summary = summary(source, additionalContacts),
         memo = null,
         timelineNotes = emptyList(),
         advertisementContracts = emptyList(),
@@ -352,7 +416,6 @@ class AdminSalesLeadControllerTest @Autowired constructor(
             companyName = "클래스101",
             name = null,
             title = null,
-            contact = null,
             email = null,
             phone = null,
             sourceOptionId = null,

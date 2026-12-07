@@ -11,10 +11,13 @@ import com.ogonggo.core.saleslead.domain.SalesLead
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadManagementSearchCondition
 import com.ogonggo.core.saleslead.implement.SalesLeadAppender
+import com.ogonggo.core.saleslead.implement.SalesLeadContactManager
+import com.ogonggo.core.saleslead.implement.SalesLeadContactReader
 import com.ogonggo.core.saleslead.implement.SalesLeadManager
 import com.ogonggo.core.saleslead.implement.SalesLeadMemberLinkManager
 import com.ogonggo.core.saleslead.implement.SalesLeadMemberReader
 import com.ogonggo.core.saleslead.implement.SalesLeadReader
+import com.ogonggo.core.saleslead.implement.dto.SalesLeadContactDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadImportDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadImportNoteDto
@@ -39,6 +42,8 @@ class AdminSalesLeadService(
     private val salesLeadReader: SalesLeadReader,
     private val salesLeadAppender: SalesLeadAppender,
     private val salesLeadManager: SalesLeadManager,
+    private val salesLeadContactReader: SalesLeadContactReader,
+    private val salesLeadContactManager: SalesLeadContactManager,
     private val salesLeadMemberReader: SalesLeadMemberReader,
     private val salesLeadMemberLinkManager: SalesLeadMemberLinkManager,
     private val salesLeadStageManager: SalesLeadStageManager,
@@ -57,6 +62,7 @@ class AdminSalesLeadService(
         val lastDates = salesTimelineNoteReader.readLastNoteDates(ids)
         val nextScheduled = salesTimelineNoteReader.readNextScheduled(ids, LocalDate.now(clock))
         val optionNames = readOptionNames()
+        val contacts = salesLeadContactReader.readAll(ids)
         val managerNames = salesTimelineNoteResultReader.readAdminNames(result.items.mapNotNull { it.salesLead.managerUserId })
         return AdminSalesLeadPageResult(
             items = result.items.map {
@@ -64,6 +70,7 @@ class AdminSalesLeadService(
                 AdminSalesLeadSummary.from(
                     overview = it,
                     optionNames = optionNames,
+                    contacts = contacts.getValue(salesLeadId),
                     managerNames = managerNames,
                     memberStatus = result.memberStatuses.getValue(salesLeadId),
                     lastContactedDate = lastDates[salesLeadId],
@@ -114,6 +121,7 @@ class AdminSalesLeadService(
             summary = AdminSalesLeadSummary.from(
                 overview = overview,
                 optionNames = optionNames,
+                contacts = salesLeadContactReader.readAll(listOf(salesLeadId)).getValue(salesLeadId),
                 managerNames = salesTimelineNoteResultReader.readAdminNames(listOfNotNull(salesLead.managerUserId)),
                 memberStatus = memberMatch.status,
                 lastContactedDate = notes.maxOfOrNull { it.date },
@@ -153,28 +161,38 @@ class AdminSalesLeadService(
     }
 
     /**
-     * 단계를 주지 않으면 고정 첫 단계(시작 전)다. 단계·출처는 그 종류의 지우지 않은 옵션이어야 하고, 아니면 400 `SALES_OPTION_UNAVAILABLE`이다.
-     * 추가할 때의 단계는 상태변경 메모를 남기지 않는다.
+     * 단계를 주지 않으면 고정 첫 단계(시작 전)다. 단계·첫 연락 수단·추가 연락수단은 그 종류의 지우지 않은 옵션이어야 하고,
+     * 아니면 400 `SALES_OPTION_UNAVAILABLE`이다. 추가할 때의 단계는 상태변경 메모를 남기지 않는다.
      */
     @Transactional
-    fun createSalesLead(fields: SalesLeadFieldsDto, kind: SalesLeadKind, stageOptionId: Long?): Long {
+    fun createSalesLead(
+        fields: SalesLeadFieldsDto,
+        kind: SalesLeadKind,
+        stageOptionId: Long?,
+        additionalContacts: List<SalesLeadContactDto> = emptyList(),
+    ): Long {
         validateManager(fields.managerUserId)
         validateOptions(fields)
+        validateContacts(additionalContacts)
         stageOptionId?.let { salesOptionReader.readForSelection(SalesOptionKind.STAGE, it) }
-        return salesLeadAppender.append(fields, kind, stageOptionId).requiredId()
+        val salesLeadId = salesLeadAppender.append(fields, kind, stageOptionId).requiredId()
+        salesLeadContactManager.replaceAll(salesLeadId, additionalContacts, LocalDateTime.now(clock))
+        return salesLeadId
     }
 
     /**
      * 구분과 단계는 바꾸지 않는다. 구분은 [changeKind]로, 단계는 [changeStage]로 바꿔 메모를 남긴다.
-     * 출처는 그 종류의 지우지 않은 옵션이어야 하고, 아니면 400 `SALES_OPTION_UNAVAILABLE`이다.
-     * 연락 수단은 받지 않으므로 저장된 값을 그대로 둔다(2026-12-07, LC-3706).
+     * 첫 연락 수단·추가 연락수단은 그 종류의 지우지 않은 옵션이어야 하고, 아니면 400 `SALES_OPTION_UNAVAILABLE`이다.
+     * 추가 연락수단은 [additionalContacts]가 있으면 통째로 바꾸고 null이면 그대로 둔다. 추가 연락수단을 모르는 예전 화면이 지우지 않게 하려는 것이다.
      */
     @Transactional
-    fun replaceSalesLead(salesLeadId: Long, fields: SalesLeadFieldsDto) {
+    fun replaceSalesLead(salesLeadId: Long, fields: SalesLeadFieldsDto, additionalContacts: List<SalesLeadContactDto>?) {
         val salesLead = salesLeadReader.readForUpdate(salesLeadId)
         validateManager(fields.managerUserId)
         validateOptions(fields)
+        additionalContacts?.let(::validateContacts)
         salesLeadManager.replace(salesLead, fields)
+        additionalContacts?.let { salesLeadContactManager.replaceAll(salesLeadId, it, LocalDateTime.now(clock)) }
     }
 
     /** 단계 옵션으로 바꾸고 오늘 날짜의 상태변경 메모를 남긴다. 같은 단계면 아무것도 하지 않는다. */
@@ -214,9 +232,9 @@ class AdminSalesLeadService(
 
     /**
      * CSV를 읽어 리드·고객사를 한꺼번에 넣는다. 한 행이라도 잘못되면 아무것도 넣지 않고 모든 문제를 `[file]` 400으로 알린다.
-     * 연락처나 이메일이 같은 행(구분 무관, 대소문자 무시)이 이미 있거나 파일 앞 행과 같으면 그 행은 건너뛴다. 둘 다 없는 행은 그대로 넣는다.
+     * 추가 연락처 값이나 이메일이 같은 행(구분 무관, 대소문자 무시)이 이미 있거나 파일 앞 행과 같으면 그 행은 건너뛴다. 둘 다 없는 행은 그대로 넣는다.
      * 행의 컨택 기록은 기록 메모로, 다음 액션은 예정 메모로 넣는다. 작성자는 올린 관리자다.
-     * 단계·출처·연락 채널 열은 그 종류의 지우지 않은 옵션 이름으로 찾는다.
+     * 단계·첫 연락 수단·추가 연락수단 열은 그 종류의 지우지 않은 옵션 이름으로 찾는다. 한 행에 추가 연락수단은 한 줄이다.
      */
     @Transactional
     fun importCsv(adminUserId: Long, bytes: ByteArray): AdminSalesLeadCsvImportResult {
@@ -232,10 +250,10 @@ class AdminSalesLeadService(
             throw InvalidRequestFieldException("file", parsed.errors.summarize())
         }
 
-        val seenContacts = salesLeadReader.readExistingContacts(parsed.rows.mapNotNull { it.fields.contact }).toMutableSet()
+        val seenContacts = salesLeadContactReader.readExistingValues(parsed.rows.mapNotNull { it.contact?.value }).toMutableSet()
         val seenEmails = salesLeadReader.readExistingEmails(parsed.rows.mapNotNull { it.fields.email }).toMutableSet()
         val toAppend = parsed.rows.filter { row ->
-            val contact = row.fields.contact?.lowercase()
+            val contact = row.contact?.value?.lowercase()
             val email = row.fields.email?.lowercase()
             val duplicated = (contact != null && contact in seenContacts) || (email != null && email in seenEmails)
             if (!duplicated) {
@@ -245,6 +263,9 @@ class AdminSalesLeadService(
             !duplicated
         }
         val salesLeads = salesLeadAppender.appendAll(toAppend)
+        salesLeadContactManager.appendAll(
+            salesLeads.zip(toAppend).associate { (salesLead, row) -> salesLead.requiredId() to listOfNotNull(row.contact) },
+        )
         val notes = salesLeads.zip(toAppend).flatMap { (salesLead, row) ->
             listOfNotNull(
                 row.record?.toNote(salesLead, SalesTimelineNoteType.RECORD, adminUserId),
@@ -259,6 +280,11 @@ class AdminSalesLeadService(
 
     private fun validateOptions(fields: SalesLeadFieldsDto) {
         fields.sourceOptionId?.let { salesOptionReader.readForSelection(SalesOptionKind.SOURCE, it) }
+    }
+
+    private fun validateContacts(contacts: List<SalesLeadContactDto>) {
+        contacts.map { it.channelOptionId }.distinct()
+            .forEach { salesOptionReader.readForSelection(SalesOptionKind.CONTACT_CHANNEL, it) }
     }
 
     private fun SalesLeadImportNoteDto.toNote(salesLead: SalesLead, type: SalesTimelineNoteType, adminUserId: Long) =

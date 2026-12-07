@@ -3,7 +3,9 @@ package com.ogonggo.adminapi.saleslead.implement
 import com.ogonggo.core.enumeration.EnumField
 import com.ogonggo.core.saleslead.domain.SalesLead
 import com.ogonggo.core.saleslead.domain.SalesLeadCategory
+import com.ogonggo.core.saleslead.domain.SalesLeadContact
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
+import com.ogonggo.core.saleslead.implement.dto.SalesLeadContactDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadImportDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadImportNoteDto
@@ -19,8 +21,9 @@ import org.springframework.stereotype.Component
 /**
  * 관리자 콘솔이 올린 리드 CSV를 읽어 리드 행으로 바꾼다. 양식은 정해져 있고(열 이름 = 리드 필드) AI로 열을 맞추지 않는다.
  * 컨택일·컨택 기록은 기록 메모로, 다음 액션일·다음 액션은 예정 메모로 옮긴다(2026-12-05, 양식은 그대로).
- * 단계·첫 연락 수단·연락 채널 열은 그 종류의 지우지 않은 세일즈 옵션 이름으로 찾는다(2026-12-07, LC-3705). 옵션 목록은 부르는 쪽이 넘긴다.
- * 첫 연락 수단 열의 예전 이름 `출처`도 같은 열로 읽는다([COLUMN_ALIASES], 2026-12-07, LC-3706).
+ * 단계·첫 연락 수단·추가 연락수단 열은 그 종류의 지우지 않은 세일즈 옵션 이름으로 찾는다(2026-12-07, LC-3705). 옵션 목록은 부르는 쪽이 넘긴다.
+ * 이름을 바꾼 열은 예전 이름(`출처`, `연락 채널`, `연락처`)도 같은 열로 읽는다([COLUMN_ALIASES], 2026-12-07, LC-3706).
+ * 추가 연락수단·추가 연락처 열은 한 행에 한 줄로 받는다. 종류가 비고 값만 있으면 `기타`, 종류만 있고 값이 없으면 버린다.
  * 예전 enum 이름(`COLD_EMAIL` 등)은 받지 않는다. 카테고리와 구분은 enum 그대로다.
  *
  * 하나라도 잘못되면 [SalesLeadCsvParseResult.errors]에 모든 문제를 담는다. 호출하는 쪽은 오류가 있으면 아무것도 넣지 않는다.
@@ -32,8 +35,8 @@ class SalesLeadCsvParser(
 ) {
 
     /**
-     * 옵션 맵은 그 종류(단계·출처·연락 수단)의 지우지 않은 옵션 이름과 식별자다.
-     * 단계·출처·연락 채널 열은 앞뒤 공백을 지운 값이 그 이름 중 하나와 같아야 한다.
+     * 옵션 맵은 그 종류(단계·첫 연락 수단·추가 연락수단)의 지우지 않은 옵션 이름과 식별자다.
+     * 단계·첫 연락 수단·추가 연락수단 열은 앞뒤 공백을 지운 값이 그 이름 중 하나와 같아야 한다.
      */
     fun parse(
         bytes: ByteArray,
@@ -109,13 +112,11 @@ class SalesLeadCsvParser(
             }
             val name = text(NAME, SalesLead.MAX_NAME_LENGTH)
             val title = text(TITLE, SalesLead.MAX_TITLE_LENGTH)
-            // 연락 수단은 저장하지 않는다(LC-3706). 열 이름 검사만 남긴다.
-            optionId(CONTACT_CHANNEL, contactChannelOptionIds)
+            val contact = contact()
             val fields = SalesLeadFieldsDto(
                 companyName = companyName.orEmpty(),
                 name = name,
                 title = title,
-                contact = text(CONTACT, SalesLead.MAX_CONTACT_LENGTH),
                 email = text(EMAIL, SalesLead.MAX_EMAIL_LENGTH),
                 phone = text(PHONE, SalesLead.MAX_PHONE_LENGTH),
                 sourceOptionId = optionId(SOURCE, sourceOptionIds),
@@ -140,7 +141,7 @@ class SalesLeadCsvParser(
                 nextAction?.takeIf { nextActionDate == null }?.let { "$NEXT_ACTION: $it" },
             ).joinToString("\n").takeIf { it.isNotEmpty() }
 
-            return if (failed) null else SalesLeadImportDto(fields.copy(memo = memo), kind, stageOptionId, record, scheduled)
+            return if (failed) null else SalesLeadImportDto(fields.copy(memo = memo), contact, kind, stageOptionId, record, scheduled)
         }
 
         private fun raw(column: String): String? {
@@ -166,6 +167,21 @@ class SalesLeadCsvParser(
                     fail(column, "'$value'은(는) 쓸 수 없는 값입니다. (${entries.joinToString(", ") { it.desc }})")
                     null
                 }
+        }
+
+        /** 추가 연락처 값이 있을 때만 한 줄을 만든다. 종류가 비면 `기타` 옵션이다. */
+        private fun contact(): SalesLeadContactDto? {
+            val value = text(CONTACT, SalesLeadContact.MAX_VALUE_LENGTH)
+            if (value == null) return null
+            val channelOptionId = if (raw(CONTACT_CHANNEL) == null) {
+                contactChannelOptionIds[DEFAULT_CONTACT_CHANNEL] ?: run {
+                    fail(CONTACT_CHANNEL, "비어 있고 '$DEFAULT_CONTACT_CHANNEL' 옵션이 없습니다.")
+                    null
+                }
+            } else {
+                optionId(CONTACT_CHANNEL, contactChannelOptionIds)
+            }
+            return channelOptionId?.let { SalesLeadContactDto(it, value) }
         }
 
         /** 옵션 이름으로 찾는다. 비면 null이고, 없는 이름이면 고를 수 있는 이름을 담아 행 오류로 남긴다. */
@@ -205,8 +221,8 @@ class SalesLeadCsvParser(
         const val COMPANY_NAME = "회사명"
         const val NAME = "이름"
         const val TITLE = "직함"
-        const val CONTACT_CHANNEL = "연락 채널"
-        const val CONTACT = "연락처"
+        const val CONTACT_CHANNEL = "추가 연락수단"
+        const val CONTACT = "추가 연락처"
         const val EMAIL = "이메일"
         const val PHONE = "전화"
         const val KIND = "구분"
@@ -222,7 +238,10 @@ class SalesLeadCsvParser(
         const val ACTIVITY = "컨택 기록"
 
         /** 예전 양식의 열 이름 → 지금 열 이름. 이름을 바꾼 열의 옛 파일도 그대로 올라가게 한다. */
-        val COLUMN_ALIASES: Map<String, String> = mapOf("출처" to SOURCE)
+        val COLUMN_ALIASES: Map<String, String> = mapOf("출처" to SOURCE, "연락 채널" to CONTACT_CHANNEL, "연락처" to CONTACT)
+
+        /** 추가 연락처만 있고 종류가 빈 행에 쓰는 추가 연락수단 옵션 이름. */
+        const val DEFAULT_CONTACT_CHANNEL = "기타"
 
         /** 다음 액션일만 있고 내용이 없을 때의 예정 메모 내용. */
         const val DEFAULT_NEXT_ACTION = "다음 액션"
@@ -290,7 +309,7 @@ class SalesLeadCsvParser(
 data class SalesLeadCsvParseResult(
     /** 오류가 하나라도 있으면 비어 있다. */
     val rows: List<SalesLeadImportDto>,
-    /** 사람이 읽는 문제 설명. `3행 연락 채널: ...`처럼 행 번호와 열을 담는다. */
+    /** 사람이 읽는 문제 설명. `3행 단계: ...`처럼 행 번호와 열을 담는다. */
     val errors: List<String>,
 ) {
     companion object {

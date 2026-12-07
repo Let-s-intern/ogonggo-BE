@@ -124,7 +124,12 @@ class AdminSalesLeadController(
     override fun createSalesLead(
         @RequestBody request: CreateAdminSalesLeadRequest,
     ): ResponseEntity<SuccessResponse<AdminSalesLeadDetailResponse>> {
-        val salesLeadId = adminSalesLeadService.createSalesLead(request.toFields(), request.kindOrDefault(), request.stageOptionId)
+        val salesLeadId = adminSalesLeadService.createSalesLead(
+            request.toFields(),
+            request.kindOrDefault(),
+            request.stageOptionId,
+            request.toContacts(),
+        )
         return SuccessResponse.created(AdminSalesLeadDetailResponse.from(adminSalesLeadService.getSalesLead(salesLeadId)))
     }
 
@@ -134,7 +139,7 @@ class AdminSalesLeadController(
         @PathVariable("salesLeadId") salesLeadId: Long,
         @RequestBody request: ReplaceAdminSalesLeadRequest,
     ): ResponseEntity<SuccessResponse<AdminSalesLeadDetailResponse>> {
-        adminSalesLeadService.replaceSalesLead(salesLeadId, request.toFields())
+        adminSalesLeadService.replaceSalesLead(salesLeadId, request.toFields(), request.toContactsOrNull())
         return SuccessResponse.ok(AdminSalesLeadDetailResponse.from(adminSalesLeadService.getSalesLead(salesLeadId)))
     }
 

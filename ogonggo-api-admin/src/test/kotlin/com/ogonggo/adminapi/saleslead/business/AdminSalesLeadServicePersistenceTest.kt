@@ -20,6 +20,7 @@ import com.ogonggo.core.saleslead.domain.SalesLeadManagementSearchCondition
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
 import com.ogonggo.core.saleslead.error.SalesLeadErrorCode
+import com.ogonggo.core.saleslead.implement.dto.SalesLeadContactDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
 import com.ogonggo.core.salesoption.error.SalesOptionErrorCode
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
@@ -80,6 +81,7 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         jdbcTemplate.update("delete from sales_timeline_note_channel")
         jdbcTemplate.update("delete from sales_timeline_note")
         jdbcTemplate.update("delete from sales_lead_member_link")
+        jdbcTemplate.update("delete from sales_lead_contact")
         jdbcTemplate.update("delete from sales_lead")
         jdbcTemplate.update("delete from sales_option")
         jdbcTemplate.update("delete from company_profiles")
@@ -90,10 +92,11 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
     }
 
     @Test
-    fun `CSV는 이미 있거나 파일 앞 행과 같은 연락처·이메일을 건너뛰고, 컨택 기록은 기록 메모로 다음 액션은 예정 메모로 넣는다`() {
+    fun `CSV는 이미 있거나 파일 앞 행과 같은 추가 연락처·이메일을 건너뛰고, 컨택 기록은 기록 메모로 다음 액션은 예정 메모로 넣는다`() {
         // given
         val admin = adminMember()
-        create(fields("클래스101", contact = "hanul@class101.net"))
+        val etc = option("CONTACT_CHANNEL", "기타", 0)
+        create(fields("클래스101"), additionalContacts = listOf(SalesLeadContactDto(etc, "hanul@class101.net")))
         create(fields("리프마케팅", email = "Yujin@Leaf.kr"), kind = SalesLeadKind.CUSTOMER)
         val csv = """
             회사명,이름,연락처,이메일,구분,단계,컨택일,컨택 기록,다음 액션일,다음 액션
@@ -168,8 +171,8 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
 
         // when
         val created = service.getSalesLead(salesLeadId).summary
-        service.replaceSalesLead(salesLeadId, fields("클래스101", sourceOptionId = research))
-        service.replaceSalesLead(otherId, fields("와디즈"))
+        service.replaceSalesLead(salesLeadId, fields("클래스101", sourceOptionId = research), null)
+        service.replaceSalesLead(otherId, fields("와디즈"), null)
         val (other, replaced) = service.getSalesLeads(SalesLeadManagementSearchCondition(), 0, 10).items
 
         // then
@@ -179,20 +182,56 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
     }
 
     @Test
-    fun `리드를 수정해도 저장된 연락 수단은 지우지 않고, 새로 넣은 리드는 연락 수단이 비어 있다`() {
+    fun `추가 연락수단은 넣은 순서대로 목록·상세에 나오고, 수정에서 보내지 않으면 그대로 두며 보내면 통째로 바꾼다`() {
         // given
-        val mail = option("CONTACT_CHANNEL", "이메일", 0)
-        val salesLeadId = create(fields("클래스101"))
-        jdbcTemplate.update("update sales_lead set contact_channel_option_id = ? where id = ?", mail, salesLeadId)
-        val created = create(fields("와디즈"))
+        val linkedIn = option("CONTACT_CHANNEL", "링크드인", 0)
+        val kakao = option("CONTACT_CHANNEL", "카카오톡", 1)
+        val salesLeadId = create(
+            fields("클래스101"),
+            additionalContacts = listOf(SalesLeadContactDto(kakao, "hanul"), SalesLeadContactDto(linkedIn, "https://linkedin.com/in/hanul")),
+        )
 
         // when
-        service.replaceSalesLead(salesLeadId, fields("클래스101", title = "팀장"))
+        val created = service.getSalesLead(salesLeadId).summary.additionalContacts
+        service.replaceSalesLead(salesLeadId, fields("클래스101", title = "팀장"), additionalContacts = null)
+        val kept = service.getSalesLeads(SalesLeadManagementSearchCondition(), 0, 10).items.single().additionalContacts
+        service.replaceSalesLead(salesLeadId, fields("클래스101"), listOf(SalesLeadContactDto(linkedIn, "https://linkedin.com/in/kim")))
+        val replaced = service.getSalesLead(salesLeadId).summary.additionalContacts
+        service.replaceSalesLead(salesLeadId, fields("클래스101"), emptyList())
 
         // then
-        assertEquals("팀장", service.getSalesLead(salesLeadId).summary.title)
-        assertEquals(mail, contactChannelOptionId(salesLeadId))
-        assertNull(contactChannelOptionId(created))
+        val expected = listOf(AdminSalesOptionRefResult(kakao, "카카오톡") to "hanul", AdminSalesOptionRefResult(linkedIn, "링크드인") to "https://linkedin.com/in/hanul")
+        assertEquals(expected, created.map { it.channel to it.value })
+        assertEquals(expected, kept.map { it.channel to it.value })
+        assertEquals(listOf(linkedIn to "https://linkedin.com/in/kim"), replaced.map { it.channel.id to it.value })
+        assertEquals(emptyList<Any>(), service.getSalesLead(salesLeadId).summary.additionalContacts)
+    }
+
+    @Test
+    fun `추가 연락수단에 없는 id·지운 id·다른 종류 id를 넣거나 바꾸면 고를 수 없는 옵션이고 아무것도 바뀌지 않는다`() {
+        // given
+        val linkedIn = option("CONTACT_CHANNEL", "링크드인", 0)
+        val deleted = option("CONTACT_CHANNEL", "옛 연락수단", 1, deleted = true)
+        val source = option("SOURCE", "콜드콜", 0)
+        val salesLeadId = create(fields("클래스101"), additionalContacts = listOf(SalesLeadContactDto(linkedIn, "a")))
+        val invalid = listOf(999_999L, deleted, source).map { listOf(SalesLeadContactDto(linkedIn, "b"), SalesLeadContactDto(it, "c")) }
+
+        // when
+        val createErrors = invalid.map {
+            assertThrows(InvalidValueException::class.java) { create(fields("와디즈"), additionalContacts = it) }.errorCode
+        }
+        val replaceErrors = invalid.map {
+            assertThrows(InvalidValueException::class.java) {
+                service.replaceSalesLead(salesLeadId, fields("클래스101", title = "팀장"), it)
+            }.errorCode
+        }
+
+        // then
+        assertEquals(List(3) { SalesOptionErrorCode.SALES_OPTION_UNAVAILABLE }, createErrors)
+        assertEquals(List(3) { SalesOptionErrorCode.SALES_OPTION_UNAVAILABLE }, replaceErrors)
+        val unchanged = service.getSalesLeads(SalesLeadManagementSearchCondition(), 0, 10)
+        assertEquals(1, unchanged.totalElements)
+        assertEquals(null to listOf("a"), unchanged.items.single().let { it.title to it.additionalContacts.map { line -> line.value } })
     }
 
     @Test
@@ -207,7 +246,7 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         // when
         val createErrors = invalidFields.map { assertThrows(InvalidValueException::class.java) { create(it) }.errorCode }
         val replaceErrors = invalidFields.map {
-            assertThrows(InvalidValueException::class.java) { service.replaceSalesLead(salesLeadId, it) }.errorCode
+            assertThrows(InvalidValueException::class.java) { service.replaceSalesLead(salesLeadId, it, null) }.errorCode
         }
 
         // then
@@ -289,22 +328,23 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         // given
         val admin = adminMember()
         val salesLeadId = create(
-            fields("클래스101", contact = "linkedin.com/in/hanul", email = "hanul@class101.net", managerUserId = admin),
+            fields("클래스101", email = "hanul@class101.net", managerUserId = admin),
             kind = SalesLeadKind.CUSTOMER,
             stageOptionId = meeting,
+            additionalContacts = listOf(SalesLeadContactDto(option("CONTACT_CHANNEL", "링크드인", 0), "linkedin.com/in/hanul")),
         )
         val companyMember = companyMember("hanul@class101.net", "클래스101", "김하늘")
 
         // when
-        service.replaceSalesLead(salesLeadId, fields("클래스101", phone = "010-1234-5678"))
+        service.replaceSalesLead(salesLeadId, fields("클래스101", phone = "010-1234-5678"), emptyList())
         val notAdmin = assertThrows(InvalidRequestFieldException::class.java) {
-            service.replaceSalesLead(salesLeadId, fields("클래스101", managerUserId = companyMember))
+            service.replaceSalesLead(salesLeadId, fields("클래스101", managerUserId = companyMember), emptyList())
         }
 
         // then
         val replaced = service.getSalesLead(salesLeadId).summary
         assertEquals(SalesLeadKind.CUSTOMER to meeting, replaced.kind to replaced.stage.id)
-        assertNull(replaced.contact)
+        assertTrue(replaced.additionalContacts.isEmpty())
         assertNull(replaced.email)
         assertEquals("010-1234-5678", replaced.phone)
         assertNull(replaced.manager)
@@ -688,8 +728,12 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         assertEquals(UserErrorCode.USER_NOT_FOUND, missing.errorCode)
     }
 
-    private fun create(fields: SalesLeadFieldsDto, kind: SalesLeadKind = SalesLeadKind.LEAD, stageOptionId: Long? = null): Long =
-        service.createSalesLead(fields, kind, stageOptionId)
+    private fun create(
+        fields: SalesLeadFieldsDto,
+        kind: SalesLeadKind = SalesLeadKind.LEAD,
+        stageOptionId: Long? = null,
+        additionalContacts: List<SalesLeadContactDto> = emptyList(),
+    ): Long = service.createSalesLead(fields, kind, stageOptionId, additionalContacts)
 
     private fun note(salesLeadId: Long, admin: Long, type: SalesTimelineNoteType, date: LocalDate?, content: String) =
         noteService.createNote(salesLeadId, admin, AdminSalesTimelineNoteCommand(type, date, emptySet(), content))
@@ -737,9 +781,6 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         if (paymentAmount != null) contractManager.changePaymentAmount(contractReader.read(contractId), paymentAmount)
     }
 
-    private fun contactChannelOptionId(salesLeadId: Long): Long? =
-        jdbcTemplate.queryForObject("select contact_channel_option_id from sales_lead where id = ?", Long::class.javaObjectType, salesLeadId)
-
     private fun adminMember(): Long {
         val userId = userAppender.append(UserAppendDto(letsCareerUserId = System.nanoTime(), joinedAt = JOINED_AT)).userId
         userManager.changeRole(userId, UserRole.ADMIN)
@@ -762,7 +803,6 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
 
     private fun fields(
         companyName: String,
-        contact: String? = null,
         email: String? = null,
         phone: String? = null,
         name: String = "담당자",
@@ -774,7 +814,6 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         companyName = companyName,
         name = name,
         title = title,
-        contact = contact,
         email = email,
         phone = phone,
         sourceOptionId = sourceOptionId,

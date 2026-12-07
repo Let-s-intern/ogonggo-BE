@@ -381,7 +381,6 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
         companyName = companyName,
         name = name,
         title = null,
-        contact = null,
         email = email,
         phone = null,
         sourceOptionId = sourceOptionId,

@@ -36,10 +36,10 @@ private const val SALES_LEAD_NOT_FOUND_DESCRIPTION = "SALES_LEAD_NOT_FOUND: 리�
 private const val SALES_OPTION_UNAVAILABLE_DESCRIPTION =
     "SALES_OPTION_UNAVAILABLE: 단계 옵션이 없거나 지웠거나 단계(STAGE)가 아닌 옵션입니다."
 private const val LEAD_FIELD_OPTION_UNAVAILABLE_DESCRIPTION =
-    "SALES_OPTION_UNAVAILABLE: 첫 연락 수단(sourceOptionId) 옵션이 없거나 지웠거나 첫 연락 수단(SOURCE)이 아닌 옵션입니다."
+    "SALES_OPTION_UNAVAILABLE: 첫 연락 수단(sourceOptionId)·추가 연락수단(additionalContacts[].channelOptionId) 옵션이 없거나 지웠거나 그 종류(SOURCE·CONTACT_CHANNEL)가 아닌 옵션입니다."
 private const val CONDITION_DESCRIPTION = """
     kind는 구분(LEAD 리드, CUSTOMER 고객사)이고 비우면 둘 다입니다. stageOptionId는 단계 옵션, managerUserId는 담당 관리자입니다.
-    keyword는 회사명·담당자 이름·이메일·연락처에서 대소문자를 가리지 않고 부분 일치로 찾고, 숫자·하이픈·공백·+만인 검색어는 전화번호도 숫자만 견줍니다.
+    keyword는 회사명·담당자 이름·이메일·추가 연락수단 값에서 대소문자를 가리지 않고 부분 일치로 찾고, 숫자·하이픈·공백·+만인 검색어는 전화번호도 숫자만 견줍니다.
 """
 private const val COMPUTED_CONDITION_DESCRIPTION = """
     memberStatus는 오공고 회원 연결 상태(사람 기준), joined는 오공고 가입(회사 기준), hasActiveDeal은 진행 중 딜(신청·협의 중 계약)이 있는지로 거릅니다.
@@ -145,6 +145,7 @@ interface AdminSalesLeadApi {
         description = """
             등록한 행의 상세를 반환합니다. kind를 보내지 않으면 리드(LEAD), stageOptionId를 보내지 않으면 고정 첫 단계(시작 전)입니다.
             추가할 때의 단계는 상태변경 메모를 남기지 않습니다. 같은 연락처·이메일의 행이 있어도 막지 않습니다.
+            additionalContacts는 추가 연락수단(종류 옵션 + 값)을 20줄까지 순서대로 받습니다.
         """,
     )
     @ApiResponses(
@@ -167,6 +168,7 @@ interface AdminSalesLeadApi {
         summary = "리드·고객사 수정",
         description = """
             정보를 통째로 바꾸고 수정된 상세를 반환합니다. 보내지 않거나 비운 선택 값은 지웁니다.
+            additionalContacts만 예외로, 보내면 목록을 통째로 바꾸고(빈 배열이면 모두 지움) 보내지 않거나 null이면 그대로 둡니다.
             구분과 단계는 바꾸지 않습니다. 구분은 PATCH /sales-leads/{salesLeadId}/kind, 단계는 PATCH /sales-leads/{salesLeadId}/stage로 바꿉니다.
         """,
     )
@@ -340,16 +342,17 @@ interface AdminSalesLeadApi {
         summary = "리드 CSV 업로드",
         description = """
             정해진 양식의 CSV로 리드·고객사를 한꺼번에 넣습니다. 한 행이 담당자 한 명입니다.
-            열(순서 자유, 회사명만 필수, 없는 열은 빈 값): 회사명, 이름, 직함, 연락 채널, 연락처, 이메일, 전화, 첫 연락 수단, 카테고리, 웹사이트, 사업자등록번호, 구분, 단계, 다음 액션일, 다음 액션, 메모, 컨택일, 컨택 기록.
+            열(순서 자유, 회사명만 필수, 없는 열은 빈 값): 회사명, 이름, 직함, 추가 연락수단, 추가 연락처, 이메일, 전화, 첫 연락 수단, 카테고리, 웹사이트, 사업자등록번호, 구분, 단계, 다음 액션일, 다음 액션, 메모, 컨택일, 컨택 기록.
             카테고리·구분 열은 enum의 desc(화면 라벨) 또는 name을 받습니다. 구분을 비우면 리드입니다.
-            예전 양식의 출처 열은 첫 연락 수단 열로 읽습니다. 둘 다 있으면 같은 열이 두 번 있는 것으로 거절합니다.
-            단계·첫 연락 수단·연락 채널 열은 그 종류(STAGE·SOURCE·CONTACT_CHANNEL)의 지우지 않은 옵션 이름과 같아야 합니다(앞뒤 공백 무시). 예전 enum 이름(COLD_EMAIL 등)은 받지 않습니다.
-            단계를 비우면 고정 첫 단계(시작 전)이고, 첫 연락 수단·연락 채널을 비우면 없는 값입니다.
+            예전 양식의 출처·연락 채널·연락처 열은 첫 연락 수단·추가 연락수단·추가 연락처 열로 읽습니다. 같은 열의 두 이름이 함께 있으면 같은 열이 두 번 있는 것으로 거절합니다.
+            단계·첫 연락 수단·추가 연락수단 열은 그 종류(STAGE·SOURCE·CONTACT_CHANNEL)의 지우지 않은 옵션 이름과 같아야 합니다(앞뒤 공백 무시). 예전 enum 이름(COLD_EMAIL 등)은 받지 않습니다.
+            단계를 비우면 고정 첫 단계(시작 전)이고, 첫 연락 수단을 비우면 없는 값입니다.
+            추가 연락수단·추가 연락처는 한 행에 한 줄입니다. 종류가 비고 값만 있으면 기타, 종류만 있고 값이 없으면 버립니다.
             날짜는 2025-11-14, 2025.11.14, 2025/11/14를 받습니다. 컨택 기록이 있으면 기록 메모를 만들고, 컨택일이 비면 올린 날로 둡니다.
             다음 액션일이 있으면 예정 메모를 만들고(내용이 없으면 '다음 액션'), 날짜 없이 다음 액션만 있으면 메모 끝에 붙입니다. 메모 작성자는 올린 관리자입니다.
             UTF-8(BOM 포함)과 엑셀 기본 저장(EUC-KR)을 읽습니다. 행은 2,000개까지입니다.
             한 행이라도 잘못되면 아무것도 넣지 않고 400으로 모든 문제(헤더를 1행으로 센 행 번호와 열)를 message에 담습니다.
-            연락처나 이메일이 같은 행(구분 무관, 대소문자 무시)이 이미 있거나 파일 앞 행과 같으면 그 행은 건너뛰고 skippedCount에 셉니다.
+            추가 연락처 값이나 이메일이 같은 행(구분 무관, 대소문자 무시)이 이미 있거나 파일 앞 행과 같으면 그 행은 건너뛰고 skippedCount에 셉니다.
         """,
     )
     @ApiResponses(
@@ -357,7 +360,7 @@ interface AdminSalesLeadApi {
             ApiResponse(responseCode = "200", description = "업로드 성공", useReturnTypeSchema = true),
             ApiResponse(
                 responseCode = "400",
-                description = "BAD_REQUEST: 파일이 없거나 양식과 다르거나 잘못된 행이 있습니다. message가 `[file] 3행 연락 채널: ...` 형식입니다.",
+                description = "BAD_REQUEST: 파일이 없거나 양식과 다르거나 잘못된 행이 있습니다. message가 `[file] 3행 단계: ...` 형식입니다.",
                 content = [Content(schema = Schema(implementation = ErrorResponse::class))],
             ),
         ],
