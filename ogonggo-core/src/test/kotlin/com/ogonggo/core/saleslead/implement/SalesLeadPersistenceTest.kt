@@ -384,8 +384,8 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
         val appended = salesLeadAppender.append(fields("클래스101"), SalesLeadKind.LEAD)
         val imported = salesLeadAppender.appendAll(
             listOf(
-                SalesLeadImportDto(fields("와디즈"), contact = null, SalesLeadKind.CUSTOMER, stageOptionId = null, record = null, scheduled = null),
-                SalesLeadImportDto(fields("셀리맥스"), contact = null, SalesLeadKind.LEAD, stageOptionId = contacted, record = null, scheduled = null),
+                SalesLeadImportDto(2, fields("와디즈"), contact = null, SalesLeadKind.CUSTOMER, stageOptionId = null, record = null, scheduled = null),
+                SalesLeadImportDto(3, fields("셀리맥스"), contact = null, SalesLeadKind.LEAD, stageOptionId = contacted, record = null, scheduled = null),
             ),
         )
 
@@ -411,41 +411,6 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
         // then
         assertEquals(source, savedSource)
         assertEquals(null, salesLeadReader.read(lead.requireId()).sourceOptionId)
-    }
-
-    @Test
-    fun `이미 있는 추가 연락수단 값은 대소문자를 가리지 않고 찾고 삭제한 행과 지운 줄은 보지 않는다`() {
-        // given
-        append("클래스101", contact = "Hanul@Class101.net")
-        salesLeadManager.delete(append("와디즈", contact = "doyoon@wadiz.com"), NOW)
-        val removed = append("셀리맥스", contact = "jiwoo@sellymax.com")
-        salesLeadContactRepository.findAll().single { it.salesLeadId == removed.id }.delete(NOW)
-        flush()
-
-        // when
-        val existing = salesLeadContactReader.readExistingValues(
-            listOf("hanul@class101.net", "DOYOON@wadiz.com", "jiwoo@sellymax.com", "new@eco.kr"),
-        )
-
-        // then
-        assertEquals(setOf("hanul@class101.net"), existing)
-    }
-
-    @Test
-    fun `이미 있는 이메일은 구분과 상관없이 대소문자를 가리지 않고 찾고 삭제한 행은 보지 않는다`() {
-        // given
-        append("클래스101", email = "Hanul@Class101.net")
-        append("리프마케팅", kind = SalesLeadKind.CUSTOMER, email = "yujin@leaf.kr")
-        append("셀리맥스", contact = "jiwoo@sellymax.com")
-        salesLeadManager.delete(append("와디즈", email = "doyoon@wadiz.com"), NOW)
-
-        // when
-        val existing = salesLeadReader.readExistingEmails(
-            listOf("hanul@class101.net", "YUJIN@leaf.kr", "jiwoo@sellymax.com", "DOYOON@wadiz.com"),
-        )
-
-        // then
-        assertEquals(setOf("hanul@class101.net", "yujin@leaf.kr"), existing)
     }
 
     private fun append(

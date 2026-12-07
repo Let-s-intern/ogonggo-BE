@@ -6,6 +6,7 @@ import com.ogonggo.adminapi.config.AdminSecurityConfiguration
 import com.ogonggo.adminapi.error.AdminApiExceptionHandler
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadContactResult
+import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadCsvDuplicatePolicy
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadCsvImportResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadPageResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadResult
@@ -56,26 +57,36 @@ class AdminSalesLeadControllerTest @Autowired constructor(
     private lateinit var adminSalesLeadService: AdminSalesLeadService
 
     @Test
-    fun `CSV 업로드는 file 파트의 바이트를 넘기고 건수를 돌려준다`() {
+    fun `CSV 업로드는 file 파트의 바이트와 중복 정책(주지 않으면 SKIP)을 넘기고 건수와 건너뛴 행 번호를 돌려준다`() {
         // given
         val bytes = "회사명\n클래스101\n".toByteArray()
-        stubImport { received ->
+        val policies = mutableListOf<AdminSalesLeadCsvDuplicatePolicy>()
+        stubImport { received, policy ->
             check(received.contentEquals(bytes)) { "업로드한 바이트가 아닙니다." }
-            AdminSalesLeadCsvImportResult(createdCount = 1, skippedCount = 0)
+            policies += policy
+            AdminSalesLeadCsvImportResult(createdCount = 1, overwrittenCount = 2, skippedCount = 1, skippedRowNumbers = listOf(4))
         }
+        val file = MockMultipartFile("file", "leads.csv", "text/csv", bytes)
 
         // when & then
-        mockMvc.perform(admin(multipart(CSV_PATH).file(MockMultipartFile("file", "leads.csv", "text/csv", bytes))))
+        mockMvc.perform(admin(multipart(CSV_PATH).file(file)))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.createdCount").value(1))
-            .andExpect(jsonPath("$.data.skippedCount").value(0))
+            .andExpect(jsonPath("$.data.overwrittenCount").value(2))
+            .andExpect(jsonPath("$.data.skippedCount").value(1))
+            .andExpect(jsonPath("$.data.skippedRowNumbers[0]").value(4))
+        mockMvc.perform(admin(multipart(CSV_PATH).file(file).param("duplicatePolicy", "OVERWRITE")))
+            .andExpect(status().isOk)
+        mockMvc.perform(admin(multipart(CSV_PATH).file(file).param("duplicatePolicy", "MERGE")))
+            .andExpect(status().isBadRequest)
+        assertEquals(listOf(AdminSalesLeadCsvDuplicatePolicy.SKIP, AdminSalesLeadCsvDuplicatePolicy.OVERWRITE), policies)
     }
 
     @Test
     fun `CSV 파일이 없거나 비었거나 행이 잘못되면 400 BAD_REQUEST이고 message에 file 문제를 담는다`() {
         // given
         val invalid = "회사명,단계\n클래스101,계약\n".toByteArray()
-        stubImport { throw InvalidRequestFieldException("file", "2행 단계: '계약'은(는) 쓸 수 없는 값입니다.") }
+        stubImport { _, _ -> throw InvalidRequestFieldException("file", "2행 단계: '계약'은(는) 쓸 수 없는 값입니다.") }
 
         // when & then
         mockMvc.perform(admin(multipart(CSV_PATH)))
@@ -399,9 +410,14 @@ class AdminSalesLeadControllerTest @Autowired constructor(
         companyCandidates = emptyList(),
     )
 
-    private fun stubImport(answer: (ByteArray) -> AdminSalesLeadCsvImportResult) {
-        Mockito.`when`(adminSalesLeadService.importCsv(Mockito.eq(ADMIN_ID), Mockito.any(ByteArray::class.java) ?: ByteArray(0)))
-            .thenAnswer { invocation -> answer(invocation.getArgument(1)) }
+    private fun stubImport(answer: (ByteArray, AdminSalesLeadCsvDuplicatePolicy) -> AdminSalesLeadCsvImportResult) {
+        Mockito.`when`(
+            adminSalesLeadService.importCsv(
+                Mockito.eq(ADMIN_ID),
+                Mockito.any(ByteArray::class.java) ?: ByteArray(0),
+                Mockito.any(AdminSalesLeadCsvDuplicatePolicy::class.java) ?: AdminSalesLeadCsvDuplicatePolicy.SKIP,
+            ),
+        ).thenAnswer { invocation -> answer(invocation.getArgument(1), invocation.getArgument(2)) }
     }
 
     private fun admin(request: MockHttpServletRequestBuilder): MockHttpServletRequestBuilder =

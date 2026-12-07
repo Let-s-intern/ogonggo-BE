@@ -229,8 +229,12 @@ data class AdminSalesLeadStageCount(
 
 data class AdminSalesLeadCsvImportResult(
     val createdCount: Int,
-    /** 연락처나 이메일이 같은 행이 이미 있거나 파일 앞 행과 같아 건너뛴 행 수. */
+    /** 같은 사람인 기존 행에 덮어쓴 파일 행 수. */
+    val overwrittenCount: Int,
+    /** 건너뛴 파일 행 수. 파일 앞 행과 같은 사람이거나, 기존 유지 정책에서 같은 사람인 행이 이미 있는 행이다. */
     val skippedCount: Int,
+    /** 건너뛴 행의 번호(헤더를 1행으로 센 파일 행 번호). 파일 순서다. */
+    val skippedRowNumbers: List<Int>,
 )
 
 internal fun SalesLead.requiredId(): Long = checkNotNull(id) { "리드 식별자가 없습니다." }

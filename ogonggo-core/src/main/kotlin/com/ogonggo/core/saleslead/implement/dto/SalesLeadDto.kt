@@ -43,11 +43,16 @@ data class SalesLeadImportNoteDto(
     val content: String,
 )
 
-/** CSV 한 행으로 만드는 리드와, 있으면 그 행의 추가 연락수단 한 줄과 기록·예정 메모다. */
+/**
+ * CSV 한 행으로 만드는 리드와, 있으면 그 행의 추가 연락수단 한 줄과 기록·예정 메모다.
+ * [rowNumber]는 헤더를 1행으로 센 파일의 행 번호다. 건너뛴 행을 알려 줄 때 쓴다.
+ */
 data class SalesLeadImportDto(
+    val rowNumber: Int,
     val fields: SalesLeadFieldsDto,
     val contact: SalesLeadContactDto?,
-    val kind: SalesLeadKind,
+    /** 구분. 파일에서 비었으면 null이고 새로 만들 때 리드다. */
+    val kind: SalesLeadKind?,
     /** 단계 옵션(sales_option.id). null이면 고정 첫 단계(시작 전)다. */
     val stageOptionId: Long?,
     val record: SalesLeadImportNoteDto?,

@@ -80,18 +80,6 @@ internal class SalesLeadQueryRepository(
             .fetch()
             .associate { row -> checkNotNull(row.get(salesLead.stageOptionId)) to (row.get(salesLead.count()) ?: 0L) }
 
-    /** 넘긴 이메일(소문자) 중 삭제되지 않은 행이 이메일 칸에 이미 가진 것을 소문자로 준다. */
-    fun findExistingEmails(lowercaseEmails: Collection<String>): Set<String> {
-        if (lowercaseEmails.isEmpty()) return emptySet()
-        return lowercaseEmails.chunked(CONTACT_CHUNK_SIZE).flatMap { chunk ->
-            queryFactory.select(salesLead.email.lower())
-                .from(salesLead)
-                .where(salesLead.deletedAt.isNull, salesLead.email.lower().`in`(chunk))
-                .fetch()
-                .filterNotNull()
-        }.toSet()
-    }
-
     /** 메모리에서 거르는 조건(회원 연결 상태·가입 여부·진행 중 딜)은 보지 않는다. */
     private fun predicatesOf(
         condition: SalesLeadManagementSearchCondition,
@@ -134,7 +122,6 @@ internal class SalesLeadQueryRepository(
         }
 
     private companion object {
-        const val CONTACT_CHUNK_SIZE = 500
         val PHONE_KEYWORD = Regex("^[0-9\\-\\s+]+$")
         val PHONE_SEPARATORS = listOf("-", " ", "+", "(", ")", ".")
     }

@@ -4,6 +4,7 @@ import com.ogonggo.adminapi.config.ADMIN_BEARER_AUTH_SCHEME
 import com.ogonggo.adminapi.response.ErrorResponse
 import com.ogonggo.adminapi.response.PageResponse
 import com.ogonggo.adminapi.response.SuccessResponse
+import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadCsvDuplicatePolicy
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadKindRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadMemberRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadStageRequest
@@ -356,7 +357,10 @@ interface AdminSalesLeadApi {
             다음 액션일이 있으면 예정 메모를 만들고(내용이 없으면 '다음 액션'), 날짜 없이 다음 액션만 있으면 메모 끝에 붙입니다. 메모 작성자는 올린 관리자입니다.
             UTF-8(BOM 포함)과 엑셀 기본 저장(EUC-KR)을 읽습니다. 행은 2,000개까지입니다.
             한 행이라도 잘못되면 아무것도 넣지 않고 400으로 모든 문제(헤더를 1행으로 센 행 번호와 열)를 message에 담습니다.
-            추가 연락처 값이나 이메일이 같은 행(구분 무관, 대소문자 무시)이 이미 있거나 파일 앞 행과 같으면 그 행은 건너뛰고 skippedCount에 셉니다.
+            같은 사람은 이메일(대소문자 무시)이 같거나, 법인 표기·공백을 뺀 회사명과 이름(앞뒤 공백·대소문자 무시)이 같은 지우지 않은 행입니다(구분 무관). 이름이 비면 회사명만으로 같다고 보지 않습니다.
+            파일 안에서 같은 사람인 행은 앞 행만 쓰고 뒤 행은 건너뜁니다. 이미 있는 행과 같은 사람이면 duplicatePolicy를 따릅니다.
+            SKIP(기본): 건너뜁니다. OVERWRITE: 파일에서 값이 있는 칸만 기존 행에 덮어쓰고(구분·단계 포함, 바뀌면 기록 메모 'CSV 가져오기로 바꿈' 하나), 추가 연락처는 같은 값이 없을 때만 붙이며, 날짜·구분·내용이 같은 메모는 다시 넣지 않습니다. CREATE: 새 행을 만듭니다.
+            여럿이 맞으면 가장 먼저 등록된 행이고, 한 기존 행에 두 파일 행이 맞으면 뒤 행은 건너뜁니다. 건너뛴 행 번호는 skippedRowNumbers에 담습니다.
         """,
     )
     @ApiResponses(
@@ -372,5 +376,7 @@ interface AdminSalesLeadApi {
     fun importCsv(
         @Parameter(hidden = true) adminUserId: Long,
         @Parameter(description = "리드·고객사 CSV 파일", required = true) file: MultipartFile,
+        @Parameter(description = "이미 있는 같은 사람 행 처리. SKIP 기존 유지(기본), OVERWRITE 파일 값으로 덮어쓰기, CREATE 그래도 새로 추가")
+        duplicatePolicy: AdminSalesLeadCsvDuplicatePolicy?,
     ): ResponseEntity<SuccessResponse<AdminSalesLeadCsvImportResponse>>
 }

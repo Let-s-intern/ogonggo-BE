@@ -18,12 +18,6 @@ class SalesLeadContactReader internal constructor(
         return ids.associateWith { contacts[it].orEmpty() }
     }
 
-    /** 넘긴 값 중 지우지 않은 행의 추가 연락수단이 이미 가진 것. 대소문자를 가리지 않고 소문자로 돌려준다. */
-    fun readExistingValues(values: Collection<String>): Set<String> =
-        values.map { it.lowercase() }.distinct().chunked(CHUNK_SIZE)
-            .flatMap(salesLeadContactRepository::findExistingValues)
-            .toSet()
-
     private companion object {
         const val CHUNK_SIZE = 500
     }

@@ -158,7 +158,7 @@ class AdminOpenApiContractTest @Autowired constructor(
     }
 
     @Test
-    fun `리드 CSV 업로드는 multipart file 하나를 받고 건수를 돌려준다`() {
+    fun `리드 CSV 업로드는 multipart file과 중복 정책을 받고 건수와 건너뛴 행 번호를 돌려준다`() {
         val document = openApiDocument()
 
         val upload = document.at("/paths/~1api~1v1~1admin~1sales-leads~1csv-import/post")
@@ -167,7 +167,12 @@ class AdminOpenApiContractTest @Autowired constructor(
         assertTrue(multipart.at("/properties/file").isObject)
         assertEquals("file", multipart.at("/required/0").asText())
         val result = document.at("/components/schemas/AdminSalesLeadCsvImportResponse/properties")
-        assertEquals(setOf("createdCount", "skippedCount"), result.fieldNames().asSequence().toSet())
+        assertEquals(
+            setOf("createdCount", "overwrittenCount", "skippedCount", "skippedRowNumbers"),
+            result.fieldNames().asSequence().toSet(),
+        )
+        val policy = upload.at("/parameters").single { it.at("/name").asText() == "duplicatePolicy" }
+        assertEquals(listOf("SKIP", "OVERWRITE", "CREATE"), policy.at("/schema/enum").map { it.asText() })
     }
 
     @Test

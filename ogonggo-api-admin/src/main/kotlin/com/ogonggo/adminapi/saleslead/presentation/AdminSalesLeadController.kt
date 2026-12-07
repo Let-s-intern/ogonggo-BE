@@ -3,6 +3,7 @@ package com.ogonggo.adminapi.saleslead.presentation
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
 import com.ogonggo.adminapi.response.PageResponse
 import com.ogonggo.adminapi.response.SuccessResponse
+import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadCsvDuplicatePolicy
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadService
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadKindRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadMemberRequest
@@ -212,10 +213,12 @@ class AdminSalesLeadController(
     override fun importCsv(
         @AuthenticationPrincipal adminUserId: Long,
         @RequestPart("file") file: MultipartFile,
+        @RequestParam(name = "duplicatePolicy", required = false) duplicatePolicy: AdminSalesLeadCsvDuplicatePolicy?,
     ): ResponseEntity<SuccessResponse<AdminSalesLeadCsvImportResponse>> {
         if (file.isEmpty) {
             throw InvalidRequestFieldException("file", "파일이 비어 있습니다.")
         }
-        return SuccessResponse.ok(AdminSalesLeadCsvImportResponse.from(adminSalesLeadService.importCsv(adminUserId, file.bytes)))
+        val result = adminSalesLeadService.importCsv(adminUserId, file.bytes, duplicatePolicy ?: AdminSalesLeadCsvDuplicatePolicy.SKIP)
+        return SuccessResponse.ok(AdminSalesLeadCsvImportResponse.from(result))
     }
 }

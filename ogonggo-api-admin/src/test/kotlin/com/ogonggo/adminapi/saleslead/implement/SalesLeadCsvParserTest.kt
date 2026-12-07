@@ -35,7 +35,7 @@ class SalesLeadCsvParserTest {
         assertEquals(emptyList<String>(), result.errors)
         val (first, second) = result.rows
         assertEquals(MEETING, first.stageOptionId)
-        assertEquals(SalesLeadKind.LEAD, first.kind)
+        assertNull(first.kind)
         assertEquals(SalesLeadContactDto(EMAIL_CHANNEL, "hanul@class101.net"), first.contact)
         assertNull(second.contact)
         assertEquals(SalesLeadImportNoteDto(LocalDate.of(2025, 11, 20), "통화 메모"), first.record)
@@ -65,7 +65,7 @@ class SalesLeadCsvParserTest {
     }
 
     @Test
-    fun `이메일·전화·구분 열을 읽고, 구분은 화면 이름과 enum 이름을 받으며 비우면 리드다`() {
+    fun `이메일·전화·구분 열을 읽고, 구분은 화면 이름과 enum 이름을 받으며 비우면 없는 값(새로 만들면 리드)이다`() {
         // given
         val csv = """
             회사명,이메일,전화,구분
@@ -81,7 +81,7 @@ class SalesLeadCsvParserTest {
         assertEquals(emptyList<String>(), result.errors)
         val (hanul, wadiz, hyperam) = result.rows
         assertEquals("hanul@class101.net" to "010-1234-5678", hanul.fields.email to hanul.fields.phone)
-        assertEquals(listOf(SalesLeadKind.CUSTOMER, SalesLeadKind.CUSTOMER, SalesLeadKind.LEAD), result.rows.map { it.kind })
+        assertEquals(listOf(SalesLeadKind.CUSTOMER, SalesLeadKind.CUSTOMER, null), result.rows.map { it.kind })
         assertNull(wadiz.fields.email)
         assertNull(hyperam.fields.phone)
     }
@@ -98,7 +98,7 @@ class SalesLeadCsvParserTest {
         assertEquals(SalesLeadContactDto(EMAIL_CHANNEL, "hanul@class101.net"), row.contact)
         assertNull(row.fields.email)
         assertNull(row.fields.phone)
-        assertEquals(SalesLeadKind.LEAD, row.kind)
+        assertNull(row.kind)
         assertEquals(CONTACTED, row.stageOptionId)
     }
 

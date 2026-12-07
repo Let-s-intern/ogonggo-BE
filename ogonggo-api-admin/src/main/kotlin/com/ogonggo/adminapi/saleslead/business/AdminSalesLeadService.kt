@@ -7,9 +7,11 @@ import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionNames
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesScheduledNoteResult
 import com.ogonggo.adminapi.salestimelinenote.implement.SalesTimelineNoteResultReader
 import com.ogonggo.core.error.EntityNotFoundException
-import com.ogonggo.core.saleslead.domain.SalesLead
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
+import com.ogonggo.core.saleslead.domain.SalesLeadContact
 import com.ogonggo.core.saleslead.domain.SalesLeadManagementSearchCondition
+import com.ogonggo.core.saleslead.domain.SalesLeadPersonIndex
+import com.ogonggo.core.saleslead.domain.SalesLeadPersonKey
 import com.ogonggo.core.saleslead.implement.SalesLeadAppender
 import com.ogonggo.core.saleslead.implement.SalesLeadContactManager
 import com.ogonggo.core.saleslead.implement.SalesLeadContactReader
@@ -232,12 +234,19 @@ class AdminSalesLeadService(
 
     /**
      * CSV를 읽어 리드·고객사를 한꺼번에 넣는다. 한 행이라도 잘못되면 아무것도 넣지 않고 모든 문제를 `[file]` 400으로 알린다.
-     * 추가 연락처 값이나 이메일이 같은 행(구분 무관, 대소문자 무시)이 이미 있거나 파일 앞 행과 같으면 그 행은 건너뛴다. 둘 다 없는 행은 그대로 넣는다.
-     * 행의 컨택 기록은 기록 메모로, 다음 액션은 예정 메모로 넣는다. 작성자는 올린 관리자다.
      * 단계·첫 연락 수단·카테고리·추가 연락수단 열은 그 종류의 지우지 않은 옵션 이름으로 찾는다. 한 행에 추가 연락수단은 한 줄이다.
+     * 행의 컨택 기록은 기록 메모로, 다음 액션은 예정 메모로 넣는다. 작성자는 올린 관리자다.
+     *
+     * 같은 사람([SalesLeadPersonKey])끼리는 이렇게 한다(2026-12-07, LC-3707).
+     * - 파일 안에서 같은 사람인 행: 앞 행만 쓰고 뒤 행은 건너뛴다. 이미 다른 행이 맞춘 기존 행에 다시 맞는 행도 건너뛴다.
+     * - 이미 있는 행과 같은 사람: [policy]대로 건너뛰거나([AdminSalesLeadCsvDuplicatePolicy.SKIP]), 덮어쓰거나, 새로 만든다.
      */
     @Transactional
-    fun importCsv(adminUserId: Long, bytes: ByteArray): AdminSalesLeadCsvImportResult {
+    fun importCsv(
+        adminUserId: Long,
+        bytes: ByteArray,
+        policy: AdminSalesLeadCsvDuplicatePolicy = AdminSalesLeadCsvDuplicatePolicy.SKIP,
+    ): AdminSalesLeadCsvImportResult {
         val optionIdsByKind = salesOptionReader.readAll().groupBy { it.kind }
             .mapValues { (_, options) -> options.associate { it.name to checkNotNull(it.id) } }
         val parsed = salesLeadCsvParser.parse(
@@ -251,31 +260,108 @@ class AdminSalesLeadService(
             throw InvalidRequestFieldException("file", parsed.errors.summarize())
         }
 
-        val seenContacts = salesLeadContactReader.readExistingValues(parsed.rows.mapNotNull { it.contact?.value }).toMutableSet()
-        val seenEmails = salesLeadReader.readExistingEmails(parsed.rows.mapNotNull { it.fields.email }).toMutableSet()
-        val toAppend = parsed.rows.filter { row ->
-            val contact = row.contact?.value?.lowercase()
-            val email = row.fields.email?.lowercase()
-            val duplicated = (contact != null && contact in seenContacts) || (email != null && email in seenEmails)
-            if (!duplicated) {
-                contact?.let(seenContacts::add)
-                email?.let(seenEmails::add)
+        val existing = salesLeadReader.readPersonIndex()
+        val inFile = SalesLeadPersonIndex<SalesLeadImportDto>()
+        val matchedExistingIds = mutableSetOf<Long>()
+        val toAppend = mutableListOf<SalesLeadImportDto>()
+        val toOverwrite = mutableListOf<Pair<Long, SalesLeadImportDto>>()
+        val skippedRowNumbers = mutableListOf<Int>()
+        parsed.rows.forEach { row ->
+            val key = SalesLeadPersonKey.of(row.fields.email, row.fields.companyName, row.fields.name)
+            if (inFile.find(key) != null) {
+                skippedRowNumbers += row.rowNumber
+                return@forEach
             }
-            !duplicated
+            inFile.put(key, row)
+            val match = existing.find(key).takeIf { policy != AdminSalesLeadCsvDuplicatePolicy.CREATE }
+            when {
+                match == null -> toAppend += row
+                !matchedExistingIds.add(match.requiredId()) || policy == AdminSalesLeadCsvDuplicatePolicy.SKIP ->
+                    skippedRowNumbers += row.rowNumber
+                else -> toOverwrite += match.requiredId() to row
+            }
         }
-        val salesLeads = salesLeadAppender.appendAll(toAppend)
-        salesLeadContactManager.appendAll(
-            salesLeads.zip(toAppend).associate { (salesLead, row) -> salesLead.requiredId() to listOfNotNull(row.contact) },
+
+        appendImported(adminUserId, toAppend)
+        toOverwrite.forEach { (salesLeadId, row) -> overwriteImported(adminUserId, salesLeadId, row) }
+        return AdminSalesLeadCsvImportResult(
+            createdCount = toAppend.size,
+            overwrittenCount = toOverwrite.size,
+            skippedCount = skippedRowNumbers.size,
+            skippedRowNumbers = skippedRowNumbers,
         )
-        val notes = salesLeads.zip(toAppend).flatMap { (salesLead, row) ->
-            listOfNotNull(
-                row.record?.toNote(salesLead, SalesTimelineNoteType.RECORD, adminUserId),
-                row.scheduled?.toNote(salesLead, SalesTimelineNoteType.SCHEDULED, adminUserId),
-            )
-        }
-        salesTimelineNoteAppender.appendAll(notes)
-        return AdminSalesLeadCsvImportResult(createdCount = toAppend.size, skippedCount = parsed.rows.size - toAppend.size)
     }
+
+    private fun appendImported(adminUserId: Long, rows: List<SalesLeadImportDto>) {
+        val salesLeads = salesLeadAppender.appendAll(rows)
+        salesLeadContactManager.appendAll(
+            salesLeads.zip(rows).associate { (salesLead, row) -> salesLead.requiredId() to listOfNotNull(row.contact) },
+        )
+        salesTimelineNoteAppender.appendAll(
+            salesLeads.zip(rows).flatMap { (salesLead, row) -> row.notes(salesLead.requiredId(), adminUserId) },
+        )
+    }
+
+    /**
+     * 파일에서 값이 있는 칸만 바꾸고 빈 칸은 기존 값을 둔다. 담당 관리자는 파일에 열이 없어 그대로다.
+     * 구분·단계가 바뀌면 상태변경 메모 대신 오늘 날짜의 기록 메모 하나(`CSV 가져오기로 바꿈`)를 남긴다.
+     * 추가 연락수단은 같은 값(대소문자 무시)의 줄이 없을 때만 끝에 붙인다. 컨택 기록·다음 액션은 날짜·구분·내용이 같은 메모가 있으면 넣지 않는다.
+     */
+    private fun overwriteImported(adminUserId: Long, salesLeadId: Long, row: SalesLeadImportDto) {
+        val salesLead = salesLeadReader.readForUpdate(salesLeadId)
+        val file = row.fields
+        salesLeadManager.replace(
+            salesLead,
+            SalesLeadFieldsDto(
+                companyName = file.companyName,
+                name = file.name ?: salesLead.name,
+                title = file.title ?: salesLead.title,
+                email = file.email ?: salesLead.email,
+                phone = file.phone ?: salesLead.phone,
+                sourceOptionId = file.sourceOptionId ?: salesLead.sourceOptionId,
+                categoryOptionId = file.categoryOptionId ?: salesLead.categoryOptionId,
+                websiteUrl = file.websiteUrl ?: salesLead.websiteUrl,
+                businessNumber = file.businessNumber ?: salesLead.businessNumber,
+                managerUserId = salesLead.managerUserId,
+                memo = file.memo ?: salesLead.memo,
+            ),
+        )
+        val kindChanged = row.kind != null && row.kind != salesLead.kind
+        if (kindChanged) salesLeadManager.changeKind(salesLead, checkNotNull(row.kind))
+        val stageChanged = row.stageOptionId != null && row.stageOptionId != salesLead.stageOptionId
+        if (stageChanged) salesLeadManager.changeStage(salesLead, checkNotNull(row.stageOptionId))
+
+        row.contact?.let { contact ->
+            val current = salesLeadContactReader.readAll(listOf(salesLeadId)).getValue(salesLeadId)
+            if (current.none { it.value.equals(contact.value, ignoreCase = true) } && current.size < SalesLeadContact.MAX_PER_SALES_LEAD) {
+                val lines = current.map { SalesLeadContactDto(it.channelOptionId, it.value) } + contact
+                salesLeadContactManager.replaceAll(salesLeadId, lines, LocalDateTime.now(clock))
+            }
+        }
+
+        val existingNotes = salesTimelineNoteReader.readAll(salesLeadId).map { Triple(it.noteType, it.noteDate, it.content) }.toSet()
+        val notes = row.notes(salesLeadId, adminUserId).filterNot { Triple(it.noteType, it.noteDate, it.content) in existingNotes } +
+            listOfNotNull(
+                if (kindChanged || stageChanged) {
+                    SalesTimelineNoteAppendDto(
+                        targetId = salesLeadId,
+                        noteType = SalesTimelineNoteType.RECORD,
+                        noteDate = LocalDate.now(clock),
+                        channelOptionIds = emptySet(),
+                        content = CHANGED_BY_CSV_IMPORT,
+                        authorUserId = adminUserId,
+                    )
+                } else {
+                    null
+                },
+            )
+        salesTimelineNoteAppender.appendAll(notes)
+    }
+
+    private fun SalesLeadImportDto.notes(salesLeadId: Long, adminUserId: Long): List<SalesTimelineNoteAppendDto> = listOfNotNull(
+        record?.toNote(salesLeadId, SalesTimelineNoteType.RECORD, adminUserId),
+        scheduled?.toNote(salesLeadId, SalesTimelineNoteType.SCHEDULED, adminUserId),
+    )
 
     private fun readOptionNames(): AdminSalesOptionNames = AdminSalesOptionNames(salesOptionReader.readAll())
 
@@ -289,9 +375,9 @@ class AdminSalesLeadService(
             .forEach { salesOptionReader.readForSelection(SalesOptionKind.CONTACT_CHANNEL, it) }
     }
 
-    private fun SalesLeadImportNoteDto.toNote(salesLead: SalesLead, type: SalesTimelineNoteType, adminUserId: Long) =
+    private fun SalesLeadImportNoteDto.toNote(salesLeadId: Long, type: SalesTimelineNoteType, adminUserId: Long) =
         SalesTimelineNoteAppendDto(
-            targetId = salesLead.requiredId(),
+            targetId = salesLeadId,
             noteType = type,
             noteDate = date,
             channelOptionIds = emptySet(),
@@ -324,5 +410,6 @@ class AdminSalesLeadService(
         const val MAX_ERRORS_IN_MESSAGE = 50
         const val KIND_CHANGED_TO_CUSTOMER = "고객사로 바꿈"
         const val KIND_CHANGED_TO_LEAD = "리드로 되돌림"
+        const val CHANGED_BY_CSV_IMPORT = "CSV 가져오기로 바꿈"
     }
 }

@@ -128,7 +128,8 @@ class SalesLeadCsvParser(
                 managerUserId = null,
                 memo = null,
             )
-            val kind = enumValue<SalesLeadKind>(KIND) ?: SalesLeadKind.LEAD
+            // 비면 null이고 새로 만들 때 리드, 덮어쓸 때 그대로다.
+            val kind = enumValue<SalesLeadKind>(KIND)
             // 비면 null이고 넣을 때 고정 첫 단계(시작 전)가 된다.
             val stageOptionId = optionId(STAGE, stageOptionIds)
             // 컨택일만 있고 기록이 없으면 남길 것이 없어 날짜는 버린다.
@@ -143,7 +144,7 @@ class SalesLeadCsvParser(
                 nextAction?.takeIf { nextActionDate == null }?.let { "$NEXT_ACTION: $it" },
             ).joinToString("\n").takeIf { it.isNotEmpty() }
 
-            return if (failed) null else SalesLeadImportDto(fields.copy(memo = memo), contact, kind, stageOptionId, record, scheduled)
+            return if (failed) null else SalesLeadImportDto(rowNumber, fields.copy(memo = memo), contact, kind, stageOptionId, record, scheduled)
         }
 
         private fun raw(column: String): String? {

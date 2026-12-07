@@ -92,11 +92,11 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
     }
 
     @Test
-    fun `CSV는 이미 있거나 파일 앞 행과 같은 추가 연락처·이메일을 건너뛰고, 컨택 기록은 기록 메모로 다음 액션은 예정 메모로 넣는다`() {
+    fun `CSV는 정책을 주지 않으면 같은 사람이 이미 있거나 파일 앞 행과 같은 사람인 행을 건너뛰고, 컨택 기록은 기록 메모로 다음 액션은 예정 메모로 넣는다`() {
         // given
         val admin = adminMember()
-        val etc = option("CONTACT_CHANNEL", "기타", 0)
-        create(fields("클래스101"), additionalContacts = listOf(SalesLeadContactDto(etc, "hanul@class101.net")))
+        option("CONTACT_CHANNEL", "기타", 0)
+        create(fields("(주)클래스101", name = "김하늘"))
         create(fields("리프마케팅", email = "Yujin@Leaf.kr"), kind = SalesLeadKind.CUSTOMER)
         val csv = """
             회사명,이름,연락처,이메일,구분,단계,컨택일,컨택 기록,다음 액션일,다음 액션
@@ -111,9 +111,12 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         val result = service.importCsv(admin, csv.toByteArray())
 
         // then
-        assertEquals(AdminSalesLeadCsvImportResult(createdCount = 2, skippedCount = 3), result)
+        assertEquals(
+            AdminSalesLeadCsvImportResult(createdCount = 2, overwrittenCount = 0, skippedCount = 3, skippedRowNumbers = listOf(2, 3, 5)),
+            result,
+        )
         val leads = service.getSalesLeads(SalesLeadManagementSearchCondition(), 0, 10).items
-        assertEquals(listOf("하이퍼앰", "와디즈", "리프마케팅", "클래스101"), leads.map { it.companyName })
+        assertEquals(listOf("하이퍼앰", "와디즈", "리프마케팅", "(주)클래스101"), leads.map { it.companyName })
         val wadiz = service.getSalesLead(leads[1].id)
         assertEquals(SalesLeadKind.CUSTOMER, wadiz.summary.kind)
         assertEquals(AdminSalesOptionRefResult(meeting, "미팅·제안"), wadiz.summary.stage)
@@ -129,6 +132,48 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         assertEquals(notStarted, hyperam.summary.stage.id)
         assertTrue(hyperam.timelineNotes.isEmpty())
         assertEquals("다음 액션: 제안서 보내기", hyperam.memo)
+    }
+
+    @Test
+    fun `같은 파일을 다시 넣으면 SKIP은 만들지 않고, OVERWRITE는 값이 있는 칸만 바꾸며 메모를 겹쳐 넣지 않고, CREATE는 새로 만든다`() {
+        // given
+        val admin = adminMember()
+        option("CONTACT_CHANNEL", "기타", 0)
+        val header = "회사명,이름,이메일,직함,연락처,구분,단계,컨택일,컨택 기록\n"
+        val original = header +
+            "클래스101,김하늘,hanul@class101.net,팀장,kakao-hanul,,,2025-11-20,첫 통화\n" +
+            "와디즈,이도윤,,,,,,,\n"
+        service.importCsv(admin, original.toByteArray())
+        val (wadizId, class101Id) = service.getSalesLeads(SalesLeadManagementSearchCondition(), 0, 10).items.map { it.id }
+        val changed = header +
+            "(주)클래스101,김하늘,,,KAKAO-HANUL,고객사,미팅·제안,2025-11-20,첫 통화\n" +
+            "와디즈,이도윤,,,linkedin.com/in/doyoon,,,2025-11-21,두 번째 통화\n"
+
+        // when
+        val skip = service.importCsv(admin, original.toByteArray(), AdminSalesLeadCsvDuplicatePolicy.SKIP)
+        val overwrite = service.importCsv(admin, changed.toByteArray(), AdminSalesLeadCsvDuplicatePolicy.OVERWRITE)
+        val create = service.importCsv(admin, original.toByteArray(), AdminSalesLeadCsvDuplicatePolicy.CREATE)
+
+        // then
+        assertEquals(AdminSalesLeadCsvImportResult(0, 0, 2, listOf(2, 3)), skip)
+        assertEquals(AdminSalesLeadCsvImportResult(0, 2, 0, emptyList()), overwrite)
+        assertEquals(AdminSalesLeadCsvImportResult(2, 0, 0, emptyList()), create)
+        assertEquals(4L, service.getSalesLeads(SalesLeadManagementSearchCondition(), 0, 10).totalElements)
+        val class101 = service.getSalesLead(class101Id)
+        assertEquals(
+            listOf("(주)클래스101", "김하늘", "hanul@class101.net", "팀장"),
+            class101.summary.let { listOf(it.companyName, it.name, it.email, it.title) },
+        )
+        assertEquals(SalesLeadKind.CUSTOMER to meeting, class101.summary.kind to class101.summary.stage.id)
+        assertEquals(listOf("kakao-hanul"), class101.summary.additionalContacts.map { it.value })
+        assertEquals(
+            listOf(SalesTimelineNoteType.RECORD to "CSV 가져오기로 바꿈", SalesTimelineNoteType.RECORD to "첫 통화"),
+            class101.timelineNotes.filter { it.type != SalesTimelineNoteType.STAGE_CHANGE }.map { it.type to it.content },
+        )
+        assertTrue(class101.timelineNotes.none { it.type == SalesTimelineNoteType.STAGE_CHANGE })
+        val wadiz = service.getSalesLead(wadizId)
+        assertEquals(listOf("linkedin.com/in/doyoon"), wadiz.summary.additionalContacts.map { it.value })
+        assertEquals(listOf("두 번째 통화"), wadiz.timelineNotes.map { it.content })
     }
 
     @Test
