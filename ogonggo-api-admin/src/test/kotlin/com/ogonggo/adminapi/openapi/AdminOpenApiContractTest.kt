@@ -118,6 +118,9 @@ class AdminOpenApiContractTest @Autowired constructor(
             "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1timeline-notes~1{noteId}/put",
             "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1timeline-notes~1{noteId}/delete",
             "/paths/~1api~1v1~1admin~1sales-leads~1csv-import/post",
+            "/paths/~1api~1v1~1admin~1sales-leads~1unlinked-company-members/get",
+            "/paths/~1api~1v1~1admin~1sales-leads~1member-imports/post",
+            "/paths/~1api~1v1~1admin~1sales-leads~1deletions/post",
             "/paths/~1api~1v1~1admin~1sales-board~1cards/get",
             "/paths/~1api~1v1~1admin~1sales-board~1cards~1{salesLeadId}~1stage/patch",
             "/paths/~1api~1v1~1admin~1sales-board~1calendar/get",
@@ -158,7 +161,7 @@ class AdminOpenApiContractTest @Autowired constructor(
     }
 
     @Test
-    fun `리드 CSV 업로드는 multipart file 하나를 받고 건수를 돌려준다`() {
+    fun `리드 CSV 업로드는 multipart file과 중복 정책을 받고 건수와 건너뛴 행 번호를 돌려준다`() {
         val document = openApiDocument()
 
         val upload = document.at("/paths/~1api~1v1~1admin~1sales-leads~1csv-import/post")
@@ -167,7 +170,41 @@ class AdminOpenApiContractTest @Autowired constructor(
         assertTrue(multipart.at("/properties/file").isObject)
         assertEquals("file", multipart.at("/required/0").asText())
         val result = document.at("/components/schemas/AdminSalesLeadCsvImportResponse/properties")
-        assertEquals(setOf("createdCount", "skippedCount"), result.fieldNames().asSequence().toSet())
+        assertEquals(
+            setOf("createdCount", "overwrittenCount", "skippedCount", "skippedRowNumbers"),
+            result.fieldNames().asSequence().toSet(),
+        )
+        val policy = upload.at("/parameters").single { it.at("/name").asText() == "duplicatePolicy" }
+        assertEquals(listOf("SKIP", "OVERWRITE", "CREATE"), policy.at("/schema/enum").map { it.asText() })
+    }
+
+    @Test
+    fun `리드에 없는 비즈니스 회원 목록·옮기기와 여러 건 삭제의 작업 이름과 요청·응답을 명세한다`() {
+        val document = openApiDocument()
+
+        val list = document.at("/paths/~1api~1v1~1admin~1sales-leads~1unlinked-company-members/get")
+        assertEquals("listUnlinkedCompanyMembers", list.at("/operationId").asText())
+        assertEquals(setOf("page", "size", "keyword"), list.at("/parameters").map { it.at("/name").asText() }.toSet())
+        val item = document.at("/components/schemas/AdminSalesLeadUnlinkedMemberResponse/properties")
+        assertTrue(
+            item.fieldNames().asSequence().toSet().containsAll(
+                setOf("userId", "email", "organizationName", "managerName", "managerTitle", "managerPhone", "notificationEmail", "joinedAt", "similarSalesLeadId"),
+            ),
+        )
+        val deletions = document.at("/paths/~1api~1v1~1admin~1sales-leads~1deletions/post")
+        assertEquals("deleteSalesLeads", deletions.at("/operationId").asText())
+        assertEquals(500, document.at("/components/schemas/AdminSalesLeadBulkDeleteRequest/properties/salesLeadIds/maxItems").asInt())
+        assertEquals(
+            setOf("deletedCount", "skippedCount"),
+            document.at("/components/schemas/AdminSalesLeadBulkDeleteResponse/properties").fieldNames().asSequence().toSet(),
+        )
+        val import = document.at("/paths/~1api~1v1~1admin~1sales-leads~1member-imports/post")
+        assertEquals("importCompanyMembersAsSalesLeads", import.at("/operationId").asText())
+        assertEquals(500, document.at("/components/schemas/AdminSalesLeadMemberImportRequest/properties/userIds/maxItems").asInt())
+        assertEquals(
+            setOf("createdCount", "linkedCount", "skippedCount"),
+            document.at("/components/schemas/AdminSalesLeadMemberImportResponse/properties").fieldNames().asSequence().toSet(),
+        )
     }
 
     @Test
@@ -204,15 +241,23 @@ class AdminOpenApiContractTest @Autowired constructor(
     }
 
     @Test
-    fun `리드·고객사와 메모와 보드는 단계·출처·연락 수단·메모 채널을 옵션 id로 받고 id·이름으로 준다`() {
+    fun `리드·고객사와 메모와 보드는 단계·첫 연락 수단·카테고리·메모 채널·추가 연락수단을 옵션 id로 받고 id·이름으로 준다`() {
         val document = openApiDocument()
         val schemas = document.at("/components/schemas")
         fun properties(schema: String) = schemas.at("/$schema/properties").fieldNames().asSequence().toSet()
 
-        // 요청은 옵션 id를 받는다
-        assertTrue(properties("CreateAdminSalesLeadRequest").containsAll(setOf("kind", "stageOptionId", "sourceOptionId", "contactChannelOptionId", "email", "phone")))
-        assertTrue(properties("ReplaceAdminSalesLeadRequest").containsAll(setOf("sourceOptionId", "contactChannelOptionId", "email", "phone")))
+        // 요청은 옵션 id를 받는다. 연락처·연락 수단 칸은 2026-12-07(LC-3706)에 추가 연락수단 목록으로 바꿨다
+        val leadRequestFields = setOf("sourceOptionId", "categoryOptionId", "email", "phone", "additionalContacts")
+        assertTrue(properties("CreateAdminSalesLeadRequest").containsAll(leadRequestFields + setOf("kind", "stageOptionId")))
+        assertTrue(properties("ReplaceAdminSalesLeadRequest").containsAll(leadRequestFields))
         assertTrue(properties("ReplaceAdminSalesLeadRequest").none { it in setOf("kind", "stageOptionId", "source", "contactChannel") })
+        listOf("CreateAdminSalesLeadRequest", "ReplaceAdminSalesLeadRequest").forEach { schema ->
+            assertTrue(properties(schema).none { it in setOf("contact", "contactChannelOptionId") }, schema)
+            assertTrue(schemas.at("/$schema/properties/additionalContacts/items/\$ref").asText().endsWith("/AdminSalesLeadContactRequest"), schema)
+            assertEquals(20, schemas.at("/$schema/properties/additionalContacts/maxItems").asInt(), schema)
+        }
+        assertEquals(setOf("channelOptionId", "value"), properties("AdminSalesLeadContactRequest"))
+        assertEquals(255, schemas.at("/AdminSalesLeadContactRequest/properties/value/maxLength").asInt())
         assertEquals(setOf("stageOptionId", "content"), properties("AdminSalesLeadStageRequest"))
         assertEquals(setOf("kind"), properties("AdminSalesLeadKindRequest"))
         assertEquals(setOf("stageOptionId", "content"), properties("AdminSalesBoardStageRequest"))
@@ -221,14 +266,23 @@ class AdminOpenApiContractTest @Autowired constructor(
         // 응답은 옵션을 id·이름으로 준다
         assertEquals(setOf("id", "name"), properties("AdminSalesOptionRefResponse"))
         val summary = schemas.at("/AdminSalesLeadSummaryResponse/properties")
-        listOf("stage", "source", "contactChannel").forEach { field ->
+        listOf("stage", "source", "category").forEach { field ->
             assertTrue(summary.at("/$field/\$ref").asText().endsWith("/AdminSalesOptionRefResponse"), field)
         }
+        assertTrue(schemas.at("/AdminSalesBoardCardResponse/properties/category/\$ref").asText().endsWith("/AdminSalesOptionRefResponse"))
+        listOf("AdminSalesLeadSummaryResponse", "AdminSalesLeadDetailResponse").forEach { schema ->
+            assertTrue(properties(schema).none { it in setOf("contact", "contactChannel") }, schema)
+            assertTrue(schemas.at("/$schema/properties/additionalContacts/items/\$ref").asText().endsWith("/AdminSalesLeadContactResponse"), schema)
+        }
+        assertEquals(setOf("channel", "value"), properties("AdminSalesLeadContactResponse"))
+        assertTrue(schemas.at("/AdminSalesLeadContactResponse/properties/channel/\$ref").asText().endsWith("/AdminSalesOptionRefResponse"))
         assertEquals("array", schemas.at("/AdminSalesTimelineNoteResponse/properties/channels/type").asText())
         assertTrue(properties("AdminSalesBoardCardResponse").containsAll(setOf("kind", "id", "stage", "source")))
         assertTrue(properties("AdminSalesBoardCardResponse").none { it in setOf("targetType", "leadStage") })
         val boardParameters = document.at("/paths/~1api~1v1~1admin~1sales-board~1cards/get/parameters").map { it.at("/name").asText() }
-        assertTrue(boardParameters.containsAll(listOf("kind", "stageOptionId", "sourceOptionId")))
+        assertTrue(boardParameters.containsAll(listOf("kind", "stageOptionId", "sourceOptionId", "categoryOptionId")))
+        val leadParameters = document.at("/paths/~1api~1v1~1admin~1sales-leads/get/parameters").map { it.at("/name").asText() }
+        assertTrue("categoryOptionId" in leadParameters)
         assertEquals("changeSalesLeadKind", document.at("/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1kind/patch/operationId").asText())
         assertEquals("getSalesLeadFilterCounts", document.at("/paths/~1api~1v1~1admin~1sales-leads~1filter-counts/get/operationId").asText())
     }

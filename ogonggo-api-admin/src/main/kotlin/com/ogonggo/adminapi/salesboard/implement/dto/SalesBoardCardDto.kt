@@ -1,7 +1,6 @@
 package com.ogonggo.adminapi.salesboard.implement.dto
 
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractProductDto
-import com.ogonggo.core.saleslead.domain.SalesLeadCategory
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadContractDto
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNote
@@ -21,7 +20,8 @@ data class SalesBoardCardDto(
     val stageOptionId: Long,
     /** 출처 옵션(sales_option.id). 고르지 않았으면 null이다. */
     val sourceOptionId: Long?,
-    val category: SalesLeadCategory?,
+    /** 카테고리 옵션(sales_option.id). 고르지 않았으면 null이다. */
+    val categoryOptionId: Long?,
     val managerUserId: Long?,
     /** 오공고 기업 회원과 연결했는지. */
     val memberLinked: Boolean,

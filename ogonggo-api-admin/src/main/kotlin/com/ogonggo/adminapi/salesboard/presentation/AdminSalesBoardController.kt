@@ -35,11 +35,12 @@ class AdminSalesBoardController(
         @RequestParam(name = "stageOptionId", required = false) stageOptionId: Long?,
         @RequestParam(name = "kind", required = false) kind: SalesLeadKind?,
         @RequestParam(name = "sourceOptionId", required = false) sourceOptionId: Long?,
+        @RequestParam(name = "categoryOptionId", required = false) categoryOptionId: Long?,
         @RequestParam(name = "managerUserId", required = false) managerUserId: Long?,
         @RequestParam(name = "quarter", required = false) quarter: String?,
         @RequestParam(name = "keyword", required = false) keyword: String?,
     ): ResponseEntity<SuccessResponse<AdminSalesBoardResponse>> {
-        val condition = conditionOf(stageOptionId, kind, sourceOptionId, managerUserId, quarter, keyword)
+        val condition = conditionOf(stageOptionId, kind, sourceOptionId, categoryOptionId, managerUserId, quarter, keyword)
         return SuccessResponse.ok(AdminSalesBoardResponse.from(adminSalesBoardService.getBoard(condition)))
     }
 
@@ -61,11 +62,12 @@ class AdminSalesBoardController(
         @RequestParam(name = "stageOptionId", required = false) stageOptionId: Long?,
         @RequestParam(name = "kind", required = false) kind: SalesLeadKind?,
         @RequestParam(name = "sourceOptionId", required = false) sourceOptionId: Long?,
+        @RequestParam(name = "categoryOptionId", required = false) categoryOptionId: Long?,
         @RequestParam(name = "managerUserId", required = false) managerUserId: Long?,
         @RequestParam(name = "quarter", required = false) quarter: String?,
         @RequestParam(name = "keyword", required = false) keyword: String?,
     ): ResponseEntity<SuccessResponse<AdminSalesBoardCalendarResponse>> {
-        val condition = conditionOf(stageOptionId, kind, sourceOptionId, managerUserId, quarter, keyword)
+        val condition = conditionOf(stageOptionId, kind, sourceOptionId, categoryOptionId, managerUserId, quarter, keyword)
         return SuccessResponse.ok(AdminSalesBoardCalendarResponse.from(adminSalesBoardService.getCalendar(from, to, condition)))
     }
 
@@ -73,6 +75,7 @@ class AdminSalesBoardController(
         stageOptionId: Long?,
         kind: SalesLeadKind?,
         sourceOptionId: Long?,
+        categoryOptionId: Long?,
         managerUserId: Long?,
         quarter: String?,
         keyword: String?,
@@ -80,6 +83,7 @@ class AdminSalesBoardController(
         stageOptionId = stageOptionId,
         kind = kind,
         sourceOptionId = sourceOptionId,
+        categoryOptionId = categoryOptionId,
         managerUserId = managerUserId,
         quarter = quarter?.takeIf { it.isNotBlank() }?.let {
             AdminSalesBoardQuarter.parse(it) ?: throw InvalidRequestFieldException("quarter", "'2026-Q4' 모양이어야 합니다.")

@@ -9,6 +9,8 @@ import com.ogonggo.core.saleslead.domain.SalesLeadContractMatcher
 import com.ogonggo.core.saleslead.domain.SalesLeadManagementSearchCondition
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatcher
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
+import com.ogonggo.core.saleslead.domain.SalesLeadPersonIndex
+import com.ogonggo.core.saleslead.domain.SalesLeadPersonKey
 import com.ogonggo.core.saleslead.error.SalesLeadErrorCode
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadContractDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadContractOwnerDto
@@ -52,6 +54,13 @@ class SalesLeadReader internal constructor(
     fun readForDelete(salesLeadId: Long): SalesLead =
         salesLeadRepository.findIncludingDeletedByIdForUpdate(salesLeadId)
             ?: throw EntityNotFoundException(SalesLeadErrorCode.SALES_LEAD_NOT_FOUND)
+
+    /**
+     * 여러 건 삭제용. 넘긴 행을 식별자 순으로 잠가 찾는다. 이미 삭제한 행도 찾고, 처음부터 없던 식별자는 빠진다.
+     * 여러 요청이 같은 행을 잠글 때 교착되지 않게 식별자 순으로 잠근다.
+     */
+    fun readAllForDelete(salesLeadIds: Collection<Long>): List<SalesLead> =
+        salesLeadIds.distinct().sorted().mapNotNull(salesLeadRepository::findIncludingDeletedByIdForUpdate)
 
     /** 삭제되지 않은 행(리드·고객사) 전부를 등록 역순으로 준다. 세일즈 보드가 쪽을 나누지 않고 쓴다. */
     fun readAllActive(): List<SalesLead> = salesLeadRepository.findAllByDeletedAtIsNullOrderByIdDesc()
@@ -127,13 +136,9 @@ class SalesLeadReader internal constructor(
     fun readSameCompany(salesLead: SalesLead): List<SalesLead> =
         readAllActive().filter { it.id != salesLead.id && SalesLeadMemberMatcher.isSameCompany(salesLead.companyName, it.companyName) }
 
-    /** 넘긴 연락처 중 삭제되지 않은 리드가 이미 가진 것. 대소문자를 가리지 않고 소문자로 돌려준다. */
-    fun readExistingContacts(contacts: Collection<String>): Set<String> =
-        salesLeadQueryRepository.findExistingContacts(contacts.map { it.lowercase() }.distinct())
-
-    /** 넘긴 이메일 중 삭제되지 않은 행(리드·고객사)이 이메일 칸에 이미 가진 것. 대소문자를 가리지 않고 소문자로 돌려준다. */
-    fun readExistingEmails(emails: Collection<String>): Set<String> =
-        salesLeadQueryRepository.findExistingEmails(emails.map { it.lowercase() }.distinct())
+    /** 삭제되지 않은 행 전부를 같은 사람 규칙([SalesLeadPersonKey])으로 찾는 색인. 여럿 맞으면 가장 먼저 등록된 행을 찾는다. */
+    fun readPersonIndex(): SalesLeadPersonIndex<SalesLead> =
+        SalesLeadPersonIndex.of(readAllActive().sortedBy { checkNotNull(it.id) }, SalesLeadPersonKey::of)
 
     /**
      * 담당자 한 명의 광고 계약을 등록 역순으로 준다. 계약 담당자 이메일이 같거나 계약을 신청한 회원이 연결 회원인 계약이다.

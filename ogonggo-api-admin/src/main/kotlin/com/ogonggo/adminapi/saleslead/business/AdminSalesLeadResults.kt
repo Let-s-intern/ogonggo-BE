@@ -6,7 +6,7 @@ import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesScheduledNoteRe
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesTimelineNoteResult
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.saleslead.domain.SalesLead
-import com.ogonggo.core.saleslead.domain.SalesLeadCategory
+import com.ogonggo.core.saleslead.domain.SalesLeadContact
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
@@ -18,6 +18,12 @@ import com.ogonggo.core.salesoption.domain.SalesOptionKind
 import com.ogonggo.core.user.domain.UserStatus
 import java.time.LocalDate
 import java.time.LocalDateTime
+
+/** 추가 연락수단 한 줄. 종류는 옵션의 지금 이름이다. */
+data class AdminSalesLeadContactResult(
+    val channel: AdminSalesOptionRefResult,
+    val value: String,
+)
 
 data class AdminSalesLeadPageResult(
     val items: List<AdminSalesLeadSummary>,
@@ -34,14 +40,14 @@ data class AdminSalesLeadSummary(
     val companyName: String,
     val name: String?,
     val title: String?,
-    /** 연락 수단 옵션. 고르지 않았으면 null이다. */
-    val contactChannel: AdminSalesOptionRefResult?,
-    val contact: String?,
+    /** 추가 연락수단. 순서대로다. */
+    val additionalContacts: List<AdminSalesLeadContactResult>,
     val email: String?,
     val phone: String?,
     /** 출처 옵션. 고르지 않았으면 null이다. */
     val source: AdminSalesOptionRefResult?,
-    val category: SalesLeadCategory?,
+    /** 카테고리 옵션. 고르지 않았으면 null이다. */
+    val category: AdminSalesOptionRefResult?,
     val websiteUrl: String?,
     val businessNumber: String?,
     val stage: AdminSalesOptionRefResult,
@@ -66,6 +72,7 @@ data class AdminSalesLeadSummary(
         internal fun from(
             overview: SalesLeadOverviewDto,
             optionNames: AdminSalesOptionNames,
+            contacts: List<SalesLeadContact>,
             managerNames: Map<Long, String?>,
             memberStatus: SalesLeadMemberStatus,
             lastContactedDate: LocalDate?,
@@ -78,12 +85,13 @@ data class AdminSalesLeadSummary(
                 companyName = salesLead.companyName,
                 name = salesLead.name,
                 title = salesLead.title,
-                contactChannel = optionNames.refOrNull(SalesOptionKind.CONTACT_CHANNEL, salesLead.contactChannelOptionId),
-                contact = salesLead.contact,
+                additionalContacts = contacts.map {
+                    AdminSalesLeadContactResult(optionNames.ref(SalesOptionKind.CONTACT_CHANNEL, it.channelOptionId), it.value)
+                },
                 email = salesLead.email,
                 phone = salesLead.phone,
                 source = optionNames.refOrNull(SalesOptionKind.SOURCE, salesLead.sourceOptionId),
-                category = salesLead.category,
+                category = optionNames.refOrNull(SalesOptionKind.CATEGORY, salesLead.categoryOptionId),
                 websiteUrl = salesLead.websiteUrl,
                 businessNumber = salesLead.businessNumber,
                 stage = optionNames.ref(SalesOptionKind.STAGE, salesLead.stageOptionId),
@@ -219,10 +227,21 @@ data class AdminSalesLeadStageCount(
     val count: Long,
 )
 
+/** 여러 건 삭제 결과. */
+data class AdminSalesLeadBulkDeleteResult(
+    val deletedCount: Int,
+    /** 없거나 이미 지운 식별자 수. */
+    val skippedCount: Int,
+)
+
 data class AdminSalesLeadCsvImportResult(
     val createdCount: Int,
-    /** 연락처나 이메일이 같은 행이 이미 있거나 파일 앞 행과 같아 건너뛴 행 수. */
+    /** 같은 사람인 기존 행에 덮어쓴 파일 행 수. */
+    val overwrittenCount: Int,
+    /** 건너뛴 파일 행 수. 파일 앞 행과 같은 사람이거나, 기존 유지 정책에서 같은 사람인 행이 이미 있는 행이다. */
     val skippedCount: Int,
+    /** 건너뛴 행의 번호(헤더를 1행으로 센 파일 행 번호). 파일 순서다. */
+    val skippedRowNumbers: List<Int>,
 )
 
 internal fun SalesLead.requiredId(): Long = checkNotNull(id) { "리드 식별자가 없습니다." }

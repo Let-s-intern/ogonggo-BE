@@ -86,7 +86,6 @@ import com.ogonggo.core.usernotification.domain.UserNotificationType
 import com.ogonggo.core.usernotification.domain.UserNotificationPushSkipReason
 import com.ogonggo.core.user.domain.UserStatus
 import com.ogonggo.core.notificationbatch.domain.NotificationBatchTargetType
-import com.ogonggo.core.saleslead.domain.SalesLeadCategory
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberLinkStatus
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
@@ -208,7 +207,6 @@ class EnumOptionReader {
             enumOptionsOf<ContentEventSource>(),
             // 영업 리드
             enumOptionsOf<SalesLeadKind>(),
-            enumOptionsOf<SalesLeadCategory>(),
             enumOptionsOf<SalesLeadMemberStatus>(),
             enumOptionsOf<SalesLeadMemberLinkStatus>(),
             enumOptionsOf<SalesLeadMemberMatchReason>(),

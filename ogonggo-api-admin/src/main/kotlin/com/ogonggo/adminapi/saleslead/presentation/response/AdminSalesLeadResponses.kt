@@ -1,6 +1,8 @@
 package com.ogonggo.adminapi.saleslead.presentation.response
 
+import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadBulkDeleteResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadColleagueResult
+import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadContactResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadContractResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadCsvImportResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadFilterCountResult
@@ -15,7 +17,6 @@ import com.ogonggo.adminapi.salesoption.presentation.response.AdminSalesOptionRe
 import com.ogonggo.adminapi.salestimelinenote.presentation.response.AdminSalesScheduledNoteResponse
 import com.ogonggo.adminapi.salestimelinenote.presentation.response.AdminSalesTimelineNoteResponse
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
-import com.ogonggo.core.saleslead.domain.SalesLeadCategory
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
@@ -24,10 +25,12 @@ import io.swagger.v3.oas.annotations.media.Schema
 import java.time.LocalDate
 import java.time.LocalDateTime
 
+private const val ADDITIONAL_CONTACTS_DESCRIPTION =
+    "추가 연락수단(링크드인·카카오톡 등). 저장한 순서대로입니다. 이메일·전화는 email·phone에 있습니다. 없으면 빈 배열입니다."
+private const val CATEGORY_DESCRIPTION = "카테고리 옵션(세일즈 옵션의 CATEGORY). 고르지 않았으면 null입니다."
 private const val KIND_DESCRIPTION = "구분. LEAD 리드, CUSTOMER 고객사. 바꾸려면 PATCH /sales-leads/{salesLeadId}/kind"
 private const val STAGE_DESCRIPTION = "단계 옵션(세일즈 옵션의 STAGE). 바꾸려면 PATCH /sales-leads/{salesLeadId}/stage"
-private const val SOURCE_DESCRIPTION = "출처 옵션(세일즈 옵션의 SOURCE). 고르지 않았으면 null입니다."
-private const val CONTACT_CHANNEL_DESCRIPTION = "연락 수단 옵션(세일즈 옵션의 CONTACT_CHANNEL). 고르지 않았으면 null입니다."
+private const val SOURCE_DESCRIPTION = "첫 연락 수단 옵션(세일즈 옵션의 SOURCE). 고르지 않았으면 null입니다."
 private const val MEMBER_STATUS_DESCRIPTION =
     "오공고 회원 연결 상태(사람 기준). 연결이 있으면 LINKED, 없으면 사람 후보(CANDIDATE), 회사 후보(COMPANY_CANDIDATE) 순으로 봅니다. 자동으로 연결하지 않습니다."
 private const val JOINED_DESCRIPTION =
@@ -45,15 +48,14 @@ data class AdminSalesLeadSummaryResponse(
     @Schema(description = "담당자 이름. 회사만 있는 행이면 null입니다.")
     val name: String?,
     val title: String?,
-    @Schema(description = CONTACT_CHANNEL_DESCRIPTION)
-    val contactChannel: AdminSalesOptionRefResponse?,
-    @Schema(description = "링크드인 프로필 URL 같은 그 밖의 연락처. 이메일·전화는 email·phone에 있습니다.")
-    val contact: String?,
+    @Schema(description = ADDITIONAL_CONTACTS_DESCRIPTION)
+    val additionalContacts: List<AdminSalesLeadContactResponse>,
     val email: String?,
     val phone: String?,
     @Schema(description = SOURCE_DESCRIPTION)
     val source: AdminSalesOptionRefResponse?,
-    val category: SalesLeadCategory?,
+    @Schema(description = CATEGORY_DESCRIPTION)
+    val category: AdminSalesOptionRefResponse?,
     val websiteUrl: String?,
     val businessNumber: String?,
     @Schema(description = STAGE_DESCRIPTION)
@@ -84,12 +86,11 @@ data class AdminSalesLeadSummaryResponse(
             companyName = result.companyName,
             name = result.name,
             title = result.title,
-            contactChannel = result.contactChannel?.let(AdminSalesOptionRefResponse::from),
-            contact = result.contact,
+            additionalContacts = result.additionalContacts.map(AdminSalesLeadContactResponse::from),
             email = result.email,
             phone = result.phone,
             source = result.source?.let(AdminSalesOptionRefResponse::from),
-            category = result.category,
+            category = result.category?.let(AdminSalesOptionRefResponse::from),
             websiteUrl = result.websiteUrl,
             businessNumber = result.businessNumber,
             stage = AdminSalesOptionRefResponse.from(result.stage),
@@ -116,15 +117,14 @@ data class AdminSalesLeadDetailResponse(
     @Schema(description = "담당자 이름. 회사만 있는 행이면 null입니다.")
     val name: String?,
     val title: String?,
-    @Schema(description = CONTACT_CHANNEL_DESCRIPTION)
-    val contactChannel: AdminSalesOptionRefResponse?,
-    @Schema(description = "링크드인 프로필 URL 같은 그 밖의 연락처. 이메일·전화는 email·phone에 있습니다.")
-    val contact: String?,
+    @Schema(description = ADDITIONAL_CONTACTS_DESCRIPTION)
+    val additionalContacts: List<AdminSalesLeadContactResponse>,
     val email: String?,
     val phone: String?,
     @Schema(description = SOURCE_DESCRIPTION)
     val source: AdminSalesOptionRefResponse?,
-    val category: SalesLeadCategory?,
+    @Schema(description = CATEGORY_DESCRIPTION)
+    val category: AdminSalesOptionRefResponse?,
     val websiteUrl: String?,
     val businessNumber: String?,
     @Schema(description = STAGE_DESCRIPTION)
@@ -173,12 +173,11 @@ data class AdminSalesLeadDetailResponse(
                 companyName = summary.companyName,
                 name = summary.name,
                 title = summary.title,
-                contactChannel = summary.contactChannel?.let(AdminSalesOptionRefResponse::from),
-                contact = summary.contact,
+                additionalContacts = summary.additionalContacts.map(AdminSalesLeadContactResponse::from),
                 email = summary.email,
                 phone = summary.phone,
                 source = summary.source?.let(AdminSalesOptionRefResponse::from),
-                category = summary.category,
+                category = summary.category?.let(AdminSalesOptionRefResponse::from),
                 websiteUrl = summary.websiteUrl,
                 businessNumber = summary.businessNumber,
                 stage = AdminSalesOptionRefResponse.from(summary.stage),
@@ -304,15 +303,36 @@ data class AdminSalesLeadStageCountItemResponse(
     }
 }
 
-data class AdminSalesLeadCsvImportResponse(
-    @Schema(description = "새로 만든 행 수")
-    val createdCount: Int,
-    @Schema(description = "연락처나 이메일이 같은 행이 이미 있거나 파일 앞 행과 같아 건너뛴 행 수")
+data class AdminSalesLeadBulkDeleteResponse(
+    @Schema(description = "지운 행 수")
+    val deletedCount: Int,
+    @Schema(description = "없거나 이미 지운 식별자 수. 같은 식별자가 여러 번 와도 한 번만 셉니다.")
     val skippedCount: Int,
 ) {
     companion object {
+        internal fun from(result: AdminSalesLeadBulkDeleteResult) =
+            AdminSalesLeadBulkDeleteResponse(deletedCount = result.deletedCount, skippedCount = result.skippedCount)
+    }
+}
+
+data class AdminSalesLeadCsvImportResponse(
+    @Schema(description = "새로 만든 행 수")
+    val createdCount: Int,
+    @Schema(description = "같은 사람인 기존 행에 파일 값을 덮어쓴 행 수. duplicatePolicy가 OVERWRITE일 때만 0보다 큽니다.")
+    val overwrittenCount: Int,
+    @Schema(description = "건너뛴 파일 행 수. 파일 앞 행과 같은 사람인 행과, SKIP 정책에서 같은 사람인 기존 행이 있는 행입니다.")
+    val skippedCount: Int,
+    @Schema(description = "건너뛴 행 번호(헤더를 1행으로 센 파일 행 번호). 파일 순서입니다.")
+    val skippedRowNumbers: List<Int>,
+) {
+    companion object {
         internal fun from(result: AdminSalesLeadCsvImportResult): AdminSalesLeadCsvImportResponse =
-            AdminSalesLeadCsvImportResponse(createdCount = result.createdCount, skippedCount = result.skippedCount)
+            AdminSalesLeadCsvImportResponse(
+                createdCount = result.createdCount,
+                overwrittenCount = result.overwrittenCount,
+                skippedCount = result.skippedCount,
+                skippedRowNumbers = result.skippedRowNumbers,
+            )
     }
 }
 
@@ -348,5 +368,17 @@ data class AdminSalesLeadMemberCandidateResponse(
                 member = AdminSalesLeadMemberResponse.from(result.member),
                 reasons = result.reasons,
             )
+    }
+}
+
+/** 추가 연락수단 한 줄. */
+data class AdminSalesLeadContactResponse(
+    @Schema(description = "추가 연락수단 옵션(세일즈 옵션의 CONTACT_CHANNEL)")
+    val channel: AdminSalesOptionRefResponse,
+    val value: String,
+) {
+    companion object {
+        internal fun from(result: AdminSalesLeadContactResult): AdminSalesLeadContactResponse =
+            AdminSalesLeadContactResponse(channel = AdminSalesOptionRefResponse.from(result.channel), value = result.value)
     }
 }

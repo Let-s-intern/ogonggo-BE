@@ -9,14 +9,17 @@ import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.jpa.CoreJpaConfiguration
 import com.ogonggo.core.saleslead.domain.SalesLead
+import com.ogonggo.core.saleslead.domain.SalesLeadContact
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadManagementSearchCondition
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
+import com.ogonggo.core.saleslead.domain.SalesLeadPersonKey
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFilterCountDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadImportDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadPageDto
+import com.ogonggo.core.saleslead.persistence.SalesLeadContactJpaRepository
 import com.ogonggo.core.saleslead.persistence.SalesLeadContractQueryRepository
 import com.ogonggo.core.saleslead.persistence.SalesLeadMemberQueryRepository
 import com.ogonggo.core.saleslead.persistence.SalesLeadQueryRepository
@@ -45,6 +48,7 @@ import java.time.LocalDateTime
     SalesLeadReader::class,
     SalesLeadAppender::class,
     SalesLeadManager::class,
+    SalesLeadContactReader::class,
     SalesLeadQueryRepository::class,
     SalesLeadContractQueryRepository::class,
     SalesLeadMemberReader::class,
@@ -58,6 +62,8 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
     private val salesLeadManager: SalesLeadManager,
     private val salesLeadMemberReader: SalesLeadMemberReader,
     private val salesLeadMemberLinkManager: SalesLeadMemberLinkManager,
+    private val salesLeadContactReader: SalesLeadContactReader,
+    private val salesLeadContactRepository: SalesLeadContactJpaRepository,
     private val salesOptionRepository: SalesOptionJpaRepository,
     private val entityManager: EntityManager,
 ) {
@@ -65,12 +71,14 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
     private var notStarted: Long = 0
     private var contacted: Long = 0
     private var meeting: Long = 0
+    private var etcChannel: Long = 0
 
     @BeforeEach
     fun setUpStages() {
         notStarted = stage("시작 전", 0, fixedFirst = true)
         contacted = stage("컨택", 1)
         meeting = stage("미팅·제안", 2)
+        etcChannel = option(SalesOptionKind.CONTACT_CHANNEL, "기타")
     }
 
     @Test
@@ -94,6 +102,48 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
         assertEquals(listOf(byContact.id), keyword.ids())
         assertEquals(listOf(byName.id, byCompany.id), keywordAcrossFields.ids())
         assertEquals(listOf(byContact.id, byName.id), byStage.ids())
+    }
+
+    @Test
+    fun `같은 사람은 이메일(대소문자 무시)이나 법인 표기를 뺀 회사명과 이름으로 찾고, 지운 행은 보지 않으며 여럿이면 먼저 등록된 행이다`() {
+        // given
+        val first = append("(주)클래스101", name = "김하늘", email = "Hanul@Class101.net")
+        append("클래스101", name = "김하늘")
+        val companyOnly = append("와디즈", name = null)
+        salesLeadManager.delete(append("셀리맥스", name = "한지우", email = "jiwoo@sellymax.com"), NOW)
+        val byEmail = append("다른 회사", name = "다른 이름", email = "doyoon@wadiz.com")
+
+        // when
+        val index = salesLeadReader.readPersonIndex()
+        fun find(email: String?, companyName: String, name: String?) =
+            index.find(SalesLeadPersonKey.of(email, companyName, name))?.id
+
+        // then
+        assertEquals(first.id, find(" HANUL@class101.NET ", "아무 회사", null))
+        assertEquals(first.id, find(null, "클래스101 주식회사", " 김하늘 "))
+        assertEquals(byEmail.id, find("DOYOON@wadiz.com", "와디즈", "이도윤"))
+        assertEquals(null, find(null, "와디즈", null))
+        assertEquals(null, find(null, "와디즈", "이도윤"))
+        assertEquals(null, find("jiwoo@sellymax.com", "셀리맥스", "한지우"))
+        assertEquals(null, SalesLeadPersonKey.of(companyOnly).companyAndName)
+    }
+
+    @Test
+    fun `목록과 단계 수는 카테고리 옵션으로 거른다`() {
+        // given
+        val platform = option(SalesOptionKind.CATEGORY, "교육 플랫폼")
+        val agency = option(SalesOptionKind.CATEGORY, "대행사")
+        val class101 = salesLeadAppender.append(fields("클래스101").copy(categoryOptionId = platform), SalesLeadKind.LEAD, contacted)
+        salesLeadAppender.append(fields("와디즈").copy(categoryOptionId = agency), SalesLeadKind.LEAD)
+        append("하이퍼앰")
+
+        // when
+        val page = salesLeadReader.readManagementPage(SalesLeadManagementSearchCondition(categoryOptionId = platform), 0, 10)
+        val stages = salesLeadReader.countByStage(SalesLeadManagementSearchCondition(categoryOptionId = platform))
+
+        // then
+        assertEquals(listOf(class101.id), page.ids())
+        assertEquals(mapOf(contacted to 1L), stages)
     }
 
     @Test
@@ -334,8 +384,8 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
         val appended = salesLeadAppender.append(fields("클래스101"), SalesLeadKind.LEAD)
         val imported = salesLeadAppender.appendAll(
             listOf(
-                SalesLeadImportDto(fields("와디즈"), SalesLeadKind.CUSTOMER, stageOptionId = null, record = null, scheduled = null),
-                SalesLeadImportDto(fields("셀리맥스"), SalesLeadKind.LEAD, stageOptionId = contacted, record = null, scheduled = null),
+                SalesLeadImportDto(2, fields("와디즈"), contact = null, SalesLeadKind.CUSTOMER, stageOptionId = null, record = null, scheduled = null),
+                SalesLeadImportDto(3, fields("셀리맥스"), contact = null, SalesLeadKind.LEAD, stageOptionId = contacted, record = null, scheduled = null),
             ),
         )
 
@@ -346,56 +396,21 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
     }
 
     @Test
-    fun `출처와 연락 수단은 옵션 식별자로 저장하고 전체 교체에서 넘기지 않으면 지운다`() {
+    fun `출처는 옵션 식별자로 저장하고 전체 교체에서 넘기지 않으면 지운다`() {
         // given
         val source = option(SalesOptionKind.SOURCE, "콜드콜")
-        val contactChannel = option(SalesOptionKind.CONTACT_CHANNEL, "이메일")
-        val lead = salesLeadAppender.append(
-            fields("클래스101").copy(sourceOptionId = source, contactChannelOptionId = contactChannel),
-            SalesLeadKind.LEAD,
-        )
+        val lead = salesLeadAppender.append(fields("클래스101").copy(sourceOptionId = source), SalesLeadKind.LEAD)
         flush()
         val saved = salesLeadReader.read(lead.requireId())
-        val savedOptions = saved.sourceOptionId to saved.contactChannelOptionId
+        val savedSource = saved.sourceOptionId
 
         // when
         salesLeadManager.replace(saved, fields("클래스101"))
         flush()
 
         // then
-        assertEquals(source to contactChannel, savedOptions)
-        val replaced = salesLeadReader.read(lead.requireId())
-        assertEquals(null to null, replaced.sourceOptionId to replaced.contactChannelOptionId)
-    }
-
-    @Test
-    fun `이미 있는 연락처는 대소문자를 가리지 않고 찾고 삭제한 리드는 보지 않는다`() {
-        // given
-        append("클래스101", contact = "Hanul@Class101.net")
-        salesLeadManager.delete(append("와디즈", contact = "doyoon@wadiz.com"), NOW)
-
-        // when
-        val existing = salesLeadReader.readExistingContacts(listOf("hanul@class101.net", "DOYOON@wadiz.com", "new@eco.kr"))
-
-        // then
-        assertEquals(setOf("hanul@class101.net"), existing)
-    }
-
-    @Test
-    fun `이미 있는 이메일은 구분과 상관없이 대소문자를 가리지 않고 찾고 삭제한 행은 보지 않는다`() {
-        // given
-        append("클래스101", email = "Hanul@Class101.net")
-        append("리프마케팅", kind = SalesLeadKind.CUSTOMER, email = "yujin@leaf.kr")
-        append("셀리맥스", contact = "jiwoo@sellymax.com")
-        salesLeadManager.delete(append("와디즈", email = "doyoon@wadiz.com"), NOW)
-
-        // when
-        val existing = salesLeadReader.readExistingEmails(
-            listOf("hanul@class101.net", "YUJIN@leaf.kr", "jiwoo@sellymax.com", "DOYOON@wadiz.com"),
-        )
-
-        // then
-        assertEquals(setOf("hanul@class101.net", "yujin@leaf.kr"), existing)
+        assertEquals(source, savedSource)
+        assertEquals(null, salesLeadReader.read(lead.requireId()).sourceOptionId)
     }
 
     private fun append(
@@ -408,27 +423,30 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
         phone: String? = null,
         businessNumber: String? = null,
         managerUserId: Long? = null,
-    ): SalesLead = salesLeadAppender.append(
-        fields(companyName, name, contact).copy(
-            email = email,
-            phone = phone,
-            businessNumber = businessNumber,
-            managerUserId = managerUserId,
-        ),
-        kind,
-        stageOptionId,
-    )
+    ): SalesLead {
+        val salesLead = salesLeadAppender.append(
+            fields(companyName, name).copy(
+                email = email,
+                phone = phone,
+                businessNumber = businessNumber,
+                managerUserId = managerUserId,
+            ),
+            kind,
+            stageOptionId,
+        )
+        // 그 밖의 연락처는 추가 연락수단 줄로 둔다(LC-3706).
+        contact?.let { salesLeadContactRepository.save(SalesLeadContact(salesLead.requireId(), etcChannel, it, 0)) }
+        return salesLead
+    }
 
-    private fun fields(companyName: String, name: String? = "담당자", contact: String? = null) = SalesLeadFieldsDto(
+    private fun fields(companyName: String, name: String? = "담당자") = SalesLeadFieldsDto(
         companyName = companyName,
         name = name,
         title = null,
-        contactChannelOptionId = null,
-        contact = contact,
         email = null,
         phone = null,
         sourceOptionId = null,
-        category = null,
+        categoryOptionId = null,
         websiteUrl = null,
         businessNumber = null,
         managerUserId = null,

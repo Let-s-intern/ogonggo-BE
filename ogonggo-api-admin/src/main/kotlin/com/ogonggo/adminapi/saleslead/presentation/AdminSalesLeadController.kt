@@ -3,12 +3,15 @@ package com.ogonggo.adminapi.saleslead.presentation
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
 import com.ogonggo.adminapi.response.PageResponse
 import com.ogonggo.adminapi.response.SuccessResponse
+import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadCsvDuplicatePolicy
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadService
+import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadBulkDeleteRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadKindRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadMemberRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadStageRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.CreateAdminSalesLeadRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.ReplaceAdminSalesLeadRequest
+import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadBulkDeleteResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadCsvImportResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadDetailResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadFilterCountResponse
@@ -47,6 +50,7 @@ class AdminSalesLeadController(
         @RequestParam(name = "size", defaultValue = "20") size: Int,
         @RequestParam(name = "kind", required = false) kind: SalesLeadKind?,
         @RequestParam(name = "stageOptionId", required = false) stageOptionId: Long?,
+        @RequestParam(name = "categoryOptionId", required = false) categoryOptionId: Long?,
         @RequestParam(name = "keyword", required = false) keyword: String?,
         @RequestParam(name = "managerUserId", required = false) managerUserId: Long?,
         @RequestParam(name = "memberStatus", required = false) memberStatus: SalesLeadMemberStatus?,
@@ -57,6 +61,7 @@ class AdminSalesLeadController(
             condition = SalesLeadManagementSearchCondition(
                 kind = kind,
                 stageOptionId = stageOptionId,
+                categoryOptionId = categoryOptionId,
                 keyword = keyword?.takeIf { it.isNotBlank() },
                 managerUserId = managerUserId,
                 memberStatus = memberStatus,
@@ -81,12 +86,14 @@ class AdminSalesLeadController(
     override fun getFilterCounts(
         @RequestParam(name = "kind", required = false) kind: SalesLeadKind?,
         @RequestParam(name = "stageOptionId", required = false) stageOptionId: Long?,
+        @RequestParam(name = "categoryOptionId", required = false) categoryOptionId: Long?,
         @RequestParam(name = "keyword", required = false) keyword: String?,
         @RequestParam(name = "managerUserId", required = false) managerUserId: Long?,
     ): ResponseEntity<SuccessResponse<AdminSalesLeadFilterCountResponse>> {
         val condition = SalesLeadManagementSearchCondition(
             kind = kind,
             stageOptionId = stageOptionId,
+            categoryOptionId = categoryOptionId,
             keyword = keyword?.takeIf { it.isNotBlank() },
             managerUserId = managerUserId,
         )
@@ -96,6 +103,7 @@ class AdminSalesLeadController(
     @GetMapping("/stage-counts")
     override fun getStageCounts(
         @RequestParam(name = "kind", required = false) kind: SalesLeadKind?,
+        @RequestParam(name = "categoryOptionId", required = false) categoryOptionId: Long?,
         @RequestParam(name = "keyword", required = false) keyword: String?,
         @RequestParam(name = "managerUserId", required = false) managerUserId: Long?,
         @RequestParam(name = "memberStatus", required = false) memberStatus: SalesLeadMemberStatus?,
@@ -104,6 +112,7 @@ class AdminSalesLeadController(
     ): ResponseEntity<SuccessResponse<AdminSalesLeadStageCountResponse>> {
         val condition = SalesLeadManagementSearchCondition(
             kind = kind,
+            categoryOptionId = categoryOptionId,
             keyword = keyword?.takeIf { it.isNotBlank() },
             managerUserId = managerUserId,
             memberStatus = memberStatus,
@@ -124,7 +133,12 @@ class AdminSalesLeadController(
     override fun createSalesLead(
         @RequestBody request: CreateAdminSalesLeadRequest,
     ): ResponseEntity<SuccessResponse<AdminSalesLeadDetailResponse>> {
-        val salesLeadId = adminSalesLeadService.createSalesLead(request.toFields(), request.kindOrDefault(), request.stageOptionId)
+        val salesLeadId = adminSalesLeadService.createSalesLead(
+            request.toFields(),
+            request.kindOrDefault(),
+            request.stageOptionId,
+            request.toContacts(),
+        )
         return SuccessResponse.created(AdminSalesLeadDetailResponse.from(adminSalesLeadService.getSalesLead(salesLeadId)))
     }
 
@@ -134,7 +148,7 @@ class AdminSalesLeadController(
         @PathVariable("salesLeadId") salesLeadId: Long,
         @RequestBody request: ReplaceAdminSalesLeadRequest,
     ): ResponseEntity<SuccessResponse<AdminSalesLeadDetailResponse>> {
-        adminSalesLeadService.replaceSalesLead(salesLeadId, request.toFields())
+        adminSalesLeadService.replaceSalesLead(salesLeadId, request.toFields(), request.toContactsOrNull())
         return SuccessResponse.ok(AdminSalesLeadDetailResponse.from(adminSalesLeadService.getSalesLead(salesLeadId)))
     }
 
@@ -145,6 +159,13 @@ class AdminSalesLeadController(
         adminSalesLeadService.deleteSalesLead(salesLeadId)
         return SuccessResponse.ok()
     }
+
+    /** 삭제는 하나를 가리킬 경로가 없는 여러 건 명령이라 POST로 받고 200으로 건수를 돌려준다. */
+    @PostMapping("/deletions")
+    override fun deleteSalesLeads(
+        @RequestBody request: AdminSalesLeadBulkDeleteRequest,
+    ): ResponseEntity<SuccessResponse<AdminSalesLeadBulkDeleteResponse>> =
+        SuccessResponse.ok(AdminSalesLeadBulkDeleteResponse.from(adminSalesLeadService.deleteSalesLeads(request.toSalesLeadIds())))
 
     /** 단계 변경이 커밋된 뒤의 행을 다시 읽어 응답한다. */
     @PatchMapping("/{salesLeadId}/stage")
@@ -201,10 +222,12 @@ class AdminSalesLeadController(
     override fun importCsv(
         @AuthenticationPrincipal adminUserId: Long,
         @RequestPart("file") file: MultipartFile,
+        @RequestParam(name = "duplicatePolicy", required = false) duplicatePolicy: AdminSalesLeadCsvDuplicatePolicy?,
     ): ResponseEntity<SuccessResponse<AdminSalesLeadCsvImportResponse>> {
         if (file.isEmpty) {
             throw InvalidRequestFieldException("file", "파일이 비어 있습니다.")
         }
-        return SuccessResponse.ok(AdminSalesLeadCsvImportResponse.from(adminSalesLeadService.importCsv(adminUserId, file.bytes)))
+        val result = adminSalesLeadService.importCsv(adminUserId, file.bytes, duplicatePolicy ?: AdminSalesLeadCsvDuplicatePolicy.SKIP)
+        return SuccessResponse.ok(AdminSalesLeadCsvImportResponse.from(result))
     }
 }

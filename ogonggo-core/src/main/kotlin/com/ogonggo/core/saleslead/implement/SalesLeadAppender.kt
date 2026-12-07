@@ -23,7 +23,7 @@ class SalesLeadAppender internal constructor(
         if (rows.isEmpty()) return emptyList()
         val defaultStageOptionId by lazy(::fixedFirstStageId)
         return salesLeadRepository.saveAll(
-            rows.map { it.fields.toSalesLead(it.kind, it.stageOptionId ?: defaultStageOptionId) },
+            rows.map { it.fields.toSalesLead(it.kind ?: SalesLeadKind.LEAD, it.stageOptionId ?: defaultStageOptionId) },
         )
     }
 
@@ -34,12 +34,10 @@ private fun SalesLeadFieldsDto.toSalesLead(kind: SalesLeadKind, stageOptionId: L
     companyName = companyName,
     name = name,
     title = title,
-    contactChannelOptionId = contactChannelOptionId,
-    contact = contact,
     email = email,
     phone = phone,
     sourceOptionId = sourceOptionId,
-    category = category,
+    categoryOptionId = categoryOptionId,
     websiteUrl = websiteUrl,
     businessNumber = businessNumber,
     kind = kind,

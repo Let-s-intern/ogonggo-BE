@@ -178,12 +178,17 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
     }
 
     @Test
-    fun `필터는 칸·구분·컨택 채널·담당자·검색어·분기로 거른다`() {
+    fun `필터는 칸·구분·첫 연락 수단·카테고리·담당자·검색어·분기로 거른다`() {
         // given
         val admin = adminMember()
         val coldCall = option("SOURCE", "콜드콜", 0)
         val linkedInDm = option("SOURCE", "링크드인 DM", 1)
-        val lead = salesLeadService.createSalesLead(fields("와디즈", "이하늘", sourceOptionId = coldCall), SalesLeadKind.LEAD, null)
+        val agency = option("CATEGORY", "대행사", 0)
+        val lead = salesLeadService.createSalesLead(
+            fields("와디즈", "이하늘", sourceOptionId = coldCall, categoryOptionId = agency),
+            SalesLeadKind.LEAD,
+            null,
+        )
         val hanul = salesLeadService.createSalesLead(
             fields("클래스101", "김하늘", sourceOptionId = linkedInDm, managerUserId = admin),
             SalesLeadKind.CUSTOMER,
@@ -199,6 +204,7 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
         assertEquals(listOf(lead), ids(AdminSalesBoardSearchCondition(sourceOptionId = coldCall)))
         assertEquals(listOf(hanul), ids(AdminSalesBoardSearchCondition(sourceOptionId = linkedInDm, kind = SalesLeadKind.CUSTOMER)))
         assertEquals(emptyList<Long>(), ids(AdminSalesBoardSearchCondition(sourceOptionId = 999_999L)))
+        assertEquals(listOf(lead), ids(AdminSalesBoardSearchCondition(categoryOptionId = agency)))
         assertEquals(listOf(hanul), ids(AdminSalesBoardSearchCondition(managerUserId = admin)))
         assertEquals(setOf(lead, hanul), ids(AdminSalesBoardSearchCondition(keyword = "하늘")).toSet())
         assertEquals(listOf(yujin), ids(AdminSalesBoardSearchCondition(keyword = "리프")))
@@ -377,16 +383,15 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
         email: String? = null,
         sourceOptionId: Long? = null,
         managerUserId: Long? = null,
+        categoryOptionId: Long? = null,
     ): SalesLeadFieldsDto = SalesLeadFieldsDto(
         companyName = companyName,
         name = name,
         title = null,
-        contactChannelOptionId = null,
-        contact = null,
         email = email,
         phone = null,
         sourceOptionId = sourceOptionId,
-        category = null,
+        categoryOptionId = categoryOptionId,
         websiteUrl = null,
         businessNumber = null,
         managerUserId = managerUserId,

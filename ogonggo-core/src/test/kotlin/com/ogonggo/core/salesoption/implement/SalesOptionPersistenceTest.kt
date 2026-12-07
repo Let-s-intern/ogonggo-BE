@@ -5,7 +5,9 @@ import com.ogonggo.core.error.EntityNotFoundException
 import com.ogonggo.core.error.InvalidValueException
 import com.ogonggo.core.jpa.CoreJpaConfiguration
 import com.ogonggo.core.saleslead.domain.SalesLead
+import com.ogonggo.core.saleslead.domain.SalesLeadContact
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
+import com.ogonggo.core.saleslead.persistence.SalesLeadContactJpaRepository
 import com.ogonggo.core.saleslead.persistence.SalesLeadJpaRepository
 import com.ogonggo.core.salesoption.domain.SalesOption
 import com.ogonggo.core.salesoption.domain.SalesOptionKind
@@ -38,6 +40,7 @@ internal class SalesOptionPersistenceTest @Autowired constructor(
     private val salesOptionManager: SalesOptionManager,
     private val salesOptionRepository: SalesOptionJpaRepository,
     private val salesLeadRepository: SalesLeadJpaRepository,
+    private val salesLeadContactRepository: SalesLeadContactJpaRepository,
     private val salesTimelineNoteRepository: SalesTimelineNoteJpaRepository,
 ) {
 
@@ -307,17 +310,27 @@ internal class SalesOptionPersistenceTest @Autowired constructor(
     }
 
     @Test
-    fun `지우지 않은 행이 쓰는 연락 수단은 지울 수 없다`() {
+    fun `추가 연락수단 사용 수는 지우지 않은 행의 지우지 않은 줄을 세고, 쓰는 줄이 있으면 지울 수 없다`() {
         // given
-        val email = salesOptionAppender.append(SalesOptionKind.CONTACT_CHANNEL, "이메일")
-        saveLead(fixedFirstStage().requireId(), SalesLeadKind.LEAD, contactChannelOptionId = email.requireId())
+        val stage = fixedFirstStage().requireId()
+        val linkedIn = salesOptionAppender.append(SalesOptionKind.CONTACT_CHANNEL, "링크드인")
+        val kakao = salesOptionAppender.append(SalesOptionKind.CONTACT_CHANNEL, "카카오톡")
+        val lead = saveLead(stage, SalesLeadKind.LEAD)
+        val deletedLead = saveLead(stage, SalesLeadKind.LEAD, deleted = true)
+        saveContact(lead, linkedIn, "https://linkedin.com/in/a")
+        saveContact(lead, linkedIn, "https://linkedin.com/in/b")
+        saveContact(lead, kakao, "hanul", deleted = true)
+        saveContact(deletedLead, kakao, "doyoon")
 
         // when
-        val exception = assertThrows(ConflictException::class.java) { salesOptionManager.delete(email, NOW) }
+        val usages = salesOptionReader.countUsages(SalesOptionKind.CONTACT_CHANNEL, listOf(linkedIn.requireId(), kakao.requireId()))
+        val exception = assertThrows(ConflictException::class.java) { salesOptionManager.delete(linkedIn, NOW) }
+        salesOptionManager.delete(kakao, NOW)
 
         // then
+        assertEquals(mapOf(linkedIn.requireId() to 2L, kakao.requireId() to 0L), usages)
         assertEquals(SalesOptionErrorCode.SALES_OPTION_IN_USE, exception.errorCode)
-        assertEquals(mapOf(email.requireId() to 1L), salesOptionReader.countUsages(SalesOptionKind.CONTACT_CHANNEL, listOf(email.requireId())))
+        assertEquals(listOf(linkedIn.id), salesOptionReader.readAll(SalesOptionKind.CONTACT_CHANNEL).map { it.id })
     }
 
     @Test
@@ -340,6 +353,27 @@ internal class SalesOptionPersistenceTest @Autowired constructor(
     }
 
     @Test
+    fun `카테고리 사용 수는 지우지 않은 행을 세고, 쓰는 행이 있으면 지울 수 없으며 지운 행만 쓰면 지울 수 있다`() {
+        // given
+        val stage = fixedFirstStage().requireId()
+        val platform = salesOptionAppender.append(SalesOptionKind.CATEGORY, "교육 플랫폼")
+        val agency = salesOptionAppender.append(SalesOptionKind.CATEGORY, "대행사")
+        saveLead(stage, SalesLeadKind.LEAD, categoryOptionId = platform.requireId())
+        saveLead(stage, SalesLeadKind.CUSTOMER, categoryOptionId = platform.requireId())
+        saveLead(stage, SalesLeadKind.LEAD, deleted = true, categoryOptionId = agency.requireId())
+
+        // when
+        val usages = salesOptionReader.countUsages(SalesOptionKind.CATEGORY, listOf(platform.requireId(), agency.requireId()))
+        val exception = assertThrows(ConflictException::class.java) { salesOptionManager.delete(platform, NOW) }
+        salesOptionManager.delete(agency, NOW)
+
+        // then
+        assertEquals(mapOf(platform.requireId() to 2L, agency.requireId() to 0L), usages)
+        assertEquals(SalesOptionErrorCode.SALES_OPTION_IN_USE, exception.errorCode)
+        assertEquals(listOf(platform.id), salesOptionReader.readAll(SalesOptionKind.CATEGORY).map { it.id })
+    }
+
+    @Test
     fun `지운 메모만 쓰는 메모 채널은 지울 수 있다`() {
         // given
         val message = salesOptionAppender.append(SalesOptionKind.NOTE_CHANNEL, "문자·메신저")
@@ -358,19 +392,17 @@ internal class SalesOptionPersistenceTest @Autowired constructor(
         kind: SalesLeadKind,
         deleted: Boolean = false,
         sourceOptionId: Long? = null,
-        contactChannelOptionId: Long? = null,
+        categoryOptionId: Long? = null,
     ): SalesLead =
         salesLeadRepository.save(
             SalesLead(
                 companyName = "클래스101",
                 name = null,
                 title = null,
-                contactChannelOptionId = contactChannelOptionId,
-                contact = null,
                 email = null,
                 phone = null,
                 sourceOptionId = sourceOptionId,
-                category = null,
+                categoryOptionId = categoryOptionId,
                 websiteUrl = null,
                 businessNumber = null,
                 kind = kind,
@@ -378,6 +410,11 @@ internal class SalesOptionPersistenceTest @Autowired constructor(
                 managerUserId = null,
                 memo = null,
             ).apply { if (deleted) delete(NOW) },
+        )
+
+    private fun saveContact(salesLead: SalesLead, option: SalesOption, value: String, deleted: Boolean = false): SalesLeadContact =
+        salesLeadContactRepository.save(
+            SalesLeadContact(checkNotNull(salesLead.id), option.requireId(), value, 0).apply { if (deleted) delete(NOW) },
         )
 
     private fun saveNote(channelOptionIds: Set<Long>, deleted: Boolean = false): SalesTimelineNote =

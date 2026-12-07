@@ -3,7 +3,6 @@ package com.ogonggo.core.saleslead.implement.dto
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.saleslead.domain.SalesLead
-import com.ogonggo.core.saleslead.domain.SalesLeadCategory
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchTarget
@@ -12,23 +11,30 @@ import com.ogonggo.core.user.domain.UserStatus
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-/** 리드 등록과 전체 교체에 넣는 값이다. 구분과 단계는 따로 받는다. 선택 값의 빈 글자는 넣기 전에 null로 바꾼다. */
+/**
+ * 리드 등록과 전체 교체에 넣는 값이다. 구분과 단계는 따로 받는다. 선택 값의 빈 글자는 넣기 전에 null로 바꾼다.
+ * 추가 연락수단은 [SalesLeadContactDto] 목록으로 따로 받는다.
+ */
 data class SalesLeadFieldsDto(
     val companyName: String,
     val name: String?,
     val title: String?,
-    /** 연락 수단 옵션(sales_option.id). */
-    val contactChannelOptionId: Long?,
-    val contact: String?,
     val email: String?,
     val phone: String?,
     /** 출처 옵션(sales_option.id). */
     val sourceOptionId: Long?,
-    val category: SalesLeadCategory?,
+    /** 카테고리 옵션(sales_option.id). */
+    val categoryOptionId: Long?,
     val websiteUrl: String?,
     val businessNumber: String?,
     val managerUserId: Long?,
     val memo: String?,
+)
+
+/** 추가 연락수단 한 줄. [channelOptionId]는 추가 연락수단 옵션(sales_option.id, CONTACT_CHANNEL)이다. 순서는 목록의 순서다. */
+data class SalesLeadContactDto(
+    val channelOptionId: Long,
+    val value: String,
 )
 
 /** CSV 한 행에서 타임라인 메모로 옮길 값(날짜·내용)이다. */
@@ -37,10 +43,16 @@ data class SalesLeadImportNoteDto(
     val content: String,
 )
 
-/** CSV 한 행으로 만드는 리드와, 있으면 그 행의 기록·예정 메모다. */
+/**
+ * CSV 한 행으로 만드는 리드와, 있으면 그 행의 추가 연락수단 한 줄과 기록·예정 메모다.
+ * [rowNumber]는 헤더를 1행으로 센 파일의 행 번호다. 건너뛴 행을 알려 줄 때 쓴다.
+ */
 data class SalesLeadImportDto(
+    val rowNumber: Int,
     val fields: SalesLeadFieldsDto,
-    val kind: SalesLeadKind,
+    val contact: SalesLeadContactDto?,
+    /** 구분. 파일에서 비었으면 null이고 새로 만들 때 리드다. */
+    val kind: SalesLeadKind?,
     /** 단계 옵션(sales_option.id). null이면 고정 첫 단계(시작 전)다. */
     val stageOptionId: Long?,
     val record: SalesLeadImportNoteDto?,
@@ -131,6 +143,30 @@ data class SalesLeadMemberDto(
         businessNumber = businessNumber,
     )
 }
+
+/**
+ * 리드에 넣을 수 있는 비즈니스 회원 한 명이다. 기업 정보가 없는 계정이면 기업 정보 칸이 null이다(2026-12-07, LC-3707).
+ */
+data class SalesLeadCompanyMemberDto(
+    val userId: Long,
+    val email: String?,
+    val organizationName: String?,
+    val managerName: String?,
+    val managerTitle: String?,
+    val managerPhone: String?,
+    val notificationEmail: String?,
+    val homepageUrl: String?,
+    val businessNumber: String?,
+    val joinedAt: LocalDateTime,
+)
+
+data class SalesLeadCompanyMemberPageDto(
+    val items: List<SalesLeadCompanyMemberDto>,
+    val page: Int,
+    val size: Int,
+    val totalElements: Long,
+    val totalPages: Int,
+)
 
 data class SalesLeadMemberCandidateDto(
     val member: SalesLeadMemberDto,

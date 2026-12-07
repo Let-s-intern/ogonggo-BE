@@ -1,6 +1,7 @@
 package com.ogonggo.adminapi.saleslead.implement
 
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
+import com.ogonggo.core.saleslead.implement.dto.SalesLeadContactDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadImportNoteDto
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -34,8 +35,9 @@ class SalesLeadCsvParserTest {
         assertEquals(emptyList<String>(), result.errors)
         val (first, second) = result.rows
         assertEquals(MEETING, first.stageOptionId)
-        assertEquals(SalesLeadKind.LEAD, first.kind)
-        assertEquals(EMAIL_CHANNEL, first.fields.contactChannelOptionId)
+        assertNull(first.kind)
+        assertEquals(SalesLeadContactDto(EMAIL_CHANNEL, "hanul@class101.net"), first.contact)
+        assertNull(second.contact)
         assertEquals(SalesLeadImportNoteDto(LocalDate.of(2025, 11, 20), "통화 메모"), first.record)
         assertEquals(SalesLeadImportNoteDto(LocalDate.of(2025, 11, 26), "미팅 확정"), first.scheduled)
         assertNull(first.fields.memo)
@@ -63,7 +65,7 @@ class SalesLeadCsvParserTest {
     }
 
     @Test
-    fun `이메일·전화·구분 열을 읽고, 구분은 화면 이름과 enum 이름을 받으며 비우면 리드다`() {
+    fun `이메일·전화·구분 열을 읽고, 구분은 화면 이름과 enum 이름을 받으며 비우면 없는 값(새로 만들면 리드)이다`() {
         // given
         val csv = """
             회사명,이메일,전화,구분
@@ -79,7 +81,7 @@ class SalesLeadCsvParserTest {
         assertEquals(emptyList<String>(), result.errors)
         val (hanul, wadiz, hyperam) = result.rows
         assertEquals("hanul@class101.net" to "010-1234-5678", hanul.fields.email to hanul.fields.phone)
-        assertEquals(listOf(SalesLeadKind.CUSTOMER, SalesLeadKind.CUSTOMER, SalesLeadKind.LEAD), result.rows.map { it.kind })
+        assertEquals(listOf(SalesLeadKind.CUSTOMER, SalesLeadKind.CUSTOMER, null), result.rows.map { it.kind })
         assertNull(wadiz.fields.email)
         assertNull(hyperam.fields.phone)
     }
@@ -93,10 +95,10 @@ class SalesLeadCsvParserTest {
         val row = parse(csv.toByteArray()).rows.single()
 
         // then
-        assertEquals("hanul@class101.net", row.fields.contact)
+        assertEquals(SalesLeadContactDto(EMAIL_CHANNEL, "hanul@class101.net"), row.contact)
         assertNull(row.fields.email)
         assertNull(row.fields.phone)
-        assertEquals(SalesLeadKind.LEAD, row.kind)
+        assertNull(row.kind)
         assertEquals(CONTACTED, row.stageOptionId)
     }
 
@@ -124,24 +126,37 @@ class SalesLeadCsvParserTest {
     }
 
     @Test
-    fun `출처·연락 채널은 옵션 이름(앞뒤 공백 무시)으로 찾고 비우면 null이다`() {
+    fun `첫 연락 수단은 옵션 이름(앞뒤 공백 무시)으로 찾고 비우면 null이며 예전 열 이름 출처도 같은 열로 읽는다`() {
         // given
-        val csv = "회사명,출처,연락 채널\n클래스101, 콜드콜 ,링크드인\n와디즈,,\n"
+        val renamed = "회사명,첫 연락 수단,연락 채널\n클래스101, 콜드콜 ,링크드인\n와디즈,,\n"
+        val legacy = "회사명,출처,연락 채널\n클래스101, 콜드콜 ,링크드인\n와디즈,,\n"
 
         // when
-        val result = parse(csv.toByteArray())
+        val results = listOf(renamed, legacy).map { parse(it.toByteArray()) }
 
         // then
-        assertEquals(emptyList<String>(), result.errors)
-        val (class101, wadiz) = result.rows
-        assertEquals(COLD_CALL to LINKEDIN_CHANNEL, class101.fields.sourceOptionId to class101.fields.contactChannelOptionId)
-        assertEquals(null to null, wadiz.fields.sourceOptionId to wadiz.fields.contactChannelOptionId)
+        results.forEach { result ->
+            assertEquals(emptyList<String>(), result.errors)
+            val (class101, wadiz) = result.rows
+            assertEquals(COLD_CALL, class101.fields.sourceOptionId)
+            assertNull(wadiz.fields.sourceOptionId)
+        }
     }
 
     @Test
-    fun `출처·연락 채널의 없는 이름과 예전 enum 이름은 고를 수 있는 이름을 담아 행 오류다`() {
+    fun `첫 연락 수단 열과 예전 출처 열이 함께 있으면 같은 열이 두 번 있는 것이다`() {
+        // when
+        val result = parse("회사명,첫 연락 수단,출처\n클래스101,콜드콜,콜드콜\n".toByteArray())
+
+        // then
+        assertTrue(result.rows.isEmpty())
+        assertEquals(listOf("같은 열이 두 번 있습니다: 첫 연락 수단"), result.errors)
+    }
+
+    @Test
+    fun `첫 연락 수단·추가 연락수단의 없는 이름과 예전 enum 이름은 고를 수 있는 이름을 담아 행 오류다`() {
         // given
-        val csv = "회사명,출처,연락 채널\n클래스101,COLD_EMAIL,EMAIL\n와디즈,전시회,팩스\n"
+        val csv = "회사명,출처,연락 채널,연락처\n클래스101,COLD_EMAIL,EMAIL,a\n와디즈,전시회,팩스,b\n"
 
         // when
         val result = parse(csv.toByteArray())
@@ -150,13 +165,52 @@ class SalesLeadCsvParserTest {
         assertTrue(result.rows.isEmpty())
         assertEquals(
             listOf(
-                "2행 연락 채널: 'EMAIL'은(는) 없는 연락 채널입니다. (이메일, 링크드인)",
-                "2행 출처: 'COLD_EMAIL'은(는) 없는 출처입니다. (콜드 메일, 콜드콜)",
-                "3행 연락 채널: '팩스'은(는) 없는 연락 채널입니다. (이메일, 링크드인)",
-                "3행 출처: '전시회'은(는) 없는 출처입니다. (콜드 메일, 콜드콜)",
+                "2행 추가 연락수단: 'EMAIL'은(는) 없는 추가 연락수단입니다. (이메일, 링크드인, 기타)",
+                "2행 첫 연락 수단: 'COLD_EMAIL'은(는) 없는 첫 연락 수단입니다. (콜드 메일, 콜드콜)",
+                "3행 추가 연락수단: '팩스'은(는) 없는 추가 연락수단입니다. (이메일, 링크드인, 기타)",
+                "3행 첫 연락 수단: '전시회'은(는) 없는 첫 연락 수단입니다. (콜드 메일, 콜드콜)",
             ),
             result.errors,
         )
+    }
+
+    @Test
+    fun `추가 연락수단·추가 연락처는 한 줄로 읽고, 종류가 비면 기타이며 종류만 있고 값이 없으면 버린다`() {
+        // given
+        val csv = "회사명,추가 연락수단,추가 연락처\n클래스101,링크드인, linkedin.com/in/hanul \n와디즈,,doyoon\n셀리맥스,링크드인,\n하이퍼앰,없는 종류,\n"
+
+        // when
+        val result = parse(csv.toByteArray())
+
+        // then
+        assertEquals(emptyList<String>(), result.errors)
+        assertEquals(
+            listOf(SalesLeadContactDto(LINKEDIN_CHANNEL, "linkedin.com/in/hanul"), SalesLeadContactDto(ETC_CHANNEL, "doyoon"), null, null),
+            result.rows.map { it.contact },
+        )
+    }
+
+    @Test
+    fun `카테고리는 옵션 이름으로 찾고 예전 enum 이름도 받으며 없는 이름은 행 오류다`() {
+        // given
+        val csv = "회사명,카테고리\n클래스101, 대행사 \n와디즈,EDUCATION_PLATFORM\n셀리맥스,etc\n하이퍼앰,교육 플랫폼\n에코,\n"
+
+        // when
+        val rows = parse(csv.toByteArray()).rows
+        val unknown = parse("회사명,카테고리\n클래스101,부트캠프\n".toByteArray())
+
+        // then
+        assertEquals(listOf(AGENCY_CATEGORY, PLATFORM_CATEGORY, ETC_CATEGORY, PLATFORM_CATEGORY, null), rows.map { it.fields.categoryOptionId })
+        assertEquals(listOf("2행 카테고리: '부트캠프'은(는) 없는 카테고리입니다. (교육 플랫폼, 기타, 대행사)"), unknown.errors)
+    }
+
+    @Test
+    fun `종류 없이 추가 연락처만 있는데 기타 옵션이 없으면 행 오류다`() {
+        // when
+        val result = parser.parse("회사명,연락처\n클래스101,hanul\n".toByteArray(), STAGES, SOURCES, mapOf("이메일" to EMAIL_CHANNEL), CATEGORIES)
+
+        // then
+        assertEquals(listOf("2행 추가 연락수단: 비어 있고 '기타' 옵션이 없습니다."), result.errors)
     }
 
     @Test
@@ -197,10 +251,10 @@ class SalesLeadCsvParserTest {
     fun `잘못된 행이 하나라도 있으면 행을 돌려주지 않고 모든 문제를 행 번호와 열로 알린다`() {
         // given
         val csv = """
-            회사명,연락 채널,다음 액션일
-            클래스101,이메일,2025-11-14
-            ,팩스,25.11.14
-            와디즈,,2025-02-30
+            회사명,연락 채널,연락처,다음 액션일
+            클래스101,이메일,a,2025-11-14
+            ,팩스,b,25.11.14
+            와디즈,,,2025-02-30
         """.trimIndent()
 
         // when
@@ -210,7 +264,7 @@ class SalesLeadCsvParserTest {
         assertTrue(result.rows.isEmpty())
         assertEquals(4, result.errors.size)
         assertEquals("3행 회사명: 비어 있습니다.", result.errors[0])
-        assertTrue(result.errors[1].startsWith("3행 연락 채널: '팩스'"))
+        assertTrue(result.errors[1].startsWith("3행 추가 연락수단: '팩스'"))
         assertTrue(result.errors[2].startsWith("3행 다음 액션일: '25.11.14'"))
         assertTrue(result.errors[3].startsWith("4행 다음 액션일: '2025-02-30'"))
     }
@@ -224,7 +278,7 @@ class SalesLeadCsvParserTest {
         assertEquals(listOf("리드 행은 2000행 이하여야 합니다. (지금 2001행)"), result.errors)
     }
 
-    private fun parse(bytes: ByteArray): SalesLeadCsvParseResult = parser.parse(bytes, STAGES, SOURCES, CONTACT_CHANNELS)
+    private fun parse(bytes: ByteArray): SalesLeadCsvParseResult = parser.parse(bytes, STAGES, SOURCES, CONTACT_CHANNELS, CATEGORIES)
 
     private companion object {
         const val NOT_STARTED = 1L
@@ -236,6 +290,11 @@ class SalesLeadCsvParserTest {
         val SOURCES = mapOf("콜드 메일" to COLD_MAIL, "콜드콜" to COLD_CALL)
         const val EMAIL_CHANNEL = 21L
         const val LINKEDIN_CHANNEL = 22L
-        val CONTACT_CHANNELS = mapOf("이메일" to EMAIL_CHANNEL, "링크드인" to LINKEDIN_CHANNEL)
+        const val ETC_CHANNEL = 23L
+        const val PLATFORM_CATEGORY = 41L
+        const val ETC_CATEGORY = 42L
+        const val AGENCY_CATEGORY = 43L
+        val CATEGORIES = mapOf("교육 플랫폼" to PLATFORM_CATEGORY, "기타" to ETC_CATEGORY, "대행사" to AGENCY_CATEGORY)
+        val CONTACT_CHANNELS = mapOf("이메일" to EMAIL_CHANNEL, "링크드인" to LINKEDIN_CHANNEL, "기타" to ETC_CHANNEL)
     }
 }

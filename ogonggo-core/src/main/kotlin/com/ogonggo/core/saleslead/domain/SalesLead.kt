@@ -8,7 +8,6 @@ import jakarta.persistence.Enumerated
 import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
-import jakarta.persistence.Index
 import jakarta.persistence.Table
 import java.time.LocalDateTime
 
@@ -16,9 +15,10 @@ import java.time.LocalDateTime
  * 운영자가 관리자 콘솔에서 관리하는 영업 리드와 고객사다. 한 행이 담당자 한 명이며, 담당자를 아직 모르면 회사명만 둔다.
  *
  * 리드와 고객사가 이 테이블 하나이고 [kind]로 나눈다(2026-12-07, LC-3705). 구분은 양쪽으로 바꿀 수 있고, 바꿔도 단계는 그대로다.
- * 단계·출처·연락 수단은 세일즈 옵션(`sales_option`)을 [stageOptionId]·[sourceOptionId]·[contactChannelOptionId]로 가리킨다.
+ * 단계·첫 연락 수단·카테고리는 세일즈 옵션(`sales_option`)을 [stageOptionId]·[sourceOptionId]·[categoryOptionId]로 가리킨다.
  *
- * 이메일과 전화는 각 칸([email], [phone])에 둔다. [contact] 칸은 링크드인·기타 연락처를 둔다.
+ * 이메일과 전화는 각 칸([email], [phone])에 둔다. 그 밖의 연락처는 추가 연락수단([SalesLeadContact]) 줄로 여러 개 둔다.
+ * 2026-12-07(LC-3706)에 그 밖의 연락처 칸(`contact`)과 연락 수단 칸(`contact_channel_option_id`)을 추가 연락수단으로 옮겼다.
  *
  * 회사는 행마다 글자로만 가진다. 담당자마다 이메일이 다르고 회사명 표기가 제각각이라 같은 회사로 묶을 기준이 없어서다.
  * 오공고 기업 회원과는 브릿지(`sales_lead_member_link`)로만 잇는다. 다음 액션은 타임라인 예정 메모로 옮겼다.
@@ -26,22 +26,15 @@ import java.time.LocalDateTime
  * 테이블 이름 `lead`는 MySQL 8 예약어(윈도 함수)라 `sales_lead`로 둔다.
  */
 @Entity
-@Table(
-    name = "sales_lead",
-    indexes = [
-        Index(name = "idx_sales_lead_contact", columnList = "contact"),
-    ],
-)
+@Table(name = "sales_lead")
 class SalesLead internal constructor(
     companyName: String,
     name: String?,
     title: String?,
-    contactChannelOptionId: Long?,
-    contact: String?,
     email: String?,
     phone: String?,
     sourceOptionId: Long?,
-    category: SalesLeadCategory?,
+    categoryOptionId: Long?,
     websiteUrl: String?,
     businessNumber: String?,
     kind: SalesLeadKind,
@@ -67,14 +60,6 @@ class SalesLead internal constructor(
     var title: String? = title /* 직함 */
         protected set
 
-    @Column(name = "contact_channel_option_id")
-    var contactChannelOptionId: Long? = contactChannelOptionId /* 연락 수단 옵션(sales_option.id) */
-        protected set
-
-    @Column(name = "contact", length = MAX_CONTACT_LENGTH)
-    var contact: String? = contact /* 링크드인 프로필 URL 같은 그 밖의 연락처. 이메일·전화는 각 칸에 둔다 */
-        protected set
-
     @Column(name = "email", length = MAX_EMAIL_LENGTH)
     var email: String? = email /* 담당자 이메일 */
         protected set
@@ -87,9 +72,8 @@ class SalesLead internal constructor(
     var sourceOptionId: Long? = sourceOptionId /* 출처 옵션(sales_option.id) */
         protected set
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "category", length = 30)
-    var category: SalesLeadCategory? = category /* 회사 분류 */
+    @Column(name = "category_option_id")
+    var categoryOptionId: Long? = categoryOptionId /* 카테고리 옵션(sales_option.id, CATEGORY) */
         protected set
 
     @Column(name = "website_url", length = MAX_WEBSITE_URL_LENGTH)
@@ -122,39 +106,40 @@ class SalesLead internal constructor(
         protected set
 
     init {
-        validate(companyName, name, title, contact, email, phone, websiteUrl, businessNumber, managerUserId)
-        requireOptionIds(sourceOptionId, contactChannelOptionId)
+        validate(companyName, name, title, email, phone, websiteUrl, businessNumber, managerUserId)
+        requireSourceOptionId(sourceOptionId)
+        requireCategoryOptionId(categoryOptionId)
         requireStageOptionId(stageOptionId)
     }
 
-    /** 리드 정보를 통째로 바꾼다. 넘어오지 않은(null) 선택 값은 지운다. 구분은 [changeKind]로, 단계는 [changeStage]로만 바꾼다. */
+    /**
+     * 리드 정보를 통째로 바꾼다. 넘어오지 않은(null) 선택 값은 지운다. 구분은 [changeKind]로, 단계는 [changeStage]로만 바꾼다.
+     * 추가 연락수단은 [SalesLeadContact] 줄이라 여기서 바꾸지 않는다.
+     */
     fun replace(
         companyName: String,
         name: String?,
         title: String?,
-        contactChannelOptionId: Long?,
-        contact: String?,
         email: String?,
         phone: String?,
         sourceOptionId: Long?,
-        category: SalesLeadCategory?,
+        categoryOptionId: Long?,
         websiteUrl: String?,
         businessNumber: String?,
         managerUserId: Long?,
         memo: String?,
     ) {
         checkEditable()
-        validate(companyName, name, title, contact, email, phone, websiteUrl, businessNumber, managerUserId)
-        requireOptionIds(sourceOptionId, contactChannelOptionId)
+        validate(companyName, name, title, email, phone, websiteUrl, businessNumber, managerUserId)
+        requireSourceOptionId(sourceOptionId)
+        requireCategoryOptionId(categoryOptionId)
         this.companyName = companyName
         this.name = name
         this.title = title
-        this.contactChannelOptionId = contactChannelOptionId
-        this.contact = contact
         this.email = email
         this.phone = phone
         this.sourceOptionId = sourceOptionId
-        this.category = category
+        this.categoryOptionId = categoryOptionId
         this.websiteUrl = websiteUrl
         this.businessNumber = businessNumber
         this.managerUserId = managerUserId
@@ -193,7 +178,6 @@ class SalesLead internal constructor(
         const val MAX_COMPANY_NAME_LENGTH = 150
         const val MAX_NAME_LENGTH = 50
         const val MAX_TITLE_LENGTH = 50
-        const val MAX_CONTACT_LENGTH = 255
         const val MAX_EMAIL_LENGTH = 255
         const val MAX_PHONE_LENGTH = 20
         const val MAX_WEBSITE_URL_LENGTH = 2048
@@ -205,7 +189,6 @@ private fun validate(
     companyName: String,
     name: String?,
     title: String?,
-    contact: String?,
     email: String?,
     phone: String?,
     websiteUrl: String?,
@@ -217,7 +200,6 @@ private fun validate(
     }
     requireOptional(name, SalesLead.MAX_NAME_LENGTH, "담당자 이름")
     requireOptional(title, SalesLead.MAX_TITLE_LENGTH, "직함")
-    requireOptional(contact, SalesLead.MAX_CONTACT_LENGTH, "연락처")
     requireOptional(email, SalesLead.MAX_EMAIL_LENGTH, "이메일")
     requireOptional(phone, SalesLead.MAX_PHONE_LENGTH, "전화번호")
     requireOptional(websiteUrl, SalesLead.MAX_WEBSITE_URL_LENGTH, "웹사이트")
@@ -225,9 +207,12 @@ private fun validate(
     require(managerUserId == null || managerUserId > 0) { "담당 관리자 식별자는 양수여야 합니다." }
 }
 
-private fun requireOptionIds(sourceOptionId: Long?, contactChannelOptionId: Long?) {
+private fun requireSourceOptionId(sourceOptionId: Long?) {
     require(sourceOptionId == null || sourceOptionId > 0) { "출처 옵션 식별자는 양수여야 합니다." }
-    require(contactChannelOptionId == null || contactChannelOptionId > 0) { "연락 수단 옵션 식별자는 양수여야 합니다." }
+}
+
+private fun requireCategoryOptionId(categoryOptionId: Long?) {
+    require(categoryOptionId == null || categoryOptionId > 0) { "카테고리 옵션 식별자는 양수여야 합니다." }
 }
 
 private fun requireStageOptionId(stageOptionId: Long) {
