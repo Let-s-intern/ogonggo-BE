@@ -1,0 +1,49 @@
+package com.ogonggo.core.salesoption.implement
+
+import com.ogonggo.core.error.EntityNotFoundException
+import com.ogonggo.core.error.InvalidValueException
+import com.ogonggo.core.salesoption.domain.SalesOption
+import com.ogonggo.core.salesoption.domain.SalesOptionKind
+import com.ogonggo.core.salesoption.error.SalesOptionErrorCode
+import com.ogonggo.core.salesoption.persistence.SalesOptionJpaRepository
+import org.springframework.stereotype.Component
+
+@Component
+class SalesOptionReader internal constructor(
+    private val salesOptionRepository: SalesOptionJpaRepository,
+) {
+
+    /** 지운 옵션이면 없는 옵션과 같다. */
+    fun read(salesOptionId: Long): SalesOption =
+        salesOptionRepository.findByIdAndDeletedAtIsNull(salesOptionId)
+            ?: throw EntityNotFoundException(SalesOptionErrorCode.SALES_OPTION_NOT_FOUND)
+
+    /** 그 종류의 지우지 않은 옵션을 정렬 순서대로 준다. */
+    fun readAll(kind: SalesOptionKind): List<SalesOption> =
+        salesOptionRepository.findAllByKindAndDeletedAtIsNullOrderBySortOrderAscIdAsc(kind)
+
+    /** 지우지 않은 모든 옵션을 종류 정의 순서, 그 안에서 정렬 순서대로 준다. */
+    fun readAll(): List<SalesOption> =
+        salesOptionRepository.findAllByDeletedAtIsNull()
+            .sortedWith(compareBy({ it.kind.ordinal }, { it.sortOrder }, { it.id }))
+
+    /** 리드·메모가 고른 옵션. 없거나 지웠거나 다른 종류면 고를 수 없는 옵션이다. */
+    fun readForSelection(kind: SalesOptionKind, salesOptionId: Long): SalesOption =
+        salesOptionRepository.findByIdAndDeletedAtIsNull(salesOptionId)
+            ?.takeIf { it.kind == kind }
+            ?: throw InvalidValueException(SalesOptionErrorCode.SALES_OPTION_UNAVAILABLE)
+
+    /** 고정 첫 단계. 시작 값 SQL이 넣고 지울 수 없으므로 늘 있다. */
+    fun readFixedFirstStage(): SalesOption =
+        checkNotNull(readAll(SalesOptionKind.STAGE).firstOrNull { it.fixedFirst }) { "고정 첫 단계가 없습니다." }
+
+    /**
+     * 넘긴 옵션마다 그 옵션을 고른 카드·메모 수. 넘긴 옵션이 모두 맵에 있다.
+     *
+     * 아직 옵션을 가리키는 행이 없어 모두 0이다. Push 2가 단계(`STAGE`)를,
+     * Push 4가 출처(`SOURCE`)·연락 수단(`CONTACT_CHANNEL`)·메모 채널(`NOTE_CHANNEL`)을 이 메서드 안에서 센다.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun countUsages(kind: SalesOptionKind, salesOptionIds: Collection<Long>): Map<Long, Long> =
+        salesOptionIds.associateWith { 0L }
+}
