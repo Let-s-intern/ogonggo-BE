@@ -32,6 +32,12 @@ data class SalesLeadFieldsDto(
     val memo: String?,
 )
 
+/** 추가 연락수단 한 줄. [channelOptionId]는 추가 연락수단 옵션(sales_option.id, CONTACT_CHANNEL)이다. 순서는 목록의 순서다. */
+data class SalesLeadContactDto(
+    val channelOptionId: Long,
+    val value: String,
+)
+
 /** CSV 한 행에서 타임라인 메모로 옮길 값(날짜·내용)이다. */
 data class SalesLeadImportNoteDto(
     val date: LocalDate,
