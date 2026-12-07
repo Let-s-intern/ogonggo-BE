@@ -15,6 +15,7 @@ import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.advertisementcontract.implement.AdvertisementContractAppender
 import com.ogonggo.core.advertisementcontract.implement.AdvertisementContractManager
 import com.ogonggo.core.advertisementcontract.implement.AdvertisementContractReader
+import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractCompanyPostingAppendDto
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractFormAppendDto
 import com.ogonggo.core.advertisementproduct.domain.AdvertisementProductCategory
 import com.ogonggo.core.advertisementproduct.implement.AdvertisementProductAppender
@@ -300,6 +301,33 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
     }
 
     @Test
+    fun `카드의 대표 계약과 칸 금액은 유료 광고 신청만 보고, 캘린더 광고 기간은 채용공고 등록 계약도 싣는다`() {
+        // given
+        val postingMember = companyMember("seoyeon@$domain")
+        val postingOnly = salesLeadService.createSalesLead(fields("뤼튼", "한서연"), SalesLeadKind.CUSTOMER, meeting)
+        salesLeadService.linkMember(postingOnly, postingMember)
+        val posting = postingContract(postingMember, "등록한 공고")
+        addProduct(posting, today, today.plusDays(10))
+        val paidMember = companyMember("jiho@$domain")
+        val paid = salesLeadService.createSalesLead(fields("스파르타", "오지호"), SalesLeadKind.CUSTOMER, meeting)
+        salesLeadService.linkMember(paid, paidMember)
+        val paidContract = contract(paidMember, AdvertisementContractStatus.APPROVED, paymentAmount = 4_000_000, title = "유료 광고")
+        postingContract(paidMember, "나중에 등록한 공고")
+
+        // when
+        val board = service.getBoard(AdminSalesBoardSearchCondition())
+        val calendar = service.getCalendar(today, today.plusDays(7), AdminSalesBoardSearchCondition())
+
+        // then
+        assertNull(board.cards.single { it.id == postingOnly }.contract)
+        val paidCard = checkNotNull(board.cards.single { it.id == paid }.contract)
+        assertEquals(paidContract to AdvertisementContractSource.APPLICATION_FORM, paidCard.contractId to paidCard.source)
+        assertEquals(4_000_000L, board.columns.single { it.stageOptionId == meeting }.amount)
+        val period = calendar.advertisementPeriods.single()
+        assertEquals(posting to postingOnly, period.contractId to period.card.id)
+    }
+
+    @Test
     fun `캘린더 기간은 to가 from보다 앞이거나 62일을 넘으면 400이다`() {
         val from = LocalDate.of(2026, 12, 1)
 
@@ -367,6 +395,18 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
         if (paymentAmount != null) contractManager.changePaymentAmount(contractReader.read(contractId), paymentAmount)
         return contractId
     }
+
+    /** 비즈니스 회원이 공고를 등록하면 생기는 계약(신청 상태). 계약은 지우지 않아 공고 식별자를 테스트마다 다르게 둔다. */
+    private fun postingContract(userId: Long, title: String): Long = contractAppender.appendForCompanyPosting(
+        AdvertisementContractCompanyPostingAppendDto(
+            userId = userId,
+            promotionTarget = AdvertisementContractPromotionTarget.JOB,
+            targetId = System.nanoTime(),
+            companyName = "샘플기업",
+            recruitmentTitle = title,
+            recruitmentDeadline = null,
+        ),
+    )
 
     private fun addProduct(contractId: Long, startDate: LocalDate, endDate: LocalDate) {
         val productId = productAppender.append(

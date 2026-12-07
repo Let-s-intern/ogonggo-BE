@@ -20,6 +20,7 @@ import com.ogonggo.core.advertisementproduct.domain.AdvertisementProductCategory
 import com.ogonggo.core.advertisementproduct.implement.AdvertisementProductAppender
 import com.ogonggo.core.advertisementproduct.implement.AdvertisementProductReader
 import com.ogonggo.core.advertisementproduct.implement.dto.AdvertisementProductSaveDto
+import com.ogonggo.core.contentreview.domain.ContentReviewStatus
 import com.ogonggo.core.error.EntityNotFoundException
 import com.ogonggo.core.error.InvalidValueException
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
@@ -672,6 +673,39 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
     }
 
     @Test
+    fun `채용공고 등록만 있는 행은 진행 중 딜 0·누적 거래액 0이고 딜 필터·칩에서 빠지며, 거래액은 유료 승인 계약의 결제 금액만 더한다`() {
+        // given
+        val postingMember = companyMember("seoyeon@$domain", "뤼튼", "한서연")
+        val postingOnly = create(fields("뤼튼", name = "한서연", email = "seoyeon@$domain"), kind = SalesLeadKind.CUSTOMER)
+        service.linkMember(postingOnly, postingMember)
+        postingContract(postingMember, "검수 중인 공고")
+        postingContract(postingMember, "승인된 공고", approved = true)
+        val paidMember = companyMember("jiho@$domain", "스파르타", "오지호")
+        val paid = create(fields("스파르타", name = "오지호", email = "jiho@$domain"), kind = SalesLeadKind.CUSTOMER)
+        service.linkMember(paid, paidMember)
+        contract(paidMember, AdvertisementContractStatus.APPROVED, paymentAmount = 3_000_000, title = "승인된 유료 광고")
+        contract(paidMember, AdvertisementContractStatus.APPROVED, paymentAmount = 2_000_000, title = "두 번째 유료 광고")
+        val postingWithPayment = postingContract(paidMember, "결제 금액이 적힌 공고", approved = true)
+        contractManager.changePaymentAmount(contractReader.read(postingWithPayment), 9_000_000)
+
+        // when
+        val postingDetail = service.getSalesLead(postingOnly)
+        val paidDetail = service.getSalesLead(paid)
+        val withDeal = service.getSalesLeads(SalesLeadManagementSearchCondition(hasActiveDeal = true), 0, 10)
+        val counts = service.getFilterCounts(SalesLeadManagementSearchCondition())
+
+        // then
+        assertEquals(setOf("검수 중인 공고", "승인된 공고"), postingDetail.advertisementContracts.map { it.recruitmentTitle }.toSet())
+        assertTrue(postingDetail.activeDeals.isEmpty())
+        assertEquals(0 to 0L, postingDetail.summary.activeDealCount to postingDetail.summary.totalPaymentAmount)
+        assertNull(postingDetail.summary.latestActiveDeal)
+        assertEquals(5_000_000L, paidDetail.summary.totalPaymentAmount)
+        assertEquals(3, paidDetail.advertisementContracts.size)
+        assertTrue(withDeal.items.isEmpty())
+        assertEquals(0, counts.activeDeal)
+    }
+
+    @Test
     fun `상세는 회사가 같은 다른 리드·고객사 담당자를 구분과 함께 등록 역순으로 준다`() {
         // given
         val hanul = create(fields("클래스101", name = "김하늘"))
@@ -955,17 +989,25 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         return contractId
     }
 
-    /** 비즈니스 회원이 공고를 등록하면 생기는 계약. 계약은 지우지 않아 공고 식별자를 테스트마다 다르게 둔다. */
-    private fun postingContract(userId: Long, title: String): Long = contractAppender.appendForCompanyPosting(
-        AdvertisementContractCompanyPostingAppendDto(
-            userId = userId,
-            promotionTarget = AdvertisementContractPromotionTarget.JOB,
-            targetId = System.nanoTime(),
-            companyName = "샘플기업",
-            recruitmentTitle = title,
-            recruitmentDeadline = null,
-        ),
-    )
+    /**
+     * 비즈니스 회원이 공고를 등록하면 생기는 계약. [approved]면 공고 검수 승인을 따라 승인이다.
+     * 계약은 지우지 않아 공고 식별자를 테스트마다 다르게 둔다.
+     */
+    private fun postingContract(userId: Long, title: String, approved: Boolean = false): Long {
+        val targetId = System.nanoTime()
+        val contractId = contractAppender.appendForCompanyPosting(
+            AdvertisementContractCompanyPostingAppendDto(
+                userId = userId,
+                promotionTarget = AdvertisementContractPromotionTarget.JOB,
+                targetId = targetId,
+                companyName = "샘플기업",
+                recruitmentTitle = title,
+                recruitmentDeadline = null,
+            ),
+        )
+        if (approved) contractManager.followReview(AdvertisementContractPromotionTarget.JOB, targetId, ContentReviewStatus.APPROVED)
+        return contractId
+    }
 
     private fun addProduct(contractId: Long, startDate: LocalDate, endDate: LocalDate) {
         val productId = productAppender.append(

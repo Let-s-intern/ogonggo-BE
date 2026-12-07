@@ -7,6 +7,7 @@ import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPromot
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPurpose
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
+import com.ogonggo.core.contentreview.domain.ContentReviewStatus
 import com.ogonggo.core.jpa.CoreJpaConfiguration
 import com.ogonggo.core.saleslead.domain.SalesLead
 import com.ogonggo.core.saleslead.domain.SalesLeadContact
@@ -72,6 +73,7 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
     private var contacted: Long = 0
     private var meeting: Long = 0
     private var etcChannel: Long = 0
+    private var postingTargetId: Long = 0
 
     @BeforeEach
     fun setUpStages() {
@@ -250,7 +252,7 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
     }
 
     @Test
-    fun `진행 중 딜 필터는 연결 회원의 신청·협의 중 계약이 있는 행만 주고 가입 여부와 함께 건다`() {
+    fun `진행 중 딜 필터는 연결 회원의 신청·협의 중 유료 광고 신청이 있는 행만 주고 가입 여부와 함께 건다`() {
         // given
         val class101Member = companyMember("hr@class101.net", organizationName = "클래스101")
         val withdrawnMember = companyMember("doyoon@wadiz.com", organizationName = "와디즈", withdrawn = true)
@@ -265,6 +267,10 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
         contract(sellymaxMember, AdvertisementContractStatus.REJECTED)
         val emailOnly = append("하이퍼앰", email = "minji@hyperam.com")
         contract(null, AdvertisementContractStatus.REQUESTED, email = "minji@hyperam.com")
+        val postingMember = companyMember("sa@comento.kr", organizationName = "코멘토")
+        val postingOnly = append("코멘토", email = "sa@comento.kr")
+        link(postingOnly, postingMember)
+        postingContract(postingMember)
         flush()
 
         // when
@@ -279,7 +285,7 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
         // then
         assertEquals(2, withDealFirst.totalElements)
         assertEquals(listOf(notJoinedWithDeal.id), withDealFirst.ids())
-        assertEquals(listOf(emailOnly.id, rejectedOnly.id), withoutDeal.ids())
+        assertEquals(listOf(postingOnly.id, emailOnly.id, rejectedOnly.id), withoutDeal.ids())
         assertEquals(listOf(notJoinedWithDeal.id), notJoinedWithDealPage.ids())
     }
 
@@ -304,7 +310,7 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
     }
 
     @Test
-    fun `계약은 연결 회원이 신청한 것만 붙고, 이메일만 같은 계약·연결 없는 행·끊은 연결에는 붙지 않으며 누적 거래액은 승인 계약의 결제 금액 합이다`() {
+    fun `계약은 연결 회원이 신청한 것만 붙고, 이메일만 같은 계약·연결 없는 행·끊은 연결에는 붙지 않으며 딜과 누적 거래액은 유료 광고 신청만 센다`() {
         // given
         val hanulMember = companyMember("hanul@class101.net", organizationName = "클래스101")
         val doyoonMember = companyMember("doyoon@wadiz.com", organizationName = "와디즈")
@@ -318,6 +324,8 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
         val requested = contract(hanulMember, AdvertisementContractStatus.REQUESTED, paymentAmount = 100_000, email = "other@class101.net")
         contract(null, AdvertisementContractStatus.APPROVED, paymentAmount = 500_000, email = "hanul@class101.net")
         contract(doyoonMember, AdvertisementContractStatus.APPROVED, paymentAmount = 700_000)
+        val postingRequested = postingContract(hanulMember)
+        val postingApproved = postingContract(hanulMember, approved = true, paymentAmount = 900_000)
         flush()
 
         // when
@@ -326,7 +334,7 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
         // then
         assertEquals(listOf(sameEmailOnly.id, linked.id, unlinked.id), overviews.map { it.salesLead.id })
         assertEquals(emptyList<Long>(), overviews[0].contracts.map { it.contractId })
-        assertEquals(listOf(requested, approved), overviews[1].contracts.map { it.contractId })
+        assertEquals(listOf(postingApproved, postingRequested, requested, approved), overviews[1].contracts.map { it.contractId })
         assertEquals(listOf(requested), overviews[1].activeDeals.map { it.contractId })
         assertEquals(300_000L, overviews[1].totalPaymentAmount)
         assertEquals(emptyList<Long>(), overviews[2].contracts.map { it.contractId })
@@ -523,6 +531,22 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
             invoiceMethod = AdvertisementContractInvoiceMethod.TAX_INVOICE,
             creativeMethod = AdvertisementContractCreativeMethod.REQUEST_PRODUCTION,
         )
+        contract.changePaymentAmount(paymentAmount)
+        entityManager.persist(contract)
+        return checkNotNull(contract.id)
+    }
+
+    /** 비즈니스 공고 등록 계약을 만들고 계약 식별자를 준다. [approved]면 공고 검수 승인을 따라 승인이다. */
+    private fun postingContract(userId: Long, approved: Boolean = false, paymentAmount: Int? = null): Long {
+        val contract = AdvertisementContract.ofCompanyPosting(
+            userId = userId,
+            promotionTarget = AdvertisementContractPromotionTarget.JOB,
+            targetId = ++postingTargetId,
+            companyName = "렛츠커리어",
+            recruitmentTitle = "등록한 공고",
+            recruitmentDeadline = null,
+        )
+        if (approved) contract.followReview(ContentReviewStatus.APPROVED)
         contract.changePaymentAmount(paymentAmount)
         entityManager.persist(contract)
         return checkNotNull(contract.id)

@@ -82,7 +82,7 @@ data class AdminSalesBoardCardResponse(
     val scheduledNote: AdminSalesBoardScheduledNoteResponse?,
     @Schema(description = "지금 칸에 들어온 날. 바뀐 단계 이름이 지금 단계 이름과 같은 마지막 상태변경 메모 날짜, 없으면 등록일입니다.")
     val stageEnteredDate: LocalDate,
-    @Schema(description = "대표 계약. 이 사람의 광고 계약 중 반려를 뺀 가장 최근 계약입니다. 없으면 null입니다.")
+    @Schema(description = "대표 계약. 이 사람의 유료 광고 신청(APPLICATION_FORM) 중 반려를 뺀 가장 최근 계약입니다. 없으면 null입니다.")
     val contract: AdminSalesBoardContractResponse?,
     val registeredAt: LocalDateTime,
 ) {

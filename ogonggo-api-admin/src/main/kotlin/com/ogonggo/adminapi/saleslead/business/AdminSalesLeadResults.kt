@@ -58,7 +58,7 @@ data class AdminSalesLeadSummary(
     val memberStatus: SalesLeadMemberStatus,
     /** 연결 회원이 있거나 회사명이 같은 기업 회원이 있으면 true. 회사 기준이다. */
     val joined: Boolean,
-    /** 진행 중 딜 중 가장 최근 계약. 없으면 null이다. */
+    /** 진행 중 딜(유료 광고 신청의 신청·협의 중 계약) 중 가장 최근 계약. 없으면 null이다. */
     val latestActiveDeal: AdminSalesLeadContractResult?,
     val activeDealCount: Int,
     /** 이 사람의 승인 계약 결제 금액 합(원). */
@@ -127,7 +127,7 @@ data class AdminSalesLeadResult(
     val timelineNotes: List<AdminSalesTimelineNoteResult>,
     /** 이 사람의 광고 계약 전부(상태 무관). 등록 역순이다. */
     val advertisementContracts: List<AdminSalesLeadContractResult>,
-    /** 진행 중 딜. 등록 역순이다. */
+    /** 진행 중 딜. 유료 광고 신청만이고 등록 역순이다. */
     val activeDeals: List<AdminSalesLeadContractResult>,
     /** 회사가 같은 다른 행(구분 무관). 등록 역순이다. */
     val sameCompanyPeople: List<AdminSalesLeadColleagueResult>,

@@ -49,7 +49,7 @@ data class AdminSalesBoardCardResult(
     val scheduledNote: AdminSalesBoardScheduledNoteResult?,
     /** 지금 칸에 들어온 날. 바뀐 단계 이름이 지금 단계 이름과 같은 마지막 상태변경 메모 날짜, 없으면 등록일이다. */
     val stageEnteredDate: LocalDate,
-    /** 대표 계약. 반려를 뺀 가장 최근 계약이다. */
+    /** 대표 계약. 유료 광고 신청 중 반려를 뺀 가장 최근 계약이다. */
     val contract: AdminSalesBoardContractResult?,
     val registeredAt: LocalDateTime,
 )

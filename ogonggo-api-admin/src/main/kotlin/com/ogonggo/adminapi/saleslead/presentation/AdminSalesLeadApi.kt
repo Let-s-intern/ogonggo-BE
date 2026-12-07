@@ -45,7 +45,7 @@ private const val CONDITION_DESCRIPTION = """
     keyword는 회사명·담당자 이름·이메일·추가 연락수단 값에서 대소문자를 가리지 않고 부분 일치로 찾고, 숫자·하이픈·공백·+만인 검색어는 전화번호도 숫자만 견줍니다.
 """
 private const val COMPUTED_CONDITION_DESCRIPTION = """
-    memberStatus는 오공고 회원 연결 상태(사람 기준), joined는 오공고 가입(회사 기준), hasActiveDeal은 진행 중 딜(신청·협의 중 계약)이 있는지로 거릅니다.
+    memberStatus는 오공고 회원 연결 상태(사람 기준), joined는 오공고 가입(회사 기준), hasActiveDeal은 진행 중 딜(연결 회원의 신청·협의 중 유료 광고 신청)이 있는지로 거릅니다.
     세 값은 조회할 때 기업 회원·광고 계약과 견준 값입니다.
 """
 

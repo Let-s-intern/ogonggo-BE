@@ -177,8 +177,11 @@ class SalesLeadReader internal constructor(
                     CompanyIdentity.normalizeCompanyName(salesLead.companyName) in joinedCompanies,
                 linkedMember = linkedMember,
                 contracts = own,
-                activeDeals = own.filter { it.status in SalesLeadContractMatcher.ACTIVE_DEAL_STATUSES },
-                totalPaymentAmount = own.filter { it.status == AdvertisementContractStatus.APPROVED }
+                activeDeals = own.filter {
+                    it.source == SalesLeadContractMatcher.DEAL_SOURCE && it.status in SalesLeadContractMatcher.ACTIVE_DEAL_STATUSES
+                },
+                totalPaymentAmount = own
+                    .filter { it.source == SalesLeadContractMatcher.DEAL_SOURCE && it.status == AdvertisementContractStatus.APPROVED }
                     .sumOf { (it.paymentAmount ?: 0).toLong() },
             )
         }
