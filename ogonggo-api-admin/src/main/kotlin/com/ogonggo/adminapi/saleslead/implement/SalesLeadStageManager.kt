@@ -1,5 +1,6 @@
 package com.ogonggo.adminapi.saleslead.implement
 
+import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionNames
 import com.ogonggo.core.saleslead.implement.SalesLeadManager
 import com.ogonggo.core.saleslead.implement.SalesLeadReader
 import com.ogonggo.core.salesoption.domain.SalesOptionKind
@@ -31,23 +32,20 @@ class SalesLeadStageManager(
         if (salesLead.stageOptionId == stageOptionId) return
         val previousId = salesLeadManager.changeStage(salesLead, stageOptionId)
         // 쓰는 단계 옵션은 지울 수 없어 이전 옵션은 늘 있다. 그래도 찾지 못하면 상태변경 메모가 깨지지 않게 정해 둔 이름으로 남긴다.
-        val previousName = salesOptionReader.readAll(SalesOptionKind.STAGE).firstOrNull { it.id == previousId }?.name
-            ?: UNKNOWN_STAGE_NAME
+        val previousName = AdminSalesOptionNames(salesOptionReader.readAll(SalesOptionKind.STAGE))
+            .ref(SalesOptionKind.STAGE, previousId)
+            .name
         salesTimelineNoteAppender.append(
             SalesTimelineNoteAppendDto(
                 targetId = salesLeadId,
                 noteType = SalesTimelineNoteType.STAGE_CHANGE,
                 noteDate = LocalDate.now(clock),
-                channels = emptySet(),
+                channelOptionIds = emptySet(),
                 content = content,
                 authorUserId = adminUserId,
                 fromStage = previousName,
                 toStage = stage.name,
             ),
         )
-    }
-
-    private companion object {
-        const val UNKNOWN_STAGE_NAME = "알 수 없는 단계"
     }
 }

@@ -11,16 +11,14 @@ import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadStageCount
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadStageCountResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadSummary
-import com.ogonggo.adminapi.saleslead.business.AdminSalesStageResult
+import com.ogonggo.adminapi.salesoption.presentation.response.AdminSalesOptionRefResponse
 import com.ogonggo.adminapi.salestimelinenote.presentation.response.AdminSalesScheduledNoteResponse
 import com.ogonggo.adminapi.salestimelinenote.presentation.response.AdminSalesTimelineNoteResponse
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.saleslead.domain.SalesLeadCategory
-import com.ogonggo.core.saleslead.domain.SalesLeadContactChannel
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
-import com.ogonggo.core.saleslead.domain.SalesLeadSource
 import com.ogonggo.core.user.domain.UserStatus
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.LocalDate
@@ -28,6 +26,8 @@ import java.time.LocalDateTime
 
 private const val KIND_DESCRIPTION = "구분. LEAD 리드, CUSTOMER 고객사. 바꾸려면 PATCH /sales-leads/{salesLeadId}/kind"
 private const val STAGE_DESCRIPTION = "단계 옵션(세일즈 옵션의 STAGE). 바꾸려면 PATCH /sales-leads/{salesLeadId}/stage"
+private const val SOURCE_DESCRIPTION = "출처 옵션(세일즈 옵션의 SOURCE). 고르지 않았으면 null입니다."
+private const val CONTACT_CHANNEL_DESCRIPTION = "연락 수단 옵션(세일즈 옵션의 CONTACT_CHANNEL). 고르지 않았으면 null입니다."
 private const val MEMBER_STATUS_DESCRIPTION =
     "오공고 회원 연결 상태(사람 기준). 연결이 있으면 LINKED, 없으면 사람 후보(CANDIDATE), 회사 후보(COMPANY_CANDIDATE) 순으로 봅니다. 자동으로 연결하지 않습니다."
 private const val JOINED_DESCRIPTION =
@@ -45,17 +45,19 @@ data class AdminSalesLeadSummaryResponse(
     @Schema(description = "담당자 이름. 회사만 있는 행이면 null입니다.")
     val name: String?,
     val title: String?,
-    val contactChannel: SalesLeadContactChannel?,
+    @Schema(description = CONTACT_CHANNEL_DESCRIPTION)
+    val contactChannel: AdminSalesOptionRefResponse?,
     @Schema(description = "링크드인 프로필 URL 같은 그 밖의 연락처. 이메일·전화는 email·phone에 있습니다.")
     val contact: String?,
     val email: String?,
     val phone: String?,
-    val source: SalesLeadSource?,
+    @Schema(description = SOURCE_DESCRIPTION)
+    val source: AdminSalesOptionRefResponse?,
     val category: SalesLeadCategory?,
     val websiteUrl: String?,
     val businessNumber: String?,
     @Schema(description = STAGE_DESCRIPTION)
-    val stage: AdminSalesStageResponse,
+    val stage: AdminSalesOptionRefResponse,
     @Schema(description = "담당 관리자. 없으면 null입니다.")
     val manager: AdminSalesLeadManagerResponse?,
     @Schema(description = MEMBER_STATUS_DESCRIPTION)
@@ -82,15 +84,15 @@ data class AdminSalesLeadSummaryResponse(
             companyName = result.companyName,
             name = result.name,
             title = result.title,
-            contactChannel = result.contactChannel,
+            contactChannel = result.contactChannel?.let(AdminSalesOptionRefResponse::from),
             contact = result.contact,
             email = result.email,
             phone = result.phone,
-            source = result.source,
+            source = result.source?.let(AdminSalesOptionRefResponse::from),
             category = result.category,
             websiteUrl = result.websiteUrl,
             businessNumber = result.businessNumber,
-            stage = AdminSalesStageResponse.from(result.stage),
+            stage = AdminSalesOptionRefResponse.from(result.stage),
             manager = result.manager?.let(AdminSalesLeadManagerResponse::from),
             memberStatus = result.memberStatus,
             joined = result.joined,
@@ -114,17 +116,19 @@ data class AdminSalesLeadDetailResponse(
     @Schema(description = "담당자 이름. 회사만 있는 행이면 null입니다.")
     val name: String?,
     val title: String?,
-    val contactChannel: SalesLeadContactChannel?,
+    @Schema(description = CONTACT_CHANNEL_DESCRIPTION)
+    val contactChannel: AdminSalesOptionRefResponse?,
     @Schema(description = "링크드인 프로필 URL 같은 그 밖의 연락처. 이메일·전화는 email·phone에 있습니다.")
     val contact: String?,
     val email: String?,
     val phone: String?,
-    val source: SalesLeadSource?,
+    @Schema(description = SOURCE_DESCRIPTION)
+    val source: AdminSalesOptionRefResponse?,
     val category: SalesLeadCategory?,
     val websiteUrl: String?,
     val businessNumber: String?,
     @Schema(description = STAGE_DESCRIPTION)
-    val stage: AdminSalesStageResponse,
+    val stage: AdminSalesOptionRefResponse,
     @Schema(description = "담당 관리자. 없으면 null입니다.")
     val manager: AdminSalesLeadManagerResponse?,
     @Schema(description = MEMBER_STATUS_DESCRIPTION)
@@ -169,15 +173,15 @@ data class AdminSalesLeadDetailResponse(
                 companyName = summary.companyName,
                 name = summary.name,
                 title = summary.title,
-                contactChannel = summary.contactChannel,
+                contactChannel = summary.contactChannel?.let(AdminSalesOptionRefResponse::from),
                 contact = summary.contact,
                 email = summary.email,
                 phone = summary.phone,
-                source = summary.source,
+                source = summary.source?.let(AdminSalesOptionRefResponse::from),
                 category = summary.category,
                 websiteUrl = summary.websiteUrl,
                 businessNumber = summary.businessNumber,
-                stage = AdminSalesStageResponse.from(summary.stage),
+                stage = AdminSalesOptionRefResponse.from(summary.stage),
                 manager = summary.manager?.let(AdminSalesLeadManagerResponse::from),
                 memberStatus = summary.memberStatus,
                 joined = summary.joined,
@@ -198,18 +202,6 @@ data class AdminSalesLeadDetailResponse(
                 updatedAt = summary.updatedAt,
             )
         }
-    }
-}
-
-/** 단계 옵션 식별자와 지금 이름. 리드 목록·상세와 세일즈 보드 카드가 같이 쓴다. */
-data class AdminSalesStageResponse(
-    @Schema(description = "단계 옵션 식별자(sales_option.id)")
-    val id: Long,
-    @Schema(description = "단계 옵션의 지금 이름")
-    val name: String,
-) {
-    companion object {
-        fun from(result: AdminSalesStageResult): AdminSalesStageResponse = AdminSalesStageResponse(id = result.id, name = result.name)
     }
 }
 

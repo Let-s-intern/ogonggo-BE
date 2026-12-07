@@ -1,9 +1,9 @@
 package com.ogonggo.adminapi.salestimelinenote.presentation.response
 
+import com.ogonggo.adminapi.salesoption.presentation.response.AdminSalesOptionRefResponse
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesScheduledNoteResult
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesTimelineNoteAuthorResult
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesTimelineNoteResult
-import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteChannel
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.LocalDate
@@ -15,8 +15,8 @@ data class AdminSalesTimelineNoteResponse(
     val type: SalesTimelineNoteType,
     @Schema(description = "메모 날짜. 기록은 한 날, 예정은 할 날, 상태변경은 바꾼 날입니다.")
     val date: LocalDate,
-    @Schema(description = "연락 채널. 정의 순서입니다.")
-    val channels: List<SalesTimelineNoteChannel>,
+    @Schema(description = "메모 채널 옵션. 옵션 순서입니다.")
+    val channels: List<AdminSalesOptionRefResponse>,
     @Schema(description = "내용. 상태변경 메모는 null일 수 있습니다.")
     val content: String?,
     @Schema(description = "상태변경 메모의 이전 단계 이름. 바꿀 때 단계 옵션의 이름 글자이며, 옵션 이름을 바꿔도 옛 메모는 그대로입니다. 옛 메모에는 예전 단계 enum 이름이 남아 있을 수 있습니다.")
@@ -33,7 +33,7 @@ data class AdminSalesTimelineNoteResponse(
             id = result.id,
             type = result.type,
             date = result.date,
-            channels = result.channels,
+            channels = result.channels.map(AdminSalesOptionRefResponse::from),
             content = result.content,
             fromStage = result.fromStage,
             toStage = result.toStage,

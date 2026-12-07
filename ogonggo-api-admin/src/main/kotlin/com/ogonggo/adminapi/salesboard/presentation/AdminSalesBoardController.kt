@@ -10,7 +10,6 @@ import com.ogonggo.adminapi.salesboard.presentation.response.AdminSalesBoardCale
 import com.ogonggo.adminapi.salesboard.presentation.response.AdminSalesBoardCardResponse
 import com.ogonggo.adminapi.salesboard.presentation.response.AdminSalesBoardResponse
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
-import com.ogonggo.core.saleslead.domain.SalesLeadSource
 import java.time.LocalDate
 import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.http.ResponseEntity
@@ -35,12 +34,12 @@ class AdminSalesBoardController(
     override fun getBoard(
         @RequestParam(name = "stageOptionId", required = false) stageOptionId: Long?,
         @RequestParam(name = "kind", required = false) kind: SalesLeadKind?,
-        @RequestParam(name = "source", required = false) source: SalesLeadSource?,
+        @RequestParam(name = "sourceOptionId", required = false) sourceOptionId: Long?,
         @RequestParam(name = "managerUserId", required = false) managerUserId: Long?,
         @RequestParam(name = "quarter", required = false) quarter: String?,
         @RequestParam(name = "keyword", required = false) keyword: String?,
     ): ResponseEntity<SuccessResponse<AdminSalesBoardResponse>> {
-        val condition = conditionOf(stageOptionId, kind, source, managerUserId, quarter, keyword)
+        val condition = conditionOf(stageOptionId, kind, sourceOptionId, managerUserId, quarter, keyword)
         return SuccessResponse.ok(AdminSalesBoardResponse.from(adminSalesBoardService.getBoard(condition)))
     }
 
@@ -61,26 +60,26 @@ class AdminSalesBoardController(
         @RequestParam(name = "to") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) to: LocalDate,
         @RequestParam(name = "stageOptionId", required = false) stageOptionId: Long?,
         @RequestParam(name = "kind", required = false) kind: SalesLeadKind?,
-        @RequestParam(name = "source", required = false) source: SalesLeadSource?,
+        @RequestParam(name = "sourceOptionId", required = false) sourceOptionId: Long?,
         @RequestParam(name = "managerUserId", required = false) managerUserId: Long?,
         @RequestParam(name = "quarter", required = false) quarter: String?,
         @RequestParam(name = "keyword", required = false) keyword: String?,
     ): ResponseEntity<SuccessResponse<AdminSalesBoardCalendarResponse>> {
-        val condition = conditionOf(stageOptionId, kind, source, managerUserId, quarter, keyword)
+        val condition = conditionOf(stageOptionId, kind, sourceOptionId, managerUserId, quarter, keyword)
         return SuccessResponse.ok(AdminSalesBoardCalendarResponse.from(adminSalesBoardService.getCalendar(from, to, condition)))
     }
 
     private fun conditionOf(
         stageOptionId: Long?,
         kind: SalesLeadKind?,
-        source: SalesLeadSource?,
+        sourceOptionId: Long?,
         managerUserId: Long?,
         quarter: String?,
         keyword: String?,
     ) = AdminSalesBoardSearchCondition(
         stageOptionId = stageOptionId,
         kind = kind,
-        source = source,
+        sourceOptionId = sourceOptionId,
         managerUserId = managerUserId,
         quarter = quarter?.takeIf { it.isNotBlank() }?.let {
             AdminSalesBoardQuarter.parse(it) ?: throw InvalidRequestFieldException("quarter", "'2026-Q4' 모양이어야 합니다.")

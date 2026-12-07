@@ -1,11 +1,10 @@
 package com.ogonggo.adminapi.salesboard.business
 
-import com.ogonggo.adminapi.saleslead.business.AdminSalesStageResult
+import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionRefResult
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.saleslead.domain.SalesLeadCategory
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
-import com.ogonggo.core.saleslead.domain.SalesLeadSource
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -34,8 +33,9 @@ data class AdminSalesBoardCardResult(
     val name: String?,
     val title: String?,
     /** 칸. 리드·고객사 모두 자기 단계 옵션이다. */
-    val stage: AdminSalesStageResult,
-    val source: SalesLeadSource?,
+    val stage: AdminSalesOptionRefResult,
+    /** 출처 옵션. 고르지 않았으면 null이다. */
+    val source: AdminSalesOptionRefResult?,
     val category: SalesLeadCategory?,
     val manager: AdminSalesBoardManagerResult?,
     val memberLinked: Boolean,
@@ -102,7 +102,7 @@ data class AdminSalesBoardCardRefResult(
     val kind: SalesLeadKind,
     val companyName: String,
     val name: String?,
-    val stage: AdminSalesStageResult,
+    val stage: AdminSalesOptionRefResult,
 )
 
 data class AdminSalesBoardCalendarNoteResult(

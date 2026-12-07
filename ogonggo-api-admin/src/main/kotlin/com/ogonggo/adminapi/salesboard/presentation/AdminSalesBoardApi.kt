@@ -8,7 +8,6 @@ import com.ogonggo.adminapi.salesboard.presentation.response.AdminSalesBoardCale
 import com.ogonggo.adminapi.salesboard.presentation.response.AdminSalesBoardCardResponse
 import com.ogonggo.adminapi.salesboard.presentation.response.AdminSalesBoardResponse
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
-import com.ogonggo.core.saleslead.domain.SalesLeadSource
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.media.Content
@@ -24,7 +23,7 @@ import java.time.LocalDate
 import org.springframework.http.ResponseEntity
 
 private const val FILTER_DESCRIPTION = """
-    필터: stageOptionId(칸, 단계 옵션), kind(LEAD 리드·CUSTOMER 고객사), source(화면의 컨택 채널, 리드·고객사 출처),
+    필터: stageOptionId(칸, 단계 옵션), kind(LEAD 리드·CUSTOMER 고객사), sourceOptionId(화면의 컨택 채널, 리드·고객사 출처 옵션),
     managerUserId(담당 관리자), quarter(`2026-Q4` 모양. 그 분기에 등록됐거나 그 분기 날짜의 메모가 있는 카드),
     keyword(회사명·이름 부분 일치, 대소문자 무시. @ 사람 검색에도 씁니다).
 """
@@ -56,7 +55,7 @@ interface AdminSalesBoardApi {
     fun getBoard(
         @Positive stageOptionId: Long?,
         kind: SalesLeadKind?,
-        source: SalesLeadSource?,
+        @Positive sourceOptionId: Long?,
         @Positive managerUserId: Long?,
         @Parameter(description = "분기. 예: 2026-Q4") quarter: String?,
         @Size(max = 100) keyword: String?,
@@ -117,7 +116,7 @@ interface AdminSalesBoardApi {
         to: LocalDate,
         @Positive stageOptionId: Long?,
         kind: SalesLeadKind?,
-        source: SalesLeadSource?,
+        @Positive sourceOptionId: Long?,
         @Positive managerUserId: Long?,
         @Parameter(description = "분기. 예: 2026-Q4") quarter: String?,
         @Size(max = 100) keyword: String?,

@@ -1,10 +1,10 @@
 package com.ogonggo.adminapi.salesboard.business
 
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
-import com.ogonggo.adminapi.saleslead.business.AdminSalesStageResult
 import com.ogonggo.adminapi.saleslead.implement.SalesLeadStageManager
 import com.ogonggo.adminapi.salesboard.implement.SalesBoardCardReader
 import com.ogonggo.adminapi.salesboard.implement.dto.SalesBoardCardDto
+import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionNames
 import com.ogonggo.adminapi.salestimelinenote.business.requiredId
 import com.ogonggo.adminapi.salestimelinenote.implement.SalesTimelineNoteResultReader
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
@@ -35,17 +35,17 @@ class AdminSalesBoardService(
     fun getBoard(condition: AdminSalesBoardSearchCondition): AdminSalesBoardResult {
         val today = LocalDate.now(clock)
         val cards = cardsOf(condition)
-        val stageOptions = salesOptionReader.readAll(SalesOptionKind.STAGE)
-        val stageNames = AdminSalesStageResult.namesOf(stageOptions)
+        val options = salesOptionReader.readAll()
+        val optionNames = AdminSalesOptionNames(options)
         val managerNames = salesTimelineNoteResultReader.readAdminNames(cards.mapNotNull { it.managerUserId })
-        val results = cards.map { cardResultOf(it, stageNames, managerNames, today) }
+        val results = cards.map { cardResultOf(it, optionNames, managerNames, today) }
             .sortedWith(
                 compareByDescending<AdminSalesBoardCardResult, LocalDate?>(nullsFirst()) { it.lastContactedDate }
                     .thenByDescending { it.registeredAt },
             )
         return AdminSalesBoardResult(
             total = results.size,
-            columns = stageOptions.map { option ->
+            columns = options.filter { it.kind == SalesOptionKind.STAGE }.map { option ->
                 val stageOptionId = checkNotNull(option.id)
                 val inColumn = results.filter { it.stage.id == stageOptionId }
                 AdminSalesBoardColumnResult(
@@ -65,7 +65,7 @@ class AdminSalesBoardService(
         val card = salesBoardCardReader.read(salesLeadId)
         return cardResultOf(
             card,
-            readStageNames(),
+            readOptionNames(),
             salesTimelineNoteResultReader.readAdminNames(listOfNotNull(card.managerUserId)),
             LocalDate.now(clock),
         )
@@ -88,7 +88,7 @@ class AdminSalesBoardService(
         }
         val today = LocalDate.now(clock)
         val cards = cardsOf(condition)
-        val stageNames = readStageNames()
+        val optionNames = readOptionNames()
         val notes = cards.flatMap { card ->
             card.notes
                 .filter { it.noteType in CALENDAR_NOTE_TYPES && !it.noteDate.isBefore(from) && !it.noteDate.isAfter(to) }
@@ -101,7 +101,7 @@ class AdminSalesBoardService(
                         fromStage = note.fromStage,
                         toStage = note.toStage,
                         overdue = note.noteType == SalesTimelineNoteType.SCHEDULED && note.noteDate.isBefore(today),
-                        card = refOf(card, stageNames),
+                        card = refOf(card, optionNames),
                     )
                 }
         }.sortedWith(compareBy<AdminSalesBoardCalendarNoteResult> { it.date }.thenBy { it.id })
@@ -119,7 +119,7 @@ class AdminSalesBoardService(
                         contractStatus = contract.status,
                         startDate = start,
                         endDate = end,
-                        card = refOf(card, stageNames),
+                        card = refOf(card, optionNames),
                     )
                 }
             }
@@ -132,7 +132,7 @@ class AdminSalesBoardService(
         return salesBoardCardReader.readAll()
             .filter { condition.stageOptionId == null || it.stageOptionId == condition.stageOptionId }
             .filter { condition.kind == null || it.kind == condition.kind }
-            .filter { condition.source == null || it.source == condition.source }
+            .filter { condition.sourceOptionId == null || it.sourceOptionId == condition.sourceOptionId }
             .filter { condition.managerUserId == null || it.managerUserId == condition.managerUserId }
             .filter { card ->
                 keyword == null || listOfNotNull(card.companyName, card.name).any { it.contains(keyword, ignoreCase = true) }
@@ -145,11 +145,11 @@ class AdminSalesBoardService(
 
     private fun cardResultOf(
         card: SalesBoardCardDto,
-        stageNames: Map<Long, String>,
+        optionNames: AdminSalesOptionNames,
         managerNames: Map<Long, String?>,
         today: LocalDate,
     ): AdminSalesBoardCardResult {
-        val stage = AdminSalesStageResult.of(card.stageOptionId, stageNames)
+        val stage = optionNames.ref(SalesOptionKind.STAGE, card.stageOptionId)
         val scheduled = card.notes.filter { it.noteType == SalesTimelineNoteType.SCHEDULED }
         val upcoming = scheduled.filter { !it.noteDate.isBefore(today) }.minWithOrNull(compareBy({ it.noteDate }, { it.id }))
         val scheduledNote = upcoming ?: scheduled.firstOrNull()
@@ -164,7 +164,7 @@ class AdminSalesBoardService(
             name = card.name,
             title = card.title,
             stage = stage,
-            source = card.source,
+            source = optionNames.refOrNull(SalesOptionKind.SOURCE, card.sourceOptionId),
             category = card.category,
             manager = card.managerUserId?.let { AdminSalesBoardManagerResult(it, managerNames[it]) },
             memberLinked = card.memberLinked,
@@ -197,16 +197,15 @@ class AdminSalesBoardService(
         )
     }
 
-    private fun refOf(card: SalesBoardCardDto, stageNames: Map<Long, String>) = AdminSalesBoardCardRefResult(
+    private fun refOf(card: SalesBoardCardDto, optionNames: AdminSalesOptionNames) = AdminSalesBoardCardRefResult(
         id = card.salesLeadId,
         kind = card.kind,
         companyName = card.companyName,
         name = card.name,
-        stage = AdminSalesStageResult.of(card.stageOptionId, stageNames),
+        stage = optionNames.ref(SalesOptionKind.STAGE, card.stageOptionId),
     )
 
-    private fun readStageNames(): Map<Long, String> =
-        AdminSalesStageResult.namesOf(salesOptionReader.readAll(SalesOptionKind.STAGE))
+    private fun readOptionNames(): AdminSalesOptionNames = AdminSalesOptionNames(salesOptionReader.readAll())
 
     private companion object {
         const val MAX_CALENDAR_DAYS = 62L

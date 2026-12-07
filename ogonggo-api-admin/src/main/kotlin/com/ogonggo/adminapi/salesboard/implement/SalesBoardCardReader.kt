@@ -43,7 +43,7 @@ class SalesBoardCardReader(
                 name = salesLead.name,
                 title = salesLead.title,
                 stageOptionId = salesLead.stageOptionId,
-                source = salesLead.source,
+                sourceOptionId = salesLead.sourceOptionId,
                 category = salesLead.category,
                 managerUserId = salesLead.managerUserId,
                 memberLinked = overview.linkedMember != null,

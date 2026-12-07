@@ -26,7 +26,8 @@ private const val REPLACE_DESCRIPTION = """
     상태변경 메모는 내용을 비울 수 있고, 이전·이후 단계는 바뀌지 않습니다. 남이 쓴 메모도 고칠 수 있고 작성자는 그대로입니다.
 """
 private const val DELETE_DESCRIPTION = "소프트 삭제합니다. 다시 삭제해도 성공합니다. 상태변경 메모를 지워도 단계는 그대로입니다."
-private const val NOTE_BAD_REQUEST = "BAD_REQUEST: 기록·예정인데 내용이 없거나, 예정인데 날짜가 없거나, 구분이 맞지 않습니다."
+private const val NOTE_BAD_REQUEST = "BAD_REQUEST: 기록·예정인데 내용이 없거나, 예정인데 날짜가 없거나, 구분이 맞지 않거나, 채널 식별자가 양수가 아닙니다. " +
+    "SALES_OPTION_UNAVAILABLE: 채널(channelOptionIds) 옵션이 없거나 지웠거나 메모 채널(NOTE_CHANNEL)이 아닌 옵션입니다."
 
 @Tag(name = "관리자 세일즈 타임라인 메모")
 @SecurityRequirement(name = ADMIN_BEARER_AUTH_SCHEME)

@@ -1,10 +1,12 @@
 package com.ogonggo.adminapi.salestimelinenote.business
 
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
+import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionNames
 import com.ogonggo.adminapi.salestimelinenote.implement.SalesTimelineNoteResultReader
 import com.ogonggo.core.saleslead.implement.SalesLeadReader
+import com.ogonggo.core.salesoption.domain.SalesOptionKind
+import com.ogonggo.core.salesoption.implement.SalesOptionReader
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNote
-import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteChannel
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
 import com.ogonggo.core.salestimelinenote.implement.SalesTimelineNoteAppender
 import com.ogonggo.core.salestimelinenote.implement.SalesTimelineNoteManager
@@ -17,17 +19,17 @@ import java.time.LocalDateTime
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
-/** 메모 추가·수정 폼 값이다. 날짜가 없으면 기록은 오늘이고 예정은 400이다. */
+/** 메모 추가·수정 폼 값이다. 날짜가 없으면 기록은 오늘이고 예정은 400이다. 채널은 메모 채널 옵션(sales_option.id)이다. */
 data class AdminSalesTimelineNoteCommand(
     val type: SalesTimelineNoteType,
     val date: LocalDate?,
-    val channels: Set<SalesTimelineNoteChannel>,
+    val channelOptionIds: Set<Long>,
     val content: String?,
 )
 
 /**
  * 리드·고객사(sales_lead 한 행)의 타임라인 메모를 쓰고 고치고 지운다. 상태변경 메모는 단계 변경 API만 만든다.
- * 지운 리드·고객사의 메모는 없는 대상과 같이 404다.
+ * 지운 리드·고객사의 메모는 없는 대상과 같이 404다. 채널이 없거나 지웠거나 메모 채널이 아닌 옵션이면 400 `SALES_OPTION_UNAVAILABLE`이다.
  */
 @Service
 class AdminSalesTimelineNoteService(
@@ -36,6 +38,7 @@ class AdminSalesTimelineNoteService(
     private val salesTimelineNoteAppender: SalesTimelineNoteAppender,
     private val salesTimelineNoteManager: SalesTimelineNoteManager,
     private val salesTimelineNoteResultReader: SalesTimelineNoteResultReader,
+    private val salesOptionReader: SalesOptionReader,
     private val clock: Clock,
 ) {
 
@@ -46,12 +49,13 @@ class AdminSalesTimelineNoteService(
             throw InvalidRequestFieldException("type", "상태변경 메모는 단계를 바꾸면 만들어집니다.")
         }
         validateContent(command)
+        validateChannels(command)
         val note = salesTimelineNoteAppender.append(
             SalesTimelineNoteAppendDto(
                 targetId = salesLeadId,
                 noteType = command.type,
                 noteDate = dateOf(command),
-                channels = command.channels,
+                channelOptionIds = command.channelOptionIds,
                 content = command.content,
                 authorUserId = adminUserId,
             ),
@@ -68,7 +72,8 @@ class AdminSalesTimelineNoteService(
             throw InvalidRequestFieldException("type", "메모 구분은 바꿀 수 없습니다.")
         }
         validateContent(command)
-        salesTimelineNoteManager.replace(note, SalesTimelineNoteUpdateDto(dateOf(command), command.channels, command.content))
+        validateChannels(command)
+        salesTimelineNoteManager.replace(note, SalesTimelineNoteUpdateDto(dateOf(command), command.channelOptionIds, command.content))
         return resultOf(note)
     }
 
@@ -88,6 +93,10 @@ class AdminSalesTimelineNoteService(
         }
     }
 
+    private fun validateChannels(command: AdminSalesTimelineNoteCommand) {
+        command.channelOptionIds.forEach { salesOptionReader.readForSelection(SalesOptionKind.NOTE_CHANNEL, it) }
+    }
+
     private fun dateOf(command: AdminSalesTimelineNoteCommand): LocalDate =
         command.date ?: if (command.type == SalesTimelineNoteType.SCHEDULED) {
             throw InvalidRequestFieldException("date", "예정 메모는 날짜를 적어야 합니다.")
@@ -96,5 +105,9 @@ class AdminSalesTimelineNoteService(
         }
 
     private fun resultOf(note: SalesTimelineNote): AdminSalesTimelineNoteResult =
-        AdminSalesTimelineNoteResult.from(note, salesTimelineNoteResultReader.readAdminNames(listOfNotNull(note.authorUserId)))
+        AdminSalesTimelineNoteResult.from(
+            note,
+            salesTimelineNoteResultReader.readAdminNames(listOfNotNull(note.authorUserId)),
+            AdminSalesOptionNames(salesOptionReader.readAll()),
+        )
 }

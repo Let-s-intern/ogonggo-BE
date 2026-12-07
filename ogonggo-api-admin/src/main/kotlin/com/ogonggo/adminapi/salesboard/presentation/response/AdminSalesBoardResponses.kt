@@ -11,12 +11,11 @@ import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardManagerResult
 import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardNoteResult
 import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardResult
 import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardScheduledNoteResult
-import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesStageResponse
+import com.ogonggo.adminapi.salesoption.presentation.response.AdminSalesOptionRefResponse
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.saleslead.domain.SalesLeadCategory
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
-import com.ogonggo.core.saleslead.domain.SalesLeadSource
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.LocalDate
@@ -65,9 +64,9 @@ data class AdminSalesBoardCardResponse(
     val name: String?,
     val title: String?,
     @Schema(description = "칸. 이 행의 단계 옵션입니다.")
-    val stage: AdminSalesStageResponse,
-    @Schema(description = "출처(화면의 컨택 채널)")
-    val source: SalesLeadSource?,
+    val stage: AdminSalesOptionRefResponse,
+    @Schema(description = "출처 옵션(화면의 컨택 채널, 세일즈 옵션의 SOURCE). 고르지 않았으면 null입니다.")
+    val source: AdminSalesOptionRefResponse?,
     val category: SalesLeadCategory?,
     @Schema(description = "담당 관리자. 없으면 null입니다.")
     val manager: AdminSalesBoardManagerResponse?,
@@ -94,8 +93,8 @@ data class AdminSalesBoardCardResponse(
             companyName = result.companyName,
             name = result.name,
             title = result.title,
-            stage = AdminSalesStageResponse.from(result.stage),
-            source = result.source,
+            stage = AdminSalesOptionRefResponse.from(result.stage),
+            source = result.source?.let(AdminSalesOptionRefResponse::from),
             category = result.category,
             manager = result.manager?.let(AdminSalesBoardManagerResponse::from),
             memberLinked = result.memberLinked,
@@ -199,7 +198,7 @@ data class AdminSalesBoardCardRefResponse(
     val kind: SalesLeadKind,
     val companyName: String,
     val name: String?,
-    val stage: AdminSalesStageResponse,
+    val stage: AdminSalesOptionRefResponse,
 ) {
     companion object {
         fun from(result: AdminSalesBoardCardRefResult) = AdminSalesBoardCardRefResponse(
@@ -207,7 +206,7 @@ data class AdminSalesBoardCardRefResponse(
             kind = result.kind,
             companyName = result.companyName,
             name = result.name,
-            stage = AdminSalesStageResponse.from(result.stage),
+            stage = AdminSalesOptionRefResponse.from(result.stage),
         )
     }
 }

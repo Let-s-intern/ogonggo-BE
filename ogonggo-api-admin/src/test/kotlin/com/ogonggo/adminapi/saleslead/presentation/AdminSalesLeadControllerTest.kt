@@ -6,10 +6,20 @@ import com.ogonggo.adminapi.config.AdminSecurityConfiguration
 import com.ogonggo.adminapi.error.AdminApiExceptionHandler
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadCsvImportResult
+import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadPageResult
+import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadService
+import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadSummary
+import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionRefResult
+import com.ogonggo.core.error.InvalidValueException
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
+import com.ogonggo.core.saleslead.domain.SalesLeadManagementSearchCondition
+import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
+import com.ogonggo.core.salesoption.error.SalesOptionErrorCode
+import java.time.LocalDateTime
 import org.hamcrest.Matchers.startsWith
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
 import org.springframework.beans.factory.annotation.Autowired
@@ -23,6 +33,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
@@ -131,6 +142,101 @@ class AdminSalesLeadControllerTest @Autowired constructor(
     }
 
     @Test
+    fun `추가·수정의 출처·연락 수단 옵션 식별자는 양수여야 한다`() {
+        // given
+        val bodies = listOf(
+            """{"companyName": "클래스101", "name": "김하늘", "sourceOptionId": 0}""",
+            """{"companyName": "클래스101", "name": "김하늘", "contactChannelOptionId": -1}""",
+        )
+
+        // when & then
+        bodies.forEach { body ->
+            mockMvc.perform(admin(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body)))
+                .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+            mockMvc.perform(admin(put("$PATH/1").contentType(MediaType.APPLICATION_JSON).content(body)))
+                .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+        }
+        Mockito.verifyNoInteractions(adminSalesLeadService)
+    }
+
+    @Test
+    fun `추가·수정은 출처·연락 수단 옵션 식별자를 넘기고 상세는 출처·연락 수단을 id·이름으로 준다`() {
+        // given
+        val received = mutableListOf<SalesLeadFieldsDto>()
+        Mockito.`when`(
+            adminSalesLeadService.createSalesLead(
+                Mockito.any(SalesLeadFieldsDto::class.java) ?: FIELDS,
+                Mockito.eq(SalesLeadKind.LEAD) ?: SalesLeadKind.LEAD,
+                Mockito.isNull(),
+            ),
+        ).thenAnswer { invocation -> received += invocation.getArgument<SalesLeadFieldsDto>(0); 3L }
+        Mockito.`when`(adminSalesLeadService.getSalesLead(3L)).thenReturn(detail(source = SOURCE, contactChannel = null))
+        val body = """{"companyName": "클래스101", "name": "김하늘", "sourceOptionId": 21, "contactChannelOptionId": 31}"""
+
+        // when & then
+        mockMvc.perform(admin(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body)))
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.data.source.id").value(21))
+            .andExpect(jsonPath("$.data.source.name").value("콜드콜"))
+            .andExpect(jsonPath("$.data.contactChannel").doesNotExist())
+            .andExpect(jsonPath("$.data.stage.name").value("시작 전"))
+        assertEquals(listOf(21L to 31L), received.map { it.sourceOptionId to it.contactChannelOptionId })
+    }
+
+    @Test
+    fun `목록은 출처·연락 수단을 id·이름으로 준다`() {
+        // given
+        Mockito.`when`(
+            adminSalesLeadService.getSalesLeads(
+                Mockito.any(SalesLeadManagementSearchCondition::class.java) ?: SalesLeadManagementSearchCondition(),
+                Mockito.anyInt(),
+                Mockito.anyInt(),
+            ),
+        ).thenReturn(
+            AdminSalesLeadPageResult(
+                items = listOf(summary(source = null, contactChannel = CONTACT_CHANNEL)),
+                page = 0,
+                size = 20,
+                totalElements = 1,
+                totalPages = 1,
+            ),
+        )
+
+        // when & then
+        mockMvc.perform(admin(get(PATH)))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.items[0].source").doesNotExist())
+            .andExpect(jsonPath("$.data.items[0].contactChannel.id").value(31))
+            .andExpect(jsonPath("$.data.items[0].contactChannel.name").value("이메일"))
+    }
+
+    @Test
+    fun `추가·수정에서 고를 수 없는 출처·연락 수단 옵션이면 400 SALES_OPTION_UNAVAILABLE이다`() {
+        // given
+        val unavailable = InvalidValueException(SalesOptionErrorCode.SALES_OPTION_UNAVAILABLE)
+        Mockito.`when`(
+            adminSalesLeadService.createSalesLead(
+                Mockito.any(SalesLeadFieldsDto::class.java) ?: FIELDS,
+                Mockito.eq(SalesLeadKind.LEAD) ?: SalesLeadKind.LEAD,
+                Mockito.isNull(),
+            ),
+        ).thenThrow(unavailable)
+        Mockito.doThrow(unavailable).`when`(adminSalesLeadService)
+            .replaceSalesLead(Mockito.eq(1L), Mockito.any(SalesLeadFieldsDto::class.java) ?: FIELDS)
+        val body = """{"companyName": "클래스101", "name": "김하늘", "sourceOptionId": 999999}"""
+
+        // when & then
+        mockMvc.perform(admin(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body)))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.code").value("SALES_OPTION_UNAVAILABLE"))
+        mockMvc.perform(admin(put("$PATH/1").contentType(MediaType.APPLICATION_JSON).content(body)))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.code").value("SALES_OPTION_UNAVAILABLE"))
+    }
+
+    @Test
     fun `단계 변경은 단계 옵션 식별자가 필수이고 양수여야 한다`() {
         // given
         val missingStage = """{"content": "메모"}"""
@@ -183,6 +289,45 @@ class AdminSalesLeadControllerTest @Autowired constructor(
         Mockito.verifyNoInteractions(adminSalesLeadService)
     }
 
+    private fun summary(source: AdminSalesOptionRefResult?, contactChannel: AdminSalesOptionRefResult?) = AdminSalesLeadSummary(
+        id = 3L,
+        kind = SalesLeadKind.LEAD,
+        companyName = "클래스101",
+        name = "김하늘",
+        title = null,
+        contactChannel = contactChannel,
+        contact = null,
+        email = null,
+        phone = null,
+        source = source,
+        category = null,
+        websiteUrl = null,
+        businessNumber = null,
+        stage = AdminSalesOptionRefResult(11L, "시작 전"),
+        manager = null,
+        memberStatus = SalesLeadMemberStatus.NONE,
+        joined = false,
+        latestActiveDeal = null,
+        activeDealCount = 0,
+        totalPaymentAmount = 0,
+        lastContactedDate = null,
+        nextScheduledNote = null,
+        registeredAt = REGISTERED_AT,
+        updatedAt = REGISTERED_AT,
+    )
+
+    private fun detail(source: AdminSalesOptionRefResult?, contactChannel: AdminSalesOptionRefResult?) = AdminSalesLeadResult(
+        summary = summary(source, contactChannel),
+        memo = null,
+        timelineNotes = emptyList(),
+        advertisementContracts = emptyList(),
+        activeDeals = emptyList(),
+        sameCompanyPeople = emptyList(),
+        linkedMember = null,
+        memberCandidates = emptyList(),
+        companyCandidates = emptyList(),
+    )
+
     private fun stubImport(answer: (ByteArray) -> AdminSalesLeadCsvImportResult) {
         Mockito.`when`(adminSalesLeadService.importCsv(Mockito.eq(ADMIN_ID), Mockito.any(ByteArray::class.java) ?: ByteArray(0)))
             .thenAnswer { invocation -> answer(invocation.getArgument(1)) }
@@ -200,11 +345,11 @@ class AdminSalesLeadControllerTest @Autowired constructor(
             companyName = "클래스101",
             name = null,
             title = null,
-            contactChannel = null,
+            contactChannelOptionId = null,
             contact = null,
             email = null,
             phone = null,
-            source = null,
+            sourceOptionId = null,
             category = null,
             websiteUrl = null,
             businessNumber = null,
@@ -214,5 +359,8 @@ class AdminSalesLeadControllerTest @Autowired constructor(
         const val PATH = "/api/v1/admin/sales-leads"
         const val CSV_PATH = "$PATH/csv-import"
         const val ADMIN_ID = 7L
+        val SOURCE = AdminSalesOptionRefResult(21L, "콜드콜")
+        val CONTACT_CHANNEL = AdminSalesOptionRefResult(31L, "이메일")
+        val REGISTERED_AT: LocalDateTime = LocalDateTime.of(2026, 12, 7, 10, 0)
     }
 }

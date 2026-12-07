@@ -1,5 +1,6 @@
 package com.ogonggo.adminapi.salesoption.presentation.response
 
+import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionRefResult
 import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionResult
 import com.ogonggo.core.salesoption.domain.SalesOptionKind
 import io.swagger.v3.oas.annotations.media.Schema
@@ -33,5 +34,18 @@ data class AdminSalesOptionResponse(
             fixedFirst = result.fixedFirst,
             usageCount = result.usageCount,
         )
+    }
+}
+
+/** 리드·고객사 행이나 메모가 고른 세일즈 옵션. 단계·출처·연락 수단·메모 채널이 같은 모양이다. */
+data class AdminSalesOptionRefResponse(
+    @Schema(description = "세일즈 옵션 식별자(sales_option.id)")
+    val id: Long,
+    @Schema(description = "옵션의 지금 이름")
+    val name: String,
+) {
+    companion object {
+        fun from(result: AdminSalesOptionRefResult): AdminSalesOptionRefResponse =
+            AdminSalesOptionRefResponse(id = result.id, name = result.name)
     }
 }

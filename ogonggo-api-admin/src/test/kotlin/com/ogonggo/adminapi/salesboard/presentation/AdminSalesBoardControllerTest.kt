@@ -4,10 +4,12 @@ import com.ogonggo.adminapi.auth.business.AdminAuthService
 import com.ogonggo.adminapi.auth.presentation.AdminAuthenticationFilter.Companion.ADMIN_AUTHORITY
 import com.ogonggo.adminapi.config.AdminSecurityConfiguration
 import com.ogonggo.adminapi.error.AdminApiExceptionHandler
+import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardCardResult
 import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardQuarter
 import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardResult
 import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardSearchCondition
 import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardService
+import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionRefResult
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
@@ -25,6 +27,8 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.time.LocalDate
+import java.time.LocalDateTime
 
 @WebMvcTest(controllers = [AdminSalesBoardController::class])
 @Import(AdminSecurityConfiguration::class, AdminApiExceptionHandler::class)
@@ -94,6 +98,25 @@ class AdminSalesBoardControllerTest @Autowired constructor(
     }
 
     @Test
+    fun `출처 필터는 sourceOptionId로 받아 넘기고 카드의 출처를 id·이름으로 주며 식별자는 양수여야 한다`() {
+        // given
+        val condition = AdminSalesBoardSearchCondition(sourceOptionId = 21)
+        Mockito.`when`(adminSalesBoardService.getBoard(condition))
+            .thenReturn(AdminSalesBoardResult(1, emptyList(), listOf(card(AdminSalesOptionRefResult(21L, "콜드콜")))))
+
+        // when & then
+        mockMvc.perform(admin(get("$PATH/cards").param("sourceOptionId", "21")))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.cards[0].source.id").value(21))
+            .andExpect(jsonPath("$.data.cards[0].source.name").value("콜드콜"))
+        listOf("$PATH/cards", "$PATH/calendar").forEach { path ->
+            mockMvc.perform(admin(get(path).param("from", "2026-12-01").param("to", "2026-12-31").param("sourceOptionId", "0")))
+                .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+        }
+    }
+
+    @Test
     fun `캘린더는 from과 to가 필수이고 ISO 날짜여야 한다`() {
         // when & then
         listOf(
@@ -104,6 +127,26 @@ class AdminSalesBoardControllerTest @Autowired constructor(
         }
         Mockito.verifyNoInteractions(adminSalesBoardService)
     }
+
+    private fun card(source: AdminSalesOptionRefResult?) = AdminSalesBoardCardResult(
+        kind = SalesLeadKind.LEAD,
+        id = 5L,
+        companyName = "와디즈",
+        name = "이하늘",
+        title = null,
+        stage = AdminSalesOptionRefResult(11L, "시작 전"),
+        source = source,
+        category = null,
+        manager = null,
+        memberLinked = false,
+        latestNote = null,
+        recordCount = 0,
+        lastContactedDate = null,
+        scheduledNote = null,
+        stageEnteredDate = LocalDate.of(2026, 12, 7),
+        contract = null,
+        registeredAt = LocalDateTime.of(2026, 12, 7, 10, 0),
+    )
 
     private fun admin(request: MockHttpServletRequestBuilder): MockHttpServletRequestBuilder =
         request.with(

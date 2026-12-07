@@ -1,20 +1,20 @@
 package com.ogonggo.adminapi.saleslead.business
 
+import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionNames
+import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionRefResult
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesScheduledNoteResult
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesTimelineNoteResult
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.saleslead.domain.SalesLead
 import com.ogonggo.core.saleslead.domain.SalesLeadCategory
-import com.ogonggo.core.saleslead.domain.SalesLeadContactChannel
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
-import com.ogonggo.core.saleslead.domain.SalesLeadSource
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadContractDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadMemberCandidateDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadMemberDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadOverviewDto
-import com.ogonggo.core.salesoption.domain.SalesOption
+import com.ogonggo.core.salesoption.domain.SalesOptionKind
 import com.ogonggo.core.user.domain.UserStatus
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -27,23 +27,6 @@ data class AdminSalesLeadPageResult(
     val totalPages: Int,
 )
 
-/** 리드·고객사 행의 단계 옵션. 리드 목록·상세와 세일즈 보드 카드가 같이 쓴다. */
-data class AdminSalesStageResult(
-    val id: Long,
-    val name: String,
-) {
-    companion object {
-        /** 쓰는 단계 옵션은 지울 수 없어 늘 있다. 그래도 찾지 못하면 이름 자리에 정해 둔 글자를 둔다. */
-        fun of(stageOptionId: Long, stageNames: Map<Long, String>): AdminSalesStageResult =
-            AdminSalesStageResult(stageOptionId, stageNames[stageOptionId] ?: UNKNOWN_STAGE_NAME)
-
-        /** 지우지 않은 단계 옵션의 이름. */
-        fun namesOf(stageOptions: List<SalesOption>): Map<Long, String> = stageOptions.associate { checkNotNull(it.id) to it.name }
-
-        private const val UNKNOWN_STAGE_NAME = "알 수 없는 단계"
-    }
-}
-
 /** 목록 항목. 메모·타임라인·계약 목록·회원 후보·같은 회사 담당자는 상세에만 싣는다. */
 data class AdminSalesLeadSummary(
     val id: Long,
@@ -51,15 +34,17 @@ data class AdminSalesLeadSummary(
     val companyName: String,
     val name: String?,
     val title: String?,
-    val contactChannel: SalesLeadContactChannel?,
+    /** 연락 수단 옵션. 고르지 않았으면 null이다. */
+    val contactChannel: AdminSalesOptionRefResult?,
     val contact: String?,
     val email: String?,
     val phone: String?,
-    val source: SalesLeadSource?,
+    /** 출처 옵션. 고르지 않았으면 null이다. */
+    val source: AdminSalesOptionRefResult?,
     val category: SalesLeadCategory?,
     val websiteUrl: String?,
     val businessNumber: String?,
-    val stage: AdminSalesStageResult,
+    val stage: AdminSalesOptionRefResult,
     val manager: AdminSalesLeadManagerResult?,
     /** 오공고 회원 연결 상태. 사람 기준이다. */
     val memberStatus: SalesLeadMemberStatus,
@@ -80,7 +65,7 @@ data class AdminSalesLeadSummary(
     companion object {
         internal fun from(
             overview: SalesLeadOverviewDto,
-            stageNames: Map<Long, String>,
+            optionNames: AdminSalesOptionNames,
             managerNames: Map<Long, String?>,
             memberStatus: SalesLeadMemberStatus,
             lastContactedDate: LocalDate?,
@@ -93,15 +78,15 @@ data class AdminSalesLeadSummary(
                 companyName = salesLead.companyName,
                 name = salesLead.name,
                 title = salesLead.title,
-                contactChannel = salesLead.contactChannel,
+                contactChannel = optionNames.refOrNull(SalesOptionKind.CONTACT_CHANNEL, salesLead.contactChannelOptionId),
                 contact = salesLead.contact,
                 email = salesLead.email,
                 phone = salesLead.phone,
-                source = salesLead.source,
+                source = optionNames.refOrNull(SalesOptionKind.SOURCE, salesLead.sourceOptionId),
                 category = salesLead.category,
                 websiteUrl = salesLead.websiteUrl,
                 businessNumber = salesLead.businessNumber,
-                stage = AdminSalesStageResult.of(salesLead.stageOptionId, stageNames),
+                stage = optionNames.ref(SalesOptionKind.STAGE, salesLead.stageOptionId),
                 manager = salesLead.managerUserId?.let { AdminSalesLeadManagerResult(it, managerNames[it]) },
                 memberStatus = memberStatus,
                 joined = overview.joined,

@@ -1,6 +1,7 @@
 package com.ogonggo.adminapi.saleslead.business
 
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
+import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionRefResult
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesTimelineNoteCommand
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesTimelineNoteService
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractCreativeMethod
@@ -21,7 +22,6 @@ import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
 import com.ogonggo.core.saleslead.error.SalesLeadErrorCode
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
 import com.ogonggo.core.salesoption.error.SalesOptionErrorCode
-import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteChannel
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
 import com.ogonggo.core.salestimelinenote.error.SalesTimelineNoteErrorCode
 import com.ogonggo.core.user.domain.CompanyBusinessNumberType
@@ -113,7 +113,7 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         assertEquals(listOf("하이퍼앰", "와디즈", "리프마케팅", "클래스101"), leads.map { it.companyName })
         val wadiz = service.getSalesLead(leads[1].id)
         assertEquals(SalesLeadKind.CUSTOMER, wadiz.summary.kind)
-        assertEquals(AdminSalesStageResult(meeting, "미팅·제안"), wadiz.summary.stage)
+        assertEquals(AdminSalesOptionRefResult(meeting, "미팅·제안"), wadiz.summary.stage)
         assertEquals("doyoon@wadiz.com", wadiz.summary.email)
         assertEquals(
             listOf(SalesTimelineNoteType.SCHEDULED to "다음 액션", SalesTimelineNoteType.RECORD to "소개서 요청함"),
@@ -126,6 +126,112 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         assertEquals(notStarted, hyperam.summary.stage.id)
         assertTrue(hyperam.timelineNotes.isEmpty())
         assertEquals("다음 액션: 제안서 보내기", hyperam.memo)
+    }
+
+    @Test
+    fun `CSV의 출처·연락 채널 열은 그 종류의 지우지 않은 옵션 이름으로 찾고 응답에 id·이름으로 나온다`() {
+        // given
+        val coldCall = option("SOURCE", "콜드콜", 0)
+        val linkedIn = option("CONTACT_CHANNEL", "링크드인", 0)
+        val csv = "회사명,출처,연락 채널\n클래스101, 콜드콜 ,링크드인\n와디즈,,\n"
+
+        // when
+        service.importCsv(adminMember(), csv.toByteArray())
+
+        // then
+        val (wadiz, class101) = service.getSalesLeads(SalesLeadManagementSearchCondition(), 0, 10).items
+        assertEquals(AdminSalesOptionRefResult(coldCall, "콜드콜") to AdminSalesOptionRefResult(linkedIn, "링크드인"), class101.source to class101.contactChannel)
+        assertEquals(null to null, wadiz.source to wadiz.contactChannel)
+    }
+
+    @Test
+    fun `CSV의 출처 열이 다른 종류 옵션 이름이면 행 오류다`() {
+        // given
+        option("CONTACT_CHANNEL", "이메일", 0)
+        option("SOURCE", "콜드 메일", 0)
+
+        // when
+        val exception = assertThrows(InvalidRequestFieldException::class.java) {
+            service.importCsv(adminMember(), "회사명,출처\n클래스101,이메일\n".toByteArray())
+        }
+
+        // then
+        assertEquals("2행 출처: '이메일'은(는) 없는 출처입니다. (콜드 메일)", exception.reason)
+    }
+
+    @Test
+    fun `출처·연락 수단은 옵션 id로 넣고 바꾸며 목록·상세에 id·이름으로 나오고 비우면 null이다`() {
+        // given
+        val coldCall = option("SOURCE", "콜드콜", 0)
+        val research = option("SOURCE", "리서치", 1)
+        val mail = option("CONTACT_CHANNEL", "이메일", 0)
+        val salesLeadId = create(fields("클래스101", sourceOptionId = coldCall, contactChannelOptionId = mail))
+
+        // when
+        val created = service.getSalesLead(salesLeadId).summary
+        service.replaceSalesLead(salesLeadId, fields("클래스101", sourceOptionId = research))
+        val replaced = service.getSalesLeads(SalesLeadManagementSearchCondition(), 0, 10).items.single()
+
+        // then
+        assertEquals(AdminSalesOptionRefResult(coldCall, "콜드콜"), created.source)
+        assertEquals(AdminSalesOptionRefResult(mail, "이메일"), created.contactChannel)
+        assertEquals(AdminSalesOptionRefResult(research, "리서치"), replaced.source)
+        assertNull(replaced.contactChannel)
+    }
+
+    @Test
+    fun `출처·연락 수단에 없는 id·지운 id·다른 종류 id를 넣거나 바꾸면 고를 수 없는 옵션이다`() {
+        // given
+        val source = option("SOURCE", "콜드콜", 0)
+        val deletedSource = option("SOURCE", "옛 출처", 1, deleted = true)
+        val contactChannel = option("CONTACT_CHANNEL", "이메일", 0)
+        val deletedContactChannel = option("CONTACT_CHANNEL", "옛 연락 수단", 1, deleted = true)
+        val salesLeadId = create(fields("클래스101", sourceOptionId = source, contactChannelOptionId = contactChannel))
+        val invalidFields = listOf(999_999L, deletedSource, contactChannel).map { fields("와디즈", sourceOptionId = it) } +
+            listOf(999_999L, deletedContactChannel, source).map { fields("와디즈", contactChannelOptionId = it) }
+
+        // when
+        val createErrors = invalidFields.map { assertThrows(InvalidValueException::class.java) { create(it) }.errorCode }
+        val replaceErrors = invalidFields.map {
+            assertThrows(InvalidValueException::class.java) { service.replaceSalesLead(salesLeadId, it) }.errorCode
+        }
+
+        // then
+        assertEquals(List(6) { SalesOptionErrorCode.SALES_OPTION_UNAVAILABLE }, createErrors)
+        assertEquals(List(6) { SalesOptionErrorCode.SALES_OPTION_UNAVAILABLE }, replaceErrors)
+        val unchanged = service.getSalesLeads(SalesLeadManagementSearchCondition(), 0, 10)
+        assertEquals(1, unchanged.totalElements)
+        assertEquals(source to contactChannel, unchanged.items.single().let { it.source?.id to it.contactChannel?.id })
+    }
+
+    @Test
+    fun `메모 채널에 없는 id·지운 id·다른 종류 id를 넣거나 바꾸면 고를 수 없는 옵션이다`() {
+        // given
+        val admin = adminMember()
+        val salesLeadId = create(fields("클래스101"))
+        val call = option("NOTE_CHANNEL", "통화", 0)
+        val deleted = option("NOTE_CHANNEL", "옛 채널", 1, deleted = true)
+        val source = option("SOURCE", "콜드콜", 0)
+        val record = noteService.createNote(
+            salesLeadId,
+            admin,
+            AdminSalesTimelineNoteCommand(SalesTimelineNoteType.RECORD, LocalDate.of(2025, 11, 20), setOf(call), "통화"),
+        )
+
+        // when
+        val errors = listOf(999_999L, deleted, source).flatMap { invalid ->
+            val command = AdminSalesTimelineNoteCommand(SalesTimelineNoteType.RECORD, LocalDate.of(2025, 11, 21), setOf(call, invalid), "x")
+            listOf(
+                assertThrows(InvalidValueException::class.java) { noteService.createNote(salesLeadId, admin, command) }.errorCode,
+                assertThrows(InvalidValueException::class.java) { noteService.replaceNote(salesLeadId, record.id, command) }.errorCode,
+            )
+        }
+
+        // then
+        assertEquals(List(6) { SalesOptionErrorCode.SALES_OPTION_UNAVAILABLE }, errors)
+        val notes = service.getSalesLead(salesLeadId).timelineNotes
+        assertEquals(listOf("통화"), notes.map { it.content })
+        assertEquals(listOf(AdminSalesOptionRefResult(call, "통화")), notes.single().channels)
     }
 
     @Test
@@ -157,7 +263,7 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         }
 
         // then
-        assertEquals(AdminSalesStageResult(notStarted, "시작 전"), service.getSalesLead(withoutStage).summary.stage)
+        assertEquals(AdminSalesOptionRefResult(notStarted, "시작 전"), service.getSalesLead(withoutStage).summary.stage)
         val customer = service.getSalesLead(withStage).summary
         assertEquals(SalesLeadKind.CUSTOMER to meeting, customer.kind to customer.stage.id)
         assertEquals(List(3) { SalesOptionErrorCode.SALES_OPTION_UNAVAILABLE }, errors)
@@ -203,7 +309,7 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
 
         // then
         val detail = service.getSalesLead(salesLeadId)
-        assertEquals(AdminSalesStageResult(contacted, "컨택"), detail.summary.stage)
+        assertEquals(AdminSalesOptionRefResult(contacted, "컨택"), detail.summary.stage)
         assertEquals(SalesLeadKind.LEAD, detail.summary.kind)
         val note = detail.timelineNotes.single()
         assertEquals(SalesTimelineNoteType.STAGE_CHANGE, note.type)
@@ -376,6 +482,9 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         note(salesLeadId, admin, SalesTimelineNoteType.SCHEDULED, LocalDate.of(2099, 3, 1), "먼 예정")
         note(salesLeadId, admin, SalesTimelineNoteType.SCHEDULED, LocalDate.of(2099, 1, 10), "가까운 예정")
 
+        val call = option("NOTE_CHANNEL", "통화", 0)
+        val mail = option("NOTE_CHANNEL", "이메일", 1)
+
         // when
         val replaced = noteService.replaceNote(
             salesLeadId,
@@ -383,15 +492,16 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
             AdminSalesTimelineNoteCommand(
                 SalesTimelineNoteType.RECORD,
                 LocalDate.of(2025, 11, 25),
-                setOf(SalesTimelineNoteChannel.EMAIL, SalesTimelineNoteChannel.PHONE),
+                setOf(mail, call),
                 "통화로 미팅 잡음",
             ),
         )
 
         // then
-        assertEquals(listOf(SalesTimelineNoteChannel.PHONE, SalesTimelineNoteChannel.EMAIL), replaced.channels)
+        assertEquals(listOf(AdminSalesOptionRefResult(call, "통화"), AdminSalesOptionRefResult(mail, "이메일")), replaced.channels)
         val detail = service.getSalesLead(salesLeadId)
         assertEquals(listOf("먼 예정", "가까운 예정", "통화로 미팅 잡음", "지난 예정"), detail.timelineNotes.map { it.content })
+        assertEquals(replaced.channels, detail.timelineNotes[2].channels)
         assertEquals(LocalDate.of(2099, 3, 1), detail.summary.lastContactedDate)
         assertEquals("가까운 예정", detail.summary.nextScheduledNote?.content)
         val summary = service.getSalesLeads(SalesLeadManagementSearchCondition(), 0, 10).items.single()
@@ -642,15 +752,17 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         title: String? = null,
         businessNumber: String? = null,
         managerUserId: Long? = null,
+        sourceOptionId: Long? = null,
+        contactChannelOptionId: Long? = null,
     ): SalesLeadFieldsDto = SalesLeadFieldsDto(
         companyName = companyName,
         name = name,
         title = title,
-        contactChannel = null,
+        contactChannelOptionId = contactChannelOptionId,
         contact = contact,
         email = email,
         phone = phone,
-        source = null,
+        sourceOptionId = sourceOptionId,
         category = null,
         websiteUrl = null,
         businessNumber = businessNumber,

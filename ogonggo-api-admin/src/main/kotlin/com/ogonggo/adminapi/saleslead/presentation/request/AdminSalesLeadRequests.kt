@@ -1,9 +1,7 @@
 package com.ogonggo.adminapi.saleslead.presentation.request
 
 import com.ogonggo.core.saleslead.domain.SalesLeadCategory
-import com.ogonggo.core.saleslead.domain.SalesLeadContactChannel
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
-import com.ogonggo.core.saleslead.domain.SalesLeadSource
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.Email
@@ -25,8 +23,10 @@ data class CreateAdminSalesLeadRequest(
     val name: String,
     @field:Size(max = 50)
     val title: String? = null,
-    val contactChannel: SalesLeadContactChannel? = null,
-    @Schema(description = "연락처 또는 프로필 URL. 무엇인지는 contactChannel로 구분합니다.")
+    @Schema(description = "연락 수단 옵션 식별자(sales_option.id, 종류 CONTACT_CHANNEL). 보내지 않으면 없습니다.")
+    @field:Positive
+    val contactChannelOptionId: Long? = null,
+    @Schema(description = "연락처 또는 프로필 URL. 무엇인지는 contactChannelOptionId로 구분합니다.")
     @field:Size(max = 255)
     val contact: String? = null,
     @Schema(description = "이메일. 광고 계약의 담당자 이메일과 견줘 이 사람의 계약·딜·거래액을 셉니다.")
@@ -36,7 +36,9 @@ data class CreateAdminSalesLeadRequest(
     @Schema(description = "전화번호. 받은 표기 그대로 저장합니다.")
     @field:Size(max = 20)
     val phone: String? = null,
-    val source: SalesLeadSource? = null,
+    @Schema(description = "출처 옵션 식별자(sales_option.id, 종류 SOURCE). 보내지 않으면 없습니다.")
+    @field:Positive
+    val sourceOptionId: Long? = null,
     val category: SalesLeadCategory? = null,
     @field:Size(max = 2048)
     val websiteUrl: String? = null,
@@ -57,11 +59,11 @@ data class CreateAdminSalesLeadRequest(
         companyName = companyName.trim(),
         name = name.trim(),
         title = title.orNullIfBlank(),
-        contactChannel = contactChannel,
+        contactChannelOptionId = contactChannelOptionId,
         contact = contact.orNullIfBlank(),
         email = email.orNullIfBlank(),
         phone = phone.orNullIfBlank(),
-        source = source,
+        sourceOptionId = sourceOptionId,
         category = category,
         websiteUrl = websiteUrl.orNullIfBlank(),
         businessNumber = businessNumber.orNullIfBlank(),
@@ -84,8 +86,10 @@ data class ReplaceAdminSalesLeadRequest(
     val name: String? = null,
     @field:Size(max = 50)
     val title: String? = null,
-    val contactChannel: SalesLeadContactChannel? = null,
-    @Schema(description = "연락처 또는 프로필 URL. 무엇인지는 contactChannel로 구분합니다.")
+    @Schema(description = "연락 수단 옵션 식별자(sales_option.id, 종류 CONTACT_CHANNEL). 보내지 않으면 없습니다.")
+    @field:Positive
+    val contactChannelOptionId: Long? = null,
+    @Schema(description = "연락처 또는 프로필 URL. 무엇인지는 contactChannelOptionId로 구분합니다.")
     @field:Size(max = 255)
     val contact: String? = null,
     @Schema(description = "이메일. 광고 계약의 담당자 이메일과 견줘 이 사람의 계약·딜·거래액을 셉니다.")
@@ -95,7 +99,9 @@ data class ReplaceAdminSalesLeadRequest(
     @Schema(description = "전화번호. 받은 표기 그대로 저장합니다.")
     @field:Size(max = 20)
     val phone: String? = null,
-    val source: SalesLeadSource? = null,
+    @Schema(description = "출처 옵션 식별자(sales_option.id, 종류 SOURCE). 보내지 않으면 없습니다.")
+    @field:Positive
+    val sourceOptionId: Long? = null,
     val category: SalesLeadCategory? = null,
     @field:Size(max = 2048)
     val websiteUrl: String? = null,
@@ -111,11 +117,11 @@ data class ReplaceAdminSalesLeadRequest(
         companyName = companyName.trim(),
         name = name.orNullIfBlank(),
         title = title.orNullIfBlank(),
-        contactChannel = contactChannel,
+        contactChannelOptionId = contactChannelOptionId,
         contact = contact.orNullIfBlank(),
         email = email.orNullIfBlank(),
         phone = phone.orNullIfBlank(),
-        source = source,
+        sourceOptionId = sourceOptionId,
         category = category,
         websiteUrl = websiteUrl.orNullIfBlank(),
         businessNumber = businessNumber.orNullIfBlank(),

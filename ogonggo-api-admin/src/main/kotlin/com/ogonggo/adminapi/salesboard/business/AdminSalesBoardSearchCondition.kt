@@ -1,7 +1,6 @@
 package com.ogonggo.adminapi.salesboard.business
 
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
-import com.ogonggo.core.saleslead.domain.SalesLeadSource
 import java.time.LocalDate
 
 /** 세일즈 보드의 칸반·목록·캘린더가 같이 쓰는 필터다. 모두 비우면 전체다. */
@@ -10,8 +9,8 @@ data class AdminSalesBoardSearchCondition(
     val stageOptionId: Long? = null,
     /** 구분(리드·고객사). */
     val kind: SalesLeadKind? = null,
-    /** 화면의 "컨택 채널". 리드·고객사 출처로 거른다. */
-    val source: SalesLeadSource? = null,
+    /** 화면의 "컨택 채널". 리드·고객사 출처 옵션(sales_option.id)으로 거른다. */
+    val sourceOptionId: Long? = null,
     val managerUserId: Long? = null,
     val quarter: AdminSalesBoardQuarter? = null,
     /** 회사명·이름 부분 일치(대소문자 무시). */
