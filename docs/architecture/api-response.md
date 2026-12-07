@@ -2,7 +2,7 @@
 
 - 상태: Accepted
 - 결정일: 2026-08-27
-- 최종 변경일: 2026-11-30
+- 최종 변경일: 2026-12-07
 - 적용 범위: `ogonggo-api-user`, `ogonggo-api-admin` 관리자 콘솔 API
 - 예상 독자: API를 개발하거나 사용하는 서버·클라이언트 개발자
 - 리뷰 상태: 팀 리뷰 필요
@@ -405,6 +405,14 @@ CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. �
 - `contract`는 그 사람의 계약([고객사](#고객사)의 사람 기준) 중 반려가 아닌 가장 최근 계약이고 없으면 `null`입니다. `{ contractId, recruitmentTitle, status, source, amount, amountConfirmed, startDate, endDate, productCount, endedProductCount }`이며 `amount`는 결제 금액, 없으면 예산 금액이고 `amountConfirmed`는 결제 금액인지(화면의 완료·예정)입니다. 기간은 계약 상품 게시 기간 중 가장 이른 시작·가장 늦은 종료, `endedProductCount`는 종료일이 오늘보다 앞인 상품 수(화면의 "광고 항목 n/m 완료")입니다. `source`(`APPLICATION_FORM` 광고 신청·`COMPANY_POSTING` 비즈니스 공고 등록)로 화면의 신청 경로 배지를 그립니다.
 - 카드 옮기기는 200과 옮긴 뒤의 카드 하나입니다. 리드를 고객사로 보냈으면 `targetType`이 `CUSTOMER`이고 `id`가 새 고객사입니다.
 - 캘린더 `GET /api/v1/admin/sales-board/calendar`는 `{ notes, advertisementPeriods }`입니다. `notes`는 기간 안의 예정·상태변경 메모를 날짜 순으로 담고 `{ id, type, date, content, fromStage, toStage, overdue, card }`입니다. `overdue`는 오늘보다 앞 날짜의 예정만 `true`입니다. `advertisementPeriods`는 반려가 아닌 계약의 상품 중 게시 기간이 조회 기간과 겹치는 것을 시작일 순으로 담고 `{ contractId, contractProductId, productName, recruitmentTitle, contractStatus, startDate, endDate, card }`입니다. `card`는 `{ targetType, id, companyName, name, stage }`로 누르면 세일즈 상세를 엽니다.
+
+### 세일즈 옵션
+
+관리자 콘솔 세일즈 옵션(결정일: 2026-12-07, LC-3705 / 리뷰 상태: 팀 리뷰 필요). 경로와 상태 코드는 [REST API 설계의 세일즈 옵션](rest-api-design.md#세일즈-옵션)에 있습니다.
+
+- 목록 `GET /api/v1/admin/sales-options`는 `PageResponse`가 아니라 `{ items }`입니다. 종류마다 옵션이 몇 개뿐이고 화면이 한 번에 모두 읽어서 쪽을 나누지 않습니다. 순서는 종류 정의 순서(`STAGE`, `SOURCE`, `NOTE_CHANNEL`, `CONTACT_CHANNEL`), 그 안에서 정렬 순서이며 지운 옵션은 없습니다.
+- 항목은 `{ id, kind, name, sortOrder, fixedFirst, usageCount }`입니다. `fixedFirst`는 고정 첫 단계(`시작 전`)만 `true`입니다. `usageCount`는 그 옵션을 고른 지우지 않은 리드·고객사 행 또는 타임라인 메모의 수이고, 0보다 크면 지울 수 없습니다.
+- 추가는 201과 항목 하나(`usageCount` 0), 이름 수정은 200과 항목 하나, 순서 변경은 200과 그 종류의 `{ items }`, 삭제는 200과 `data: null`입니다.
 
 ### 광고 성과 리포트 CSV
 
