@@ -290,7 +290,9 @@ DELETE /api/v1/admin/sales-leads/{salesLeadId}/timeline-notes/{noteId}  타임�
 PUT    /api/v1/admin/sales-leads/{salesLeadId}/member-link         오공고 회원 연결
 DELETE /api/v1/admin/sales-leads/{salesLeadId}/member-link         오공고 회원 연결 끊기
 POST   /api/v1/admin/sales-leads/{salesLeadId}/member-candidate-dismissals  오공고 회원 후보 아님
-POST   /api/v1/admin/sales-leads/csv-import                        CSV 업로드(multipart `file`)
+POST   /api/v1/admin/sales-leads/csv-import                        CSV 업로드(multipart `file`, `duplicatePolicy`)
+GET    /api/v1/admin/sales-leads/unlinked-company-members          리드에 없는 비즈니스 회원 목록
+POST   /api/v1/admin/sales-leads/member-imports                    비즈니스 회원을 리드로 옮기기(여러 명)
 ```
 
 - 결정일: 2026-11-30 (LC-3686), 리드·고객사 통합 2026-12-07 (LC-3705) / 리뷰 상태: 팀 리뷰 필요
@@ -308,6 +310,9 @@ POST   /api/v1/admin/sales-leads/csv-import                        CSV 업로드
 - 타임라인 메모는 아래 [세일즈 타임라인 메모](#세일즈-타임라인-메모)를 따릅니다.
 - CSV 업로드는 정해진 양식만 받습니다. 한 행이라도 잘못되면 아무것도 넣지 않고 400 `BAD_REQUEST`의 message에 `[file] 3행 단계: ...`처럼 모든 문제를 담습니다(앞 50건, 나머지는 건수만). 가져오기 내역과 되돌리기가 없어 일부만 들어가는 일을 막기 위해서입니다. 같은 사람(이메일이 같거나, 법인 표기를 뺀 회사명과 이름이 같음)인 행은 multipart 필드 `duplicatePolicy`(`SKIP` 기본, `OVERWRITE`, `CREATE`)대로 건너뛰거나 덮어쓰거나 새로 만들고, 파일 안에서 같은 사람인 뒤 행은 늘 건너뜁니다(2026-12-07, LC-3707). 다시 넣을 때 사람이 고르게 하려고 정책을 요청에 두었고, 기본값은 이전 동작에 가까운 건너뛰기입니다. 여러 건을 만들지만 하나를 가리킬 식별자가 없어 201이 아니라 200과 `{ createdCount, overwrittenCount, skippedCount, skippedRowNumbers }`로 응답합니다. 양식은 [API 성공 응답의 영업 리드](api-response.md#영업-리드)에 있습니다.
 - 업로드 파일 크기는 관리자 API의 multipart 기본 한도(1MB)를 따르며 넘으면 400 `BAD_REQUEST`입니다. 2,000행을 넣기에 충분하다고 보았습니다.
+- 리드에 없는 비즈니스 회원(결정일: 2026-12-07, LC-3707 / 리뷰 상태: 팀 리뷰 필요). 리드 탭이 지우지 않은 행과 연결되지 않은 탈퇴하지 않은 기업 회원을 보고 골라 리드로 옮깁니다.
+  - 목록 `GET .../unlinked-company-members`는 `page`(1부터)·`size`(최대 100)·`keyword`를 받습니다. 리드 화면이 쓰고 응답에 세일즈 값(비슷한 리드)이 섞여 기업 회원 목록(`/api/v1/admin/company-members`)에 조건을 더하지 않고 `sales-leads` 아래에 두었습니다.
+  - 옮기기 `POST .../member-imports`는 `{ "userIds": [7, 8] }`(1~500개, 양수, 겹치면 한 번)를 한 트랜잭션에서 처리합니다. 회원과 연결되지 않은 행 중 같은 사람(CSV 가져오기와 같은 규칙)이 있으면 그 행에 잇고, 없으면 회원 값으로 리드를 만들어 잇습니다. 6절에서 보류한 일괄 생성 중 이 기능만 정했습니다. 노출 일괄 변경과 달리 없거나 탈퇴한 회원, 이미 연결된 회원, 기업명이 없는 회원은 거절하지 않고 건너뛰고 수를 돌려줍니다. 화면이 고른 회원 중 일부가 그 사이 연결돼도 나머지를 옮기게 하려는 것입니다. 여러 건을 만들지만 하나를 가리킬 식별자가 없어 201이 아니라 200입니다.
 
 ### 세일즈 타임라인 메모
 
@@ -754,7 +759,7 @@ POST /api/v1/admin/ec2-instances/{instance}/stop
 다음은 실제 기능과 클라이언트 요구가 생길 때 결정합니다.
 
 - PUT 기반 전체 교체
-- 일괄 생성·삭제와 노출 외 값의 일괄 수정. 관리자 콘솔 노출 일괄 변경만 [5절](#관리자-콘솔-노출-일괄-변경)에서 정했습니다
+- 일괄 생성·삭제와 노출 외 값의 일괄 수정. 관리자 콘솔 노출 일괄 변경([5절](#관리자-콘솔-노출-일괄-변경))과 영업 리드의 회원 옮기기([영업 리드](#영업-리드))만 정했습니다
 - 요청 본문을 사용하는 복잡한 검색
 - 멱등 키의 헤더명, 저장소와 만료 시간
 - 생성 응답의 `Location` 헤더

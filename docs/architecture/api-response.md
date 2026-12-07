@@ -360,6 +360,12 @@ Controller는 외부 `page`에서 1을 빼 API Service에 전달합니다. core�
 - 추가는 201, 연결 끊기와 삭제는 200과 `data: null`입니다.
 - 담당자 이름(`name`)은 회사만 있는 행이면 `null`입니다. 이메일은 `email`, 전화는 `phone`, 그 밖의 연락처(링크드인 프로필 URL 등)는 `additionalContacts`입니다.
 
+리드에 없는 비즈니스 회원(2026-12-07, LC-3707):
+
+- 목록 `GET /api/v1/admin/sales-leads/unlinked-company-members`는 콘솔 공통 `PageResponse`이고 가입 역순(같으면 회원 id 역순)입니다. 항목은 `{ userId, email, organizationName, managerName, managerTitle, managerPhone, notificationEmail, homepageUrl, businessNumber, joinedAt, similarSalesLeadId }`입니다. `email`은 로그인 이메일, 기업 정보가 없는 계정이면 기업 칸이 `null`입니다. `keyword`는 기업명·담당자 이름·로그인 이메일·수신 이메일을 대소문자 없이 부분 일치로 봅니다. `pageInfo.totalElements`가 화면의 `리드에 없는 비즈니스 회원 N`입니다.
+- `similarSalesLeadId`는 회원과 연결되지 않은 지우지 않은 행 중 같은 사람(CSV 가져오기의 규칙)인 가장 먼저 등록된 행이고 없으면 `null`입니다. 회원 쪽 값은 이메일=수신 이메일(없으면 로그인 이메일), 회사=기업명, 이름=담당자 이름이고, 맞는 행이 없으면 로그인 이메일로 한 번 더 찾습니다.
+- 옮기기 `POST /api/v1/admin/sales-leads/member-imports`는 200과 `{ createdCount, linkedCount, skippedCount }`입니다. 새 리드는 회사명=기업명, 이름=담당자 이름, 직함=담당자 직책, 이메일=수신 이메일(없거나 255자를 넘으면 로그인 이메일), 전화=담당자 연락처, 웹사이트=홈페이지, 사업자등록번호이고 구분 리드, 단계 시작 전, 첫 연락 수단·카테고리·추가 연락수단은 비웁니다. 리드 칸보다 긴 이름은 자릅니다. 한 요청에서 두 회원이 한 비슷한 행에 맞으면 앞 회원만 그 행에 잇고 뒤 회원은 새로 만듭니다.
+
 CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. 한 행이 리드·고객사 한 명이고 첫 줄은 열 이름이며 순서는 자유, 없는 열은 빈 값입니다. 양식에 없는 열 이름이나 같은 열이 두 번 있으면 오타를 잡으려고 파일 전체를 거절합니다.
 
 | 열 이름 | 들어가는 곳 | 값 규칙 |
