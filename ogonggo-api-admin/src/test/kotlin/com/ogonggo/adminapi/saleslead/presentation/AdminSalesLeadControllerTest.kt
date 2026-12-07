@@ -142,27 +142,35 @@ class AdminSalesLeadControllerTest @Autowired constructor(
     }
 
     @Test
-    fun `추가·수정의 출처·연락 수단 옵션 식별자는 양수여야 한다`() {
+    fun `추가·수정의 출처 옵션 식별자는 양수여야 한다`() {
         // given
-        val bodies = listOf(
-            """{"companyName": "클래스101", "name": "김하늘", "sourceOptionId": 0}""",
-            """{"companyName": "클래스101", "name": "김하늘", "contactChannelOptionId": -1}""",
-        )
+        val body = """{"companyName": "클래스101", "name": "김하늘", "sourceOptionId": 0}"""
 
         // when & then
-        bodies.forEach { body ->
-            mockMvc.perform(admin(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body)))
-                .andExpect(status().isBadRequest)
-                .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
-            mockMvc.perform(admin(put("$PATH/1").contentType(MediaType.APPLICATION_JSON).content(body)))
-                .andExpect(status().isBadRequest)
-                .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
-        }
+        mockMvc.perform(admin(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body)))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+        mockMvc.perform(admin(put("$PATH/1").contentType(MediaType.APPLICATION_JSON).content(body)))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
         Mockito.verifyNoInteractions(adminSalesLeadService)
     }
 
     @Test
-    fun `추가·수정은 출처·연락 수단 옵션 식별자를 넘기고 상세는 출처·연락 수단을 id·이름으로 준다`() {
+    fun `예전 클라이언트가 연락 수단 식별자를 보내도 400 없이 무시하고 수정한다`() {
+        // given
+        Mockito.`when`(adminSalesLeadService.getSalesLead(1L)).thenReturn(detail(source = null))
+        val body = """{"companyName": "클래스101", "name": "김하늘", "contactChannelOptionId": -1}"""
+
+        // when & then
+        mockMvc.perform(admin(put("$PATH/1").contentType(MediaType.APPLICATION_JSON).content(body)))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.contactChannel").doesNotExist())
+        Mockito.verify(adminSalesLeadService).replaceSalesLead(Mockito.eq(1L), Mockito.any(SalesLeadFieldsDto::class.java) ?: FIELDS)
+    }
+
+    @Test
+    fun `추가는 출처 옵션 식별자를 넘기고 상세는 출처를 id·이름으로 주며 연락 수단은 싣지 않는다`() {
         // given
         val received = mutableListOf<SalesLeadFieldsDto>()
         Mockito.`when`(
@@ -172,7 +180,7 @@ class AdminSalesLeadControllerTest @Autowired constructor(
                 Mockito.isNull(),
             ),
         ).thenAnswer { invocation -> received += invocation.getArgument<SalesLeadFieldsDto>(0); 3L }
-        Mockito.`when`(adminSalesLeadService.getSalesLead(3L)).thenReturn(detail(source = SOURCE, contactChannel = null))
+        Mockito.`when`(adminSalesLeadService.getSalesLead(3L)).thenReturn(detail(source = SOURCE))
         val body = """{"companyName": "클래스101", "name": "김하늘", "sourceOptionId": 21, "contactChannelOptionId": 31}"""
 
         // when & then
@@ -182,11 +190,11 @@ class AdminSalesLeadControllerTest @Autowired constructor(
             .andExpect(jsonPath("$.data.source.name").value("콜드콜"))
             .andExpect(jsonPath("$.data.contactChannel").doesNotExist())
             .andExpect(jsonPath("$.data.stage.name").value("시작 전"))
-        assertEquals(listOf(21L to 31L), received.map { it.sourceOptionId to it.contactChannelOptionId })
+        assertEquals(listOf(21L), received.map { it.sourceOptionId })
     }
 
     @Test
-    fun `목록은 출처·연락 수단을 id·이름으로 준다`() {
+    fun `목록은 출처를 id·이름으로 주고 연락 수단은 싣지 않는다`() {
         // given
         Mockito.`when`(
             adminSalesLeadService.getSalesLeads(
@@ -196,7 +204,7 @@ class AdminSalesLeadControllerTest @Autowired constructor(
             ),
         ).thenReturn(
             AdminSalesLeadPageResult(
-                items = listOf(summary(source = null, contactChannel = CONTACT_CHANNEL)),
+                items = listOf(summary(source = SOURCE)),
                 page = 0,
                 size = 20,
                 totalElements = 1,
@@ -207,13 +215,13 @@ class AdminSalesLeadControllerTest @Autowired constructor(
         // when & then
         mockMvc.perform(admin(get(PATH)))
             .andExpect(status().isOk)
-            .andExpect(jsonPath("$.data.items[0].source").doesNotExist())
-            .andExpect(jsonPath("$.data.items[0].contactChannel.id").value(31))
-            .andExpect(jsonPath("$.data.items[0].contactChannel.name").value("이메일"))
+            .andExpect(jsonPath("$.data.items[0].source.id").value(21))
+            .andExpect(jsonPath("$.data.items[0].source.name").value("콜드콜"))
+            .andExpect(jsonPath("$.data.items[0].contactChannel").doesNotExist())
     }
 
     @Test
-    fun `추가·수정에서 고를 수 없는 출처·연락 수단 옵션이면 400 SALES_OPTION_UNAVAILABLE이다`() {
+    fun `추가·수정에서 고를 수 없는 출처 옵션이면 400 SALES_OPTION_UNAVAILABLE이다`() {
         // given
         val unavailable = InvalidValueException(SalesOptionErrorCode.SALES_OPTION_UNAVAILABLE)
         Mockito.`when`(
@@ -289,13 +297,12 @@ class AdminSalesLeadControllerTest @Autowired constructor(
         Mockito.verifyNoInteractions(adminSalesLeadService)
     }
 
-    private fun summary(source: AdminSalesOptionRefResult?, contactChannel: AdminSalesOptionRefResult?) = AdminSalesLeadSummary(
+    private fun summary(source: AdminSalesOptionRefResult?) = AdminSalesLeadSummary(
         id = 3L,
         kind = SalesLeadKind.LEAD,
         companyName = "클래스101",
         name = "김하늘",
         title = null,
-        contactChannel = contactChannel,
         contact = null,
         email = null,
         phone = null,
@@ -316,8 +323,8 @@ class AdminSalesLeadControllerTest @Autowired constructor(
         updatedAt = REGISTERED_AT,
     )
 
-    private fun detail(source: AdminSalesOptionRefResult?, contactChannel: AdminSalesOptionRefResult?) = AdminSalesLeadResult(
-        summary = summary(source, contactChannel),
+    private fun detail(source: AdminSalesOptionRefResult?) = AdminSalesLeadResult(
+        summary = summary(source),
         memo = null,
         timelineNotes = emptyList(),
         advertisementContracts = emptyList(),
@@ -345,7 +352,6 @@ class AdminSalesLeadControllerTest @Autowired constructor(
             companyName = "클래스101",
             name = null,
             title = null,
-            contactChannelOptionId = null,
             contact = null,
             email = null,
             phone = null,
@@ -360,7 +366,6 @@ class AdminSalesLeadControllerTest @Autowired constructor(
         const val CSV_PATH = "$PATH/csv-import"
         const val ADMIN_ID = 7L
         val SOURCE = AdminSalesOptionRefResult(21L, "콜드콜")
-        val CONTACT_CHANNEL = AdminSalesOptionRefResult(31L, "이메일")
         val REGISTERED_AT: LocalDateTime = LocalDateTime.of(2026, 12, 7, 10, 0)
     }
 }

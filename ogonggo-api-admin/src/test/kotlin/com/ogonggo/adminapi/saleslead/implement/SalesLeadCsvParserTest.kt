@@ -35,7 +35,6 @@ class SalesLeadCsvParserTest {
         val (first, second) = result.rows
         assertEquals(MEETING, first.stageOptionId)
         assertEquals(SalesLeadKind.LEAD, first.kind)
-        assertEquals(EMAIL_CHANNEL, first.fields.contactChannelOptionId)
         assertEquals(SalesLeadImportNoteDto(LocalDate.of(2025, 11, 20), "통화 메모"), first.record)
         assertEquals(SalesLeadImportNoteDto(LocalDate.of(2025, 11, 26), "미팅 확정"), first.scheduled)
         assertNull(first.fields.memo)
@@ -124,7 +123,7 @@ class SalesLeadCsvParserTest {
     }
 
     @Test
-    fun `출처·연락 채널은 옵션 이름(앞뒤 공백 무시)으로 찾고 비우면 null이다`() {
+    fun `출처는 옵션 이름(앞뒤 공백 무시)으로 찾고 비우면 null이다`() {
         // given
         val csv = "회사명,출처,연락 채널\n클래스101, 콜드콜 ,링크드인\n와디즈,,\n"
 
@@ -134,8 +133,8 @@ class SalesLeadCsvParserTest {
         // then
         assertEquals(emptyList<String>(), result.errors)
         val (class101, wadiz) = result.rows
-        assertEquals(COLD_CALL to LINKEDIN_CHANNEL, class101.fields.sourceOptionId to class101.fields.contactChannelOptionId)
-        assertEquals(null to null, wadiz.fields.sourceOptionId to wadiz.fields.contactChannelOptionId)
+        assertEquals(COLD_CALL, class101.fields.sourceOptionId)
+        assertNull(wadiz.fields.sourceOptionId)
     }
 
     @Test

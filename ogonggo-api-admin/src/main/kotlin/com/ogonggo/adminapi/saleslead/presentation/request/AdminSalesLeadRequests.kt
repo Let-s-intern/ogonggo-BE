@@ -13,6 +13,7 @@ import jakarta.validation.constraints.Size
 /**
  * 리드·고객사 추가 폼. 회사명·담당자 이름이 필수다. 선택 값의 빈 글자는 없는 값으로 저장한다.
  * 구분을 보내지 않으면 리드, 단계를 보내지 않으면 고정 첫 단계(시작 전)다.
+ * 연락 수단(contactChannelOptionId)은 받지 않는다(2026-12-07, LC-3706). 예전 클라이언트가 보내도 모르는 필드라 무시한다.
  */
 data class CreateAdminSalesLeadRequest(
     @field:NotBlank
@@ -23,10 +24,7 @@ data class CreateAdminSalesLeadRequest(
     val name: String,
     @field:Size(max = 50)
     val title: String? = null,
-    @Schema(description = "연락 수단 옵션 식별자(sales_option.id, 종류 CONTACT_CHANNEL). 보내지 않으면 없습니다.")
-    @field:Positive
-    val contactChannelOptionId: Long? = null,
-    @Schema(description = "연락처 또는 프로필 URL. 무엇인지는 contactChannelOptionId로 구분합니다.")
+    @Schema(description = "링크드인 프로필 URL 같은 그 밖의 연락처. 이메일·전화는 email·phone에 둡니다.")
     @field:Size(max = 255)
     val contact: String? = null,
     @Schema(description = "이메일. 광고 계약의 담당자 이메일과 견줘 이 사람의 계약·딜·거래액을 셉니다.")
@@ -59,7 +57,6 @@ data class CreateAdminSalesLeadRequest(
         companyName = companyName.trim(),
         name = name.trim(),
         title = title.orNullIfBlank(),
-        contactChannelOptionId = contactChannelOptionId,
         contact = contact.orNullIfBlank(),
         email = email.orNullIfBlank(),
         phone = phone.orNullIfBlank(),
@@ -77,6 +74,7 @@ data class CreateAdminSalesLeadRequest(
 /**
  * 리드·고객사 수정 폼. 리드 정보를 통째로 바꾸며 보내지 않거나 비운 선택 값은 지운다. CSV로 만든 회사만 있는 리드를 고칠 수 있게 이름은 선택이다.
  * 구분과 단계는 받지 않는다. 구분 바꾸기·단계 변경 API로 바꿔 타임라인에 기록을 남긴다.
+ * 연락 수단(contactChannelOptionId)도 받지 않으며 저장된 값은 그대로 둔다(2026-12-07, LC-3706). 보내도 무시한다.
  */
 data class ReplaceAdminSalesLeadRequest(
     @field:NotBlank
@@ -86,10 +84,7 @@ data class ReplaceAdminSalesLeadRequest(
     val name: String? = null,
     @field:Size(max = 50)
     val title: String? = null,
-    @Schema(description = "연락 수단 옵션 식별자(sales_option.id, 종류 CONTACT_CHANNEL). 보내지 않으면 없습니다.")
-    @field:Positive
-    val contactChannelOptionId: Long? = null,
-    @Schema(description = "연락처 또는 프로필 URL. 무엇인지는 contactChannelOptionId로 구분합니다.")
+    @Schema(description = "링크드인 프로필 URL 같은 그 밖의 연락처. 이메일·전화는 email·phone에 둡니다.")
     @field:Size(max = 255)
     val contact: String? = null,
     @Schema(description = "이메일. 광고 계약의 담당자 이메일과 견줘 이 사람의 계약·딜·거래액을 셉니다.")
@@ -117,7 +112,6 @@ data class ReplaceAdminSalesLeadRequest(
         companyName = companyName.trim(),
         name = name.orNullIfBlank(),
         title = title.orNullIfBlank(),
-        contactChannelOptionId = contactChannelOptionId,
         contact = contact.orNullIfBlank(),
         email = email.orNullIfBlank(),
         phone = phone.orNullIfBlank(),

@@ -153,7 +153,7 @@ class AdminSalesLeadService(
     }
 
     /**
-     * 단계를 주지 않으면 고정 첫 단계(시작 전)다. 단계·출처·연락 수단은 그 종류의 지우지 않은 옵션이어야 하고, 아니면 400 `SALES_OPTION_UNAVAILABLE`이다.
+     * 단계를 주지 않으면 고정 첫 단계(시작 전)다. 단계·출처는 그 종류의 지우지 않은 옵션이어야 하고, 아니면 400 `SALES_OPTION_UNAVAILABLE`이다.
      * 추가할 때의 단계는 상태변경 메모를 남기지 않는다.
      */
     @Transactional
@@ -166,7 +166,8 @@ class AdminSalesLeadService(
 
     /**
      * 구분과 단계는 바꾸지 않는다. 구분은 [changeKind]로, 단계는 [changeStage]로 바꿔 메모를 남긴다.
-     * 출처·연락 수단은 그 종류의 지우지 않은 옵션이어야 하고, 아니면 400 `SALES_OPTION_UNAVAILABLE`이다.
+     * 출처는 그 종류의 지우지 않은 옵션이어야 하고, 아니면 400 `SALES_OPTION_UNAVAILABLE`이다.
+     * 연락 수단은 받지 않으므로 저장된 값을 그대로 둔다(2026-12-07, LC-3706).
      */
     @Transactional
     fun replaceSalesLead(salesLeadId: Long, fields: SalesLeadFieldsDto) {
@@ -258,7 +259,6 @@ class AdminSalesLeadService(
 
     private fun validateOptions(fields: SalesLeadFieldsDto) {
         fields.sourceOptionId?.let { salesOptionReader.readForSelection(SalesOptionKind.SOURCE, it) }
-        fields.contactChannelOptionId?.let { salesOptionReader.readForSelection(SalesOptionKind.CONTACT_CHANNEL, it) }
     }
 
     private fun SalesLeadImportNoteDto.toNote(salesLead: SalesLead, type: SalesTimelineNoteType, adminUserId: Long) =

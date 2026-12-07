@@ -16,7 +16,8 @@ import java.time.LocalDateTime
  * 운영자가 관리자 콘솔에서 관리하는 영업 리드와 고객사다. 한 행이 담당자 한 명이며, 담당자를 아직 모르면 회사명만 둔다.
  *
  * 리드와 고객사가 이 테이블 하나이고 [kind]로 나눈다(2026-12-07, LC-3705). 구분은 양쪽으로 바꿀 수 있고, 바꿔도 단계는 그대로다.
- * 단계·출처·연락 수단은 세일즈 옵션(`sales_option`)을 [stageOptionId]·[sourceOptionId]·[contactChannelOptionId]로 가리킨다.
+ * 단계·출처는 세일즈 옵션(`sales_option`)을 [stageOptionId]·[sourceOptionId]로 가리킨다.
+ * 연락 수단([contactChannelOptionId])은 2026-12-07(LC-3706)부터 받지도 보이지도 않는다. 되돌릴 수 있게 컬럼과 저장된 값만 남긴다.
  *
  * 이메일과 전화는 각 칸([email], [phone])에 둔다. [contact] 칸은 링크드인·기타 연락처를 둔다.
  *
@@ -68,7 +69,7 @@ class SalesLead internal constructor(
         protected set
 
     @Column(name = "contact_channel_option_id")
-    var contactChannelOptionId: Long? = contactChannelOptionId /* 연락 수단 옵션(sales_option.id) */
+    var contactChannelOptionId: Long? = contactChannelOptionId /* 연락 수단 옵션(sales_option.id). 쓰지 않고 저장된 값만 남김(LC-3706) */
         protected set
 
     @Column(name = "contact", length = MAX_CONTACT_LENGTH)
@@ -127,12 +128,14 @@ class SalesLead internal constructor(
         requireStageOptionId(stageOptionId)
     }
 
-    /** 리드 정보를 통째로 바꾼다. 넘어오지 않은(null) 선택 값은 지운다. 구분은 [changeKind]로, 단계는 [changeStage]로만 바꾼다. */
+    /**
+     * 리드 정보를 통째로 바꾼다. 넘어오지 않은(null) 선택 값은 지운다. 구분은 [changeKind]로, 단계는 [changeStage]로만 바꾼다.
+     * 연락 수단([contactChannelOptionId])은 받지 않으므로 저장된 값을 그대로 둔다.
+     */
     fun replace(
         companyName: String,
         name: String?,
         title: String?,
-        contactChannelOptionId: Long?,
         contact: String?,
         email: String?,
         phone: String?,
@@ -145,11 +148,10 @@ class SalesLead internal constructor(
     ) {
         checkEditable()
         validate(companyName, name, title, contact, email, phone, websiteUrl, businessNumber, managerUserId)
-        requireOptionIds(sourceOptionId, contactChannelOptionId)
+        requireSourceOptionId(sourceOptionId)
         this.companyName = companyName
         this.name = name
         this.title = title
-        this.contactChannelOptionId = contactChannelOptionId
         this.contact = contact
         this.email = email
         this.phone = phone
@@ -226,8 +228,12 @@ private fun validate(
 }
 
 private fun requireOptionIds(sourceOptionId: Long?, contactChannelOptionId: Long?) {
-    require(sourceOptionId == null || sourceOptionId > 0) { "출처 옵션 식별자는 양수여야 합니다." }
+    requireSourceOptionId(sourceOptionId)
     require(contactChannelOptionId == null || contactChannelOptionId > 0) { "연락 수단 옵션 식별자는 양수여야 합니다." }
+}
+
+private fun requireSourceOptionId(sourceOptionId: Long?) {
+    require(sourceOptionId == null || sourceOptionId > 0) { "출처 옵션 식별자는 양수여야 합니다." }
 }
 
 private fun requireStageOptionId(stageOptionId: Long) {

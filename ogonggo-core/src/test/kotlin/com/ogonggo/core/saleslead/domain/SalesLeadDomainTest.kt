@@ -23,7 +23,6 @@ class SalesLeadDomainTest {
                 companyName = "클래스101",
                 name = null,
                 title = null,
-                contactChannelOptionId = null,
                 contact = null,
                 email = null,
                 phone = "0".repeat(SalesLead.MAX_PHONE_LENGTH + 1),

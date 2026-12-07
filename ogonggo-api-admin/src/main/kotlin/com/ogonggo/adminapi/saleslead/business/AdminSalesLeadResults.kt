@@ -34,8 +34,6 @@ data class AdminSalesLeadSummary(
     val companyName: String,
     val name: String?,
     val title: String?,
-    /** 연락 수단 옵션. 고르지 않았으면 null이다. */
-    val contactChannel: AdminSalesOptionRefResult?,
     val contact: String?,
     val email: String?,
     val phone: String?,
@@ -78,7 +76,6 @@ data class AdminSalesLeadSummary(
                 companyName = salesLead.companyName,
                 name = salesLead.name,
                 title = salesLead.title,
-                contactChannel = optionNames.refOrNull(SalesOptionKind.CONTACT_CHANNEL, salesLead.contactChannelOptionId),
                 contact = salesLead.contact,
                 email = salesLead.email,
                 phone = salesLead.phone,

@@ -346,26 +346,21 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
     }
 
     @Test
-    fun `출처와 연락 수단은 옵션 식별자로 저장하고 전체 교체에서 넘기지 않으면 지운다`() {
+    fun `출처는 옵션 식별자로 저장하고 전체 교체에서 넘기지 않으면 지운다`() {
         // given
         val source = option(SalesOptionKind.SOURCE, "콜드콜")
-        val contactChannel = option(SalesOptionKind.CONTACT_CHANNEL, "이메일")
-        val lead = salesLeadAppender.append(
-            fields("클래스101").copy(sourceOptionId = source, contactChannelOptionId = contactChannel),
-            SalesLeadKind.LEAD,
-        )
+        val lead = salesLeadAppender.append(fields("클래스101").copy(sourceOptionId = source), SalesLeadKind.LEAD)
         flush()
         val saved = salesLeadReader.read(lead.requireId())
-        val savedOptions = saved.sourceOptionId to saved.contactChannelOptionId
+        val savedSource = saved.sourceOptionId
 
         // when
         salesLeadManager.replace(saved, fields("클래스101"))
         flush()
 
         // then
-        assertEquals(source to contactChannel, savedOptions)
-        val replaced = salesLeadReader.read(lead.requireId())
-        assertEquals(null to null, replaced.sourceOptionId to replaced.contactChannelOptionId)
+        assertEquals(source, savedSource)
+        assertEquals(null, salesLeadReader.read(lead.requireId()).sourceOptionId)
     }
 
     @Test
@@ -423,7 +418,6 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
         companyName = companyName,
         name = name,
         title = null,
-        contactChannelOptionId = null,
         contact = contact,
         email = null,
         phone = null,

@@ -12,13 +12,14 @@ import com.ogonggo.core.user.domain.UserStatus
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-/** 리드 등록과 전체 교체에 넣는 값이다. 구분과 단계는 따로 받는다. 선택 값의 빈 글자는 넣기 전에 null로 바꾼다. */
+/**
+ * 리드 등록과 전체 교체에 넣는 값이다. 구분과 단계는 따로 받는다. 선택 값의 빈 글자는 넣기 전에 null로 바꾼다.
+ * 연락 수단([SalesLead.contactChannelOptionId])은 받지 않는다. 새 행은 비워 두고 교체는 저장된 값을 그대로 둔다(2026-12-07, LC-3706).
+ */
 data class SalesLeadFieldsDto(
     val companyName: String,
     val name: String?,
     val title: String?,
-    /** 연락 수단 옵션(sales_option.id). */
-    val contactChannelOptionId: Long?,
     val contact: String?,
     val email: String?,
     val phone: String?,

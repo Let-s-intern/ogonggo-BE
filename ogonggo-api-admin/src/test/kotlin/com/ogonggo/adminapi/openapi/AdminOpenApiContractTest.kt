@@ -204,15 +204,18 @@ class AdminOpenApiContractTest @Autowired constructor(
     }
 
     @Test
-    fun `리드·고객사와 메모와 보드는 단계·출처·연락 수단·메모 채널을 옵션 id로 받고 id·이름으로 준다`() {
+    fun `리드·고객사와 메모와 보드는 단계·출처·메모 채널을 옵션 id로 받고 id·이름으로 주며 연락 수단은 없다`() {
         val document = openApiDocument()
         val schemas = document.at("/components/schemas")
         fun properties(schema: String) = schemas.at("/$schema/properties").fieldNames().asSequence().toSet()
 
-        // 요청은 옵션 id를 받는다
-        assertTrue(properties("CreateAdminSalesLeadRequest").containsAll(setOf("kind", "stageOptionId", "sourceOptionId", "contactChannelOptionId", "email", "phone")))
-        assertTrue(properties("ReplaceAdminSalesLeadRequest").containsAll(setOf("sourceOptionId", "contactChannelOptionId", "email", "phone")))
+        // 요청은 옵션 id를 받는다. 연락 수단은 2026-12-07(LC-3706)에 뺐다
+        assertTrue(properties("CreateAdminSalesLeadRequest").containsAll(setOf("kind", "stageOptionId", "sourceOptionId", "email", "phone")))
+        assertTrue(properties("ReplaceAdminSalesLeadRequest").containsAll(setOf("sourceOptionId", "email", "phone")))
         assertTrue(properties("ReplaceAdminSalesLeadRequest").none { it in setOf("kind", "stageOptionId", "source", "contactChannel") })
+        listOf("CreateAdminSalesLeadRequest", "ReplaceAdminSalesLeadRequest").forEach { schema ->
+            assertFalse("contactChannelOptionId" in properties(schema), schema)
+        }
         assertEquals(setOf("stageOptionId", "content"), properties("AdminSalesLeadStageRequest"))
         assertEquals(setOf("kind"), properties("AdminSalesLeadKindRequest"))
         assertEquals(setOf("stageOptionId", "content"), properties("AdminSalesBoardStageRequest"))
@@ -221,8 +224,11 @@ class AdminOpenApiContractTest @Autowired constructor(
         // 응답은 옵션을 id·이름으로 준다
         assertEquals(setOf("id", "name"), properties("AdminSalesOptionRefResponse"))
         val summary = schemas.at("/AdminSalesLeadSummaryResponse/properties")
-        listOf("stage", "source", "contactChannel").forEach { field ->
+        listOf("stage", "source").forEach { field ->
             assertTrue(summary.at("/$field/\$ref").asText().endsWith("/AdminSalesOptionRefResponse"), field)
+        }
+        listOf("AdminSalesLeadSummaryResponse", "AdminSalesLeadDetailResponse").forEach { schema ->
+            assertFalse("contactChannel" in properties(schema), schema)
         }
         assertEquals("array", schemas.at("/AdminSalesTimelineNoteResponse/properties/channels/type").asText())
         assertTrue(properties("AdminSalesBoardCardResponse").containsAll(setOf("kind", "id", "stage", "source")))

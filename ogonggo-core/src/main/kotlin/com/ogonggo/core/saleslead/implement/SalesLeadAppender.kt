@@ -34,7 +34,8 @@ private fun SalesLeadFieldsDto.toSalesLead(kind: SalesLeadKind, stageOptionId: L
     companyName = companyName,
     name = name,
     title = title,
-    contactChannelOptionId = contactChannelOptionId,
+    // 연락 수단은 더 받지 않는다(LC-3706). 컬럼만 남아 있다.
+    contactChannelOptionId = null,
     contact = contact,
     email = email,
     phone = phone,

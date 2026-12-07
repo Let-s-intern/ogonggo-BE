@@ -36,7 +36,7 @@ private const val SALES_LEAD_NOT_FOUND_DESCRIPTION = "SALES_LEAD_NOT_FOUND: 리�
 private const val SALES_OPTION_UNAVAILABLE_DESCRIPTION =
     "SALES_OPTION_UNAVAILABLE: 단계 옵션이 없거나 지웠거나 단계(STAGE)가 아닌 옵션입니다."
 private const val LEAD_FIELD_OPTION_UNAVAILABLE_DESCRIPTION =
-    "SALES_OPTION_UNAVAILABLE: 출처(sourceOptionId)·연락 수단(contactChannelOptionId) 옵션이 없거나 지웠거나 그 종류(SOURCE·CONTACT_CHANNEL)가 아닌 옵션입니다."
+    "SALES_OPTION_UNAVAILABLE: 출처(sourceOptionId) 옵션이 없거나 지웠거나 출처(SOURCE)가 아닌 옵션입니다."
 private const val CONDITION_DESCRIPTION = """
     kind는 구분(LEAD 리드, CUSTOMER 고객사)이고 비우면 둘 다입니다. stageOptionId는 단계 옵션, managerUserId는 담당 관리자입니다.
     keyword는 회사명·담당자 이름·이메일·연락처에서 대소문자를 가리지 않고 부분 일치로 찾고, 숫자·하이픈·공백·+만인 검색어는 전화번호도 숫자만 견줍니다.

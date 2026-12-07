@@ -106,11 +106,14 @@ class SalesLeadCsvParser(
             } else {
                 text(COMPANY_NAME, SalesLead.MAX_COMPANY_NAME_LENGTH)
             }
+            val name = text(NAME, SalesLead.MAX_NAME_LENGTH)
+            val title = text(TITLE, SalesLead.MAX_TITLE_LENGTH)
+            // 연락 수단은 저장하지 않는다(LC-3706). 열 이름 검사만 남긴다.
+            optionId(CONTACT_CHANNEL, contactChannelOptionIds)
             val fields = SalesLeadFieldsDto(
                 companyName = companyName.orEmpty(),
-                name = text(NAME, SalesLead.MAX_NAME_LENGTH),
-                title = text(TITLE, SalesLead.MAX_TITLE_LENGTH),
-                contactChannelOptionId = optionId(CONTACT_CHANNEL, contactChannelOptionIds),
+                name = name,
+                title = title,
                 contact = text(CONTACT, SalesLead.MAX_CONTACT_LENGTH),
                 email = text(EMAIL, SalesLead.MAX_EMAIL_LENGTH),
                 phone = text(PHONE, SalesLead.MAX_PHONE_LENGTH),

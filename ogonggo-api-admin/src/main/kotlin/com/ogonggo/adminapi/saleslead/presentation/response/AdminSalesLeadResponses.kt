@@ -27,7 +27,6 @@ import java.time.LocalDateTime
 private const val KIND_DESCRIPTION = "구분. LEAD 리드, CUSTOMER 고객사. 바꾸려면 PATCH /sales-leads/{salesLeadId}/kind"
 private const val STAGE_DESCRIPTION = "단계 옵션(세일즈 옵션의 STAGE). 바꾸려면 PATCH /sales-leads/{salesLeadId}/stage"
 private const val SOURCE_DESCRIPTION = "출처 옵션(세일즈 옵션의 SOURCE). 고르지 않았으면 null입니다."
-private const val CONTACT_CHANNEL_DESCRIPTION = "연락 수단 옵션(세일즈 옵션의 CONTACT_CHANNEL). 고르지 않았으면 null입니다."
 private const val MEMBER_STATUS_DESCRIPTION =
     "오공고 회원 연결 상태(사람 기준). 연결이 있으면 LINKED, 없으면 사람 후보(CANDIDATE), 회사 후보(COMPANY_CANDIDATE) 순으로 봅니다. 자동으로 연결하지 않습니다."
 private const val JOINED_DESCRIPTION =
@@ -45,8 +44,6 @@ data class AdminSalesLeadSummaryResponse(
     @Schema(description = "담당자 이름. 회사만 있는 행이면 null입니다.")
     val name: String?,
     val title: String?,
-    @Schema(description = CONTACT_CHANNEL_DESCRIPTION)
-    val contactChannel: AdminSalesOptionRefResponse?,
     @Schema(description = "링크드인 프로필 URL 같은 그 밖의 연락처. 이메일·전화는 email·phone에 있습니다.")
     val contact: String?,
     val email: String?,
@@ -84,7 +81,6 @@ data class AdminSalesLeadSummaryResponse(
             companyName = result.companyName,
             name = result.name,
             title = result.title,
-            contactChannel = result.contactChannel?.let(AdminSalesOptionRefResponse::from),
             contact = result.contact,
             email = result.email,
             phone = result.phone,
@@ -116,8 +112,6 @@ data class AdminSalesLeadDetailResponse(
     @Schema(description = "담당자 이름. 회사만 있는 행이면 null입니다.")
     val name: String?,
     val title: String?,
-    @Schema(description = CONTACT_CHANNEL_DESCRIPTION)
-    val contactChannel: AdminSalesOptionRefResponse?,
     @Schema(description = "링크드인 프로필 URL 같은 그 밖의 연락처. 이메일·전화는 email·phone에 있습니다.")
     val contact: String?,
     val email: String?,
@@ -173,7 +167,6 @@ data class AdminSalesLeadDetailResponse(
                 companyName = summary.companyName,
                 name = summary.name,
                 title = summary.title,
-                contactChannel = summary.contactChannel?.let(AdminSalesOptionRefResponse::from),
                 contact = summary.contact,
                 email = summary.email,
                 phone = summary.phone,
