@@ -6,13 +6,20 @@ import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesTimelineNoteCom
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesTimelineNoteService
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractCreativeMethod
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractInvoiceMethod
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractProductPeriod
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPromotionTarget
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPurpose
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.advertisementcontract.implement.AdvertisementContractAppender
 import com.ogonggo.core.advertisementcontract.implement.AdvertisementContractManager
 import com.ogonggo.core.advertisementcontract.implement.AdvertisementContractReader
+import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractCompanyPostingAppendDto
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractFormAppendDto
+import com.ogonggo.core.advertisementproduct.domain.AdvertisementProductCategory
+import com.ogonggo.core.advertisementproduct.implement.AdvertisementProductAppender
+import com.ogonggo.core.advertisementproduct.implement.AdvertisementProductReader
+import com.ogonggo.core.advertisementproduct.implement.dto.AdvertisementProductSaveDto
 import com.ogonggo.core.error.EntityNotFoundException
 import com.ogonggo.core.error.InvalidValueException
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
@@ -65,6 +72,8 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
     private val contractAppender: AdvertisementContractAppender,
     private val contractReader: AdvertisementContractReader,
     private val contractManager: AdvertisementContractManager,
+    private val productAppender: AdvertisementProductAppender,
+    private val productReader: AdvertisementProductReader,
     private val jdbcTemplate: JdbcTemplate,
     private val clock: Clock,
 ) {
@@ -634,6 +643,35 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
     }
 
     @Test
+    fun `상세의 계약은 경로와 상품 게시 기간·상품 수를 싣고, 목록의 최근 진행 중 딜도 같은 값을 싣는다`() {
+        // given
+        val start = LocalDate.of(2026, 12, 1)
+        val member = companyMember("minji@$domain", "하이퍼앰", "정민지")
+        val minji = create(fields("하이퍼앰", name = "정민지", email = "minji@$domain"), kind = SalesLeadKind.CUSTOMER)
+        service.linkMember(minji, member)
+        postingContract(member, "등록한 공고")
+        val paid = contract(member, AdvertisementContractStatus.NEGOTIATING, title = "유료 광고")
+        addProduct(paid, start.plusDays(10), start.plusDays(20))
+        addProduct(paid, start, start.plusDays(14))
+
+        // when
+        val detail = service.getSalesLead(minji)
+        val item = service.getSalesLeads(SalesLeadManagementSearchCondition(), 0, 10).items.single()
+
+        // then
+        val contracts = detail.advertisementContracts.associateBy { it.recruitmentTitle }
+        val paidResult = contracts.getValue("유료 광고")
+        assertEquals(AdvertisementContractSource.APPLICATION_FORM, paidResult.source)
+        assertEquals(start to start.plusDays(20), paidResult.startDate to paidResult.endDate)
+        assertEquals(2, paidResult.productCount)
+        val postingResult = contracts.getValue("등록한 공고")
+        assertEquals(AdvertisementContractSource.COMPANY_POSTING, postingResult.source)
+        assertEquals(Triple(null, null, 0), Triple(postingResult.startDate, postingResult.endDate, postingResult.productCount))
+        assertEquals(paidResult, detail.activeDeals.single { it.contractId == paid })
+        assertEquals(paidResult, item.latestActiveDeal)
+    }
+
+    @Test
     fun `상세는 회사가 같은 다른 리드·고객사 담당자를 구분과 함께 등록 역순으로 준다`() {
         // given
         val hanul = create(fields("클래스101", name = "김하늘"))
@@ -891,7 +929,7 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         paymentAmount: Int? = null,
         title: String = "광고",
         email: String = "manager@$domain",
-    ) {
+    ): Long {
         val contractId = contractAppender.appendFromForm(
             AdvertisementContractFormAppendDto(
                 userId = userId,
@@ -914,6 +952,30 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         )
         if (status != AdvertisementContractStatus.REQUESTED) contractManager.changeStatus(contractReader.read(contractId), status)
         if (paymentAmount != null) contractManager.changePaymentAmount(contractReader.read(contractId), paymentAmount)
+        return contractId
+    }
+
+    /** 비즈니스 회원이 공고를 등록하면 생기는 계약. 계약은 지우지 않아 공고 식별자를 테스트마다 다르게 둔다. */
+    private fun postingContract(userId: Long, title: String): Long = contractAppender.appendForCompanyPosting(
+        AdvertisementContractCompanyPostingAppendDto(
+            userId = userId,
+            promotionTarget = AdvertisementContractPromotionTarget.JOB,
+            targetId = System.nanoTime(),
+            companyName = "샘플기업",
+            recruitmentTitle = title,
+            recruitmentDeadline = null,
+        ),
+    )
+
+    private fun addProduct(contractId: Long, startDate: LocalDate, endDate: LocalDate) {
+        val productId = productAppender.append(
+            AdvertisementProductSaveDto(category = AdvertisementProductCategory.BANNER, position = null, name = "배너", price = 300_000),
+        )
+        contractManager.addProduct(
+            contractReader.read(contractId),
+            productReader.read(productId),
+            AdvertisementContractProductPeriod(startDate, endDate),
+        )
     }
 
     private fun linkCount(salesLeadId: Long): Int =

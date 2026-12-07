@@ -7,6 +7,7 @@ import com.ogonggo.adminapi.error.AdminApiExceptionHandler
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadBulkDeleteResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadContactResult
+import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadContractResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadCsvDuplicatePolicy
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadCsvImportResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadPageResult
@@ -14,6 +15,8 @@ import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadService
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadSummary
 import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionRefResult
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.error.InvalidValueException
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadManagementSearchCondition
@@ -21,6 +24,7 @@ import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadContactDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
 import com.ogonggo.core.salesoption.error.SalesOptionErrorCode
+import java.time.LocalDate
 import java.time.LocalDateTime
 import org.hamcrest.Matchers.startsWith
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -284,6 +288,48 @@ class AdminSalesLeadControllerTest @Autowired constructor(
             .andExpect(jsonPath("$.data.contactChannel").doesNotExist())
             .andExpect(jsonPath("$.data.stage.name").value("시작 전"))
         assertEquals(listOf(21L), received.map { it.sourceOptionId })
+    }
+
+    @Test
+    fun `상세의 광고 계약은 경로·게시 기간·상품 수를 싣고 기간이 없으면 null이다`() {
+        // given
+        val paid = AdminSalesLeadContractResult(
+            contractId = 7L,
+            recruitmentTitle = "유료 광고",
+            status = AdvertisementContractStatus.APPROVED,
+            source = AdvertisementContractSource.APPLICATION_FORM,
+            budgetAmount = 1_000_000,
+            paymentAmount = 900_000,
+            startDate = LocalDate.of(2026, 12, 1),
+            endDate = LocalDate.of(2026, 12, 21),
+            productCount = 2,
+            registeredAt = REGISTERED_AT,
+        )
+        val posting = paid.copy(
+            contractId = 8L,
+            recruitmentTitle = "등록한 공고",
+            status = AdvertisementContractStatus.REQUESTED,
+            source = AdvertisementContractSource.COMPANY_POSTING,
+            budgetAmount = null,
+            paymentAmount = null,
+            startDate = null,
+            endDate = null,
+            productCount = 0,
+        )
+        Mockito.`when`(adminSalesLeadService.getSalesLead(3L)).thenReturn(detail(source = null).copy(advertisementContracts = listOf(posting, paid)))
+
+        // when & then
+        mockMvc.perform(admin(get("$PATH/3")))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.advertisementContracts[0].source").value("COMPANY_POSTING"))
+            .andExpect(jsonPath("$.data.advertisementContracts[0].startDate").value(null as Any?))
+            .andExpect(jsonPath("$.data.advertisementContracts[0].endDate").value(null as Any?))
+            .andExpect(jsonPath("$.data.advertisementContracts[0].productCount").value(0))
+            .andExpect(jsonPath("$.data.advertisementContracts[1].source").value("APPLICATION_FORM"))
+            .andExpect(jsonPath("$.data.advertisementContracts[1].startDate").value("2026-12-01"))
+            .andExpect(jsonPath("$.data.advertisementContracts[1].endDate").value("2026-12-21"))
+            .andExpect(jsonPath("$.data.advertisementContracts[1].productCount").value(2))
+            .andExpect(jsonPath("$.data.advertisementContracts[1].paymentAmount").value(900_000))
     }
 
     @Test

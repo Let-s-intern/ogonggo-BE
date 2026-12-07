@@ -16,6 +16,7 @@ import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadSummary
 import com.ogonggo.adminapi.salesoption.presentation.response.AdminSalesOptionRefResponse
 import com.ogonggo.adminapi.salestimelinenote.presentation.response.AdminSalesScheduledNoteResponse
 import com.ogonggo.adminapi.salestimelinenote.presentation.response.AdminSalesTimelineNoteResponse
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
@@ -221,10 +222,18 @@ data class AdminSalesLeadContractResponse(
     @Schema(description = "공고명")
     val recruitmentTitle: String,
     val status: AdvertisementContractStatus,
+    @Schema(description = "계약이 생긴 경로. APPLICATION_FORM 광고 신청(유료), COMPANY_POSTING 비즈니스 공고 등록입니다.")
+    val source: AdvertisementContractSource,
     @Schema(description = "신청 때 적은 예정 예산(원). 없을 수 있습니다.")
     val budgetAmount: Int?,
     @Schema(description = "협의로 정한 실제 결제 금액(원). 없을 수 있습니다.")
     val paymentAmount: Int?,
+    @Schema(description = "상품 광고 기간 중 가장 이른 시작일. 기간이 정해진 상품이 없으면 null입니다.")
+    val startDate: LocalDate?,
+    @Schema(description = "상품 광고 기간 중 가장 늦은 종료일. 기간이 정해진 상품이 없으면 null입니다.")
+    val endDate: LocalDate?,
+    @Schema(description = "광고 항목(계약 상품) 수")
+    val productCount: Int,
     val registeredAt: LocalDateTime,
 ) {
     companion object {
@@ -232,8 +241,12 @@ data class AdminSalesLeadContractResponse(
             contractId = result.contractId,
             recruitmentTitle = result.recruitmentTitle,
             status = result.status,
+            source = result.source,
             budgetAmount = result.budgetAmount,
             paymentAmount = result.paymentAmount,
+            startDate = result.startDate,
+            endDate = result.endDate,
+            productCount = result.productCount,
             registeredAt = result.registeredAt,
         )
     }

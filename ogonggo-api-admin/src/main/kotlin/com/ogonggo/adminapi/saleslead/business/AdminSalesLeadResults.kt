@@ -4,7 +4,9 @@ import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionNames
 import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionRefResult
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesScheduledNoteResult
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesTimelineNoteResult
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
+import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractProductDto
 import com.ogonggo.core.saleslead.domain.SalesLead
 import com.ogonggo.core.saleslead.domain.SalesLeadContact
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
@@ -77,6 +79,7 @@ data class AdminSalesLeadSummary(
             memberStatus: SalesLeadMemberStatus,
             lastContactedDate: LocalDate?,
             nextScheduledNote: AdminSalesScheduledNoteResult?,
+            productsByContract: Map<Long, List<AdvertisementContractProductDto>>,
         ): AdminSalesLeadSummary {
             val salesLead = overview.salesLead
             return AdminSalesLeadSummary(
@@ -98,7 +101,7 @@ data class AdminSalesLeadSummary(
                 manager = salesLead.managerUserId?.let { AdminSalesLeadManagerResult(it, managerNames[it]) },
                 memberStatus = memberStatus,
                 joined = overview.joined,
-                latestActiveDeal = overview.activeDeals.firstOrNull()?.let(AdminSalesLeadContractResult::from),
+                latestActiveDeal = overview.activeDeals.firstOrNull()?.let { AdminSalesLeadContractResult.from(it, productsByContract) },
                 activeDealCount = overview.activeDeals.size,
                 totalPaymentAmount = overview.totalPaymentAmount,
                 lastContactedDate = lastContactedDate,
@@ -136,23 +139,43 @@ data class AdminSalesLeadResult(
     val companyCandidates: List<AdminSalesLeadMemberCandidateResult>,
 )
 
+/** 리드·고객사의 광고 계약 하나. 기간과 상품 수는 세일즈 보드 카드 계약과 같은 뜻이다. */
 data class AdminSalesLeadContractResult(
     val contractId: Long,
     val recruitmentTitle: String,
     val status: AdvertisementContractStatus,
+    /** 계약이 생긴 경로. 광고 신청(유료)과 비즈니스 공고 등록을 가른다. */
+    val source: AdvertisementContractSource,
     val budgetAmount: Int?,
     val paymentAmount: Int?,
+    /** 상품 게시 기간 중 가장 이른 시작일. 기간이 정해진 상품이 없으면 null이다. */
+    val startDate: LocalDate?,
+    /** 상품 게시 기간 중 가장 늦은 종료일. 기간이 정해진 상품이 없으면 null이다. */
+    val endDate: LocalDate?,
+    /** 계약 상품 수. 계약에서 뺀 상품은 세지 않는다. */
+    val productCount: Int,
     val registeredAt: LocalDateTime,
 ) {
     companion object {
-        internal fun from(contract: SalesLeadContractDto): AdminSalesLeadContractResult = AdminSalesLeadContractResult(
-            contractId = contract.contractId,
-            recruitmentTitle = contract.recruitmentTitle,
-            status = contract.status,
-            budgetAmount = contract.budgetAmount,
-            paymentAmount = contract.paymentAmount,
-            registeredAt = contract.registeredAt,
-        )
+        /** [productsByContract]에 이 계약이 없으면 상품이 없는 계약이다. */
+        internal fun from(
+            contract: SalesLeadContractDto,
+            productsByContract: Map<Long, List<AdvertisementContractProductDto>>,
+        ): AdminSalesLeadContractResult {
+            val products = productsByContract[contract.contractId].orEmpty()
+            return AdminSalesLeadContractResult(
+                contractId = contract.contractId,
+                recruitmentTitle = contract.recruitmentTitle,
+                status = contract.status,
+                source = contract.source,
+                budgetAmount = contract.budgetAmount,
+                paymentAmount = contract.paymentAmount,
+                startDate = products.mapNotNull { it.startDate }.minOrNull(),
+                endDate = products.mapNotNull { it.endDate }.maxOrNull(),
+                productCount = products.size,
+                registeredAt = contract.registeredAt,
+            )
+        }
     }
 }
 
