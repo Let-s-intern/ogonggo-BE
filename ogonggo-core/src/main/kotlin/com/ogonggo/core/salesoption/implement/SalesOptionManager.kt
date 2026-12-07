@@ -46,8 +46,11 @@ class SalesOptionManager internal constructor(
         return salesOptionRepository.saveAll(reordered)
     }
 
-    /** 옵션을 지운다. 고른 카드나 메모가 있으면 막는다. 고정 첫 단계는 도메인이 막는다. */
+    /** 옵션을 지운다. 이미 지운 옵션이면 아무것도 하지 않는다. 고른 카드나 메모가 있으면 막는다. 고정 첫 단계는 도메인이 막는다. */
     fun delete(salesOption: SalesOption, now: LocalDateTime) {
+        if (salesOption.deletedAt != null) {
+            return
+        }
         val salesOptionId = checkNotNull(salesOption.id)
         if ((salesOptionReader.countUsages(salesOption.kind, listOf(salesOptionId))[salesOptionId] ?: 0L) > 0L) {
             throw ConflictException(SalesOptionErrorCode.SALES_OPTION_IN_USE)

@@ -6,6 +6,7 @@ import com.ogonggo.core.salesoption.domain.SalesOption
 import com.ogonggo.core.salesoption.domain.SalesOptionKind
 import com.ogonggo.core.salesoption.error.SalesOptionErrorCode
 import com.ogonggo.core.salesoption.persistence.SalesOptionJpaRepository
+import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Component
 
 @Component
@@ -16,6 +17,11 @@ class SalesOptionReader internal constructor(
     /** 지운 옵션이면 없는 옵션과 같다. */
     fun read(salesOptionId: Long): SalesOption =
         salesOptionRepository.findByIdAndDeletedAtIsNull(salesOptionId)
+            ?: throw EntityNotFoundException(SalesOptionErrorCode.SALES_OPTION_NOT_FOUND)
+
+    /** 삭제는 반복해도 성공해야 하므로 지운 옵션도 찾는다. 처음부터 없던 옵션만 찾을 수 없다. */
+    fun readForDelete(salesOptionId: Long): SalesOption =
+        salesOptionRepository.findByIdOrNull(salesOptionId)
             ?: throw EntityNotFoundException(SalesOptionErrorCode.SALES_OPTION_NOT_FOUND)
 
     /** 그 종류의 지우지 않은 옵션을 정렬 순서대로 준다. */

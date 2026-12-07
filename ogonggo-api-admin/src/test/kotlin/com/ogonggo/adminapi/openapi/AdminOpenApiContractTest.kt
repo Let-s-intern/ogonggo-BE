@@ -133,6 +133,11 @@ class AdminOpenApiContractTest @Autowired constructor(
             "/paths/~1api~1v1~1admin~1sales-board~1cards/get",
             "/paths/~1api~1v1~1admin~1sales-board~1cards~1{targetType}~1{targetId}~1stage/patch",
             "/paths/~1api~1v1~1admin~1sales-board~1calendar/get",
+            "/paths/~1api~1v1~1admin~1sales-options/get",
+            "/paths/~1api~1v1~1admin~1sales-options/post",
+            "/paths/~1api~1v1~1admin~1sales-options~1{salesOptionId}/patch",
+            "/paths/~1api~1v1~1admin~1sales-options~1{salesOptionId}/delete",
+            "/paths/~1api~1v1~1admin~1sales-options~1order/put",
             "/paths/~1api~1v1~1admin~1ec2-instances/get",
             "/paths/~1api~1v1~1admin~1ec2-instances~1{instance}~1start/post",
             "/paths/~1api~1v1~1admin~1ec2-instances~1{instance}~1stop/post",
@@ -175,6 +180,39 @@ class AdminOpenApiContractTest @Autowired constructor(
         assertEquals("file", multipart.at("/required/0").asText())
         val result = document.at("/components/schemas/AdminSalesLeadCsvImportResponse/properties")
         assertEquals(setOf("createdCount", "skippedCount"), result.fieldNames().asSequence().toSet())
+    }
+
+    @Test
+    fun `세일즈 옵션 API는 작업 이름과 쓰는 수가 담긴 항목과 옵션 오류를 명세한다`() {
+        val document = openApiDocument()
+
+        mapOf(
+            "/paths/~1api~1v1~1admin~1sales-options/get" to "listSalesOptions",
+            "/paths/~1api~1v1~1admin~1sales-options/post" to "createSalesOption",
+            "/paths/~1api~1v1~1admin~1sales-options~1{salesOptionId}/patch" to "updateSalesOption",
+            "/paths/~1api~1v1~1admin~1sales-options~1order/put" to "replaceSalesOptionOrder",
+            "/paths/~1api~1v1~1admin~1sales-options~1{salesOptionId}/delete" to "deleteSalesOption",
+        ).forEach { (pointer, operationId) ->
+            assertEquals(operationId, document.at("$pointer/operationId").asText(), pointer)
+        }
+        val item = document.at("/components/schemas/AdminSalesOptionResponse/properties")
+        assertEquals(
+            setOf("id", "kind", "name", "sortOrder", "fixedFirst", "usageCount"),
+            item.fieldNames().asSequence().toSet(),
+        )
+        assertTrue(document.at("/paths/~1api~1v1~1admin~1sales-options/post/responses/201/content/application~1json/schema").isObject)
+        assertTrue(
+            document.at("/paths/~1api~1v1~1admin~1sales-options/post/responses/409/description").asText()
+                .startsWith("SALES_OPTION_NAME_DUPLICATED"),
+        )
+        assertTrue(
+            document.at("/paths/~1api~1v1~1admin~1sales-options~1order/put/responses/400/description").asText()
+                .contains("SALES_OPTION_ORDER_MISMATCH"),
+        )
+        val delete = document.at("/paths/~1api~1v1~1admin~1sales-options~1{salesOptionId}/delete/responses")
+        assertTrue(delete.at("/409/description").asText().startsWith("SALES_OPTION_IN_USE"))
+        assertTrue(delete.at("/400/description").asText().startsWith("SALES_OPTION_FIXED_FIRST"))
+        assertTrue(delete.at("/404/description").asText().startsWith("SALES_OPTION_NOT_FOUND"))
     }
 
     @Test

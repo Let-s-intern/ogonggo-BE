@@ -175,6 +175,28 @@ internal class SalesOptionPersistenceTest @Autowired constructor(
     }
 
     @Test
+    fun `삭제용 조회는 지운 옵션도 찾고 다시 지워도 처음 삭제 일시를 지킨다`() {
+        // given
+        val deleted = salesOptionAppender.append(SalesOptionKind.SOURCE, "리서치")
+        salesOptionManager.delete(deleted, NOW)
+
+        // when
+        val found = salesOptionReader.readForDelete(deleted.requireId())
+        salesOptionManager.delete(found, NOW.plusDays(1))
+
+        // then
+        assertEquals(deleted.id, found.id)
+        assertEquals(NOW, salesOptionRepository.findById(deleted.requireId()).get().deletedAt)
+    }
+
+    @Test
+    fun `삭제용 조회는 처음부터 없던 옵션이면 찾을 수 없다`() {
+        val exception = assertThrows(EntityNotFoundException::class.java) { salesOptionReader.readForDelete(999_999L) }
+
+        assertEquals(SalesOptionErrorCode.SALES_OPTION_NOT_FOUND, exception.errorCode)
+    }
+
+    @Test
     fun `고정 첫 단계는 지울 수 없다`() {
         // given
         val fixedFirst = fixedFirstStage()
