@@ -8,6 +8,7 @@ import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardQuarter
 import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardResult
 import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardSearchCondition
 import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardService
+import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
 import org.springframework.beans.factory.annotation.Autowired
@@ -55,18 +56,41 @@ class AdminSalesBoardControllerTest @Autowired constructor(
     }
 
     @Test
-    fun `카드 옮기기는 칸이 필수이고 종류와 식별자가 올바라야 한다`() {
+    fun `카드 옮기기는 단계 옵션 식별자가 필수이고 식별자는 양수여야 한다`() {
         // when & then
         listOf(
-            "$PATH/cards/CUSTOMER/1/stage" to "{}",
-            "$PATH/cards/CUSTOMER/1/stage" to """{"stage": "UNKNOWN"}""",
-            "$PATH/cards/DEAL/1/stage" to """{"stage": "IN_DISCUSSION"}""",
-            "$PATH/cards/CUSTOMER/0/stage" to """{"stage": "IN_DISCUSSION"}""",
+            "$PATH/cards/1/stage" to "{}",
+            "$PATH/cards/1/stage" to """{"stageOptionId": 0}""",
+            "$PATH/cards/1/stage" to """{"stage": "IN_DISCUSSION"}""",
+            "$PATH/cards/0/stage" to """{"stageOptionId": 3}""",
         ).forEach { (path, body) ->
             mockMvc.perform(admin(patch(path).contentType(MediaType.APPLICATION_JSON).content(body)))
                 .andExpect(status().isBadRequest)
         }
         Mockito.verifyNoInteractions(adminSalesBoardService)
+    }
+
+    @Test
+    fun `카드 옮기기는 로그인한 관리자와 단계 옵션을 넘기고 빈 메모는 null로 넘긴다`() {
+        // when
+        mockMvc.perform(admin(patch("$PATH/cards/5/stage").contentType(MediaType.APPLICATION_JSON).content("""{"stageOptionId": 3, "content": " "}""")))
+
+        // then
+        Mockito.verify(adminSalesBoardService).moveCard(5L, ADMIN_ID, 3L, null)
+    }
+
+    @Test
+    fun `구분과 단계 옵션으로 거르는 조건을 넘긴다`() {
+        // given
+        val condition = AdminSalesBoardSearchCondition(stageOptionId = 3, kind = SalesLeadKind.CUSTOMER)
+        Mockito.`when`(adminSalesBoardService.getBoard(condition)).thenReturn(AdminSalesBoardResult(0, emptyList(), emptyList()))
+
+        // when & then
+        mockMvc.perform(admin(get("$PATH/cards").param("stageOptionId", "3").param("kind", "CUSTOMER")))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.total").value(0))
+        mockMvc.perform(admin(get("$PATH/cards").param("kind", "SALES_LEAD")))
+            .andExpect(status().isBadRequest)
     }
 
     @Test

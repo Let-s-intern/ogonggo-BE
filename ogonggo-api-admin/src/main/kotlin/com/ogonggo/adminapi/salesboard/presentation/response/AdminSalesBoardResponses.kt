@@ -11,13 +11,12 @@ import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardManagerResult
 import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardNoteResult
 import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardResult
 import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardScheduledNoteResult
+import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesStageResponse
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
-import com.ogonggo.core.customer.domain.CustomerCategory
-import com.ogonggo.core.customer.domain.CustomerSource
-import com.ogonggo.core.customer.domain.CustomerStage
-import com.ogonggo.core.saleslead.domain.SalesLeadStage
-import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteTargetType
+import com.ogonggo.core.saleslead.domain.SalesLeadCategory
+import com.ogonggo.core.saleslead.domain.SalesLeadKind
+import com.ogonggo.core.saleslead.domain.SalesLeadSource
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.LocalDate
@@ -26,7 +25,7 @@ import java.time.LocalDateTime
 data class AdminSalesBoardResponse(
     @Schema(description = "필터에 맞는 카드 수")
     val total: Int,
-    @Schema(description = "칸 6개. 고객사 단계 정의 순서로 모두 줍니다.")
+    @Schema(description = "칸. 지우지 않은 단계 옵션 전부를 옵션 순서(고정 첫 단계가 맨 앞)로 줍니다.")
     val columns: List<AdminSalesBoardColumnResponse>,
     @Schema(description = "카드. 마지막 컨택일이 늦은 순(없으면 뒤), 같으면 등록 역순입니다.")
     val cards: List<AdminSalesBoardCardResponse>,
@@ -41,31 +40,35 @@ data class AdminSalesBoardResponse(
 }
 
 data class AdminSalesBoardColumnResponse(
-    val stage: CustomerStage,
+    @Schema(description = "단계 옵션 식별자(sales_option.id)")
+    val stageOptionId: Long,
+    @Schema(description = "단계 옵션 이름")
+    val name: String,
+    @Schema(description = "고정 첫 단계(시작 전)면 true. 늘 맨 앞 칸입니다.")
+    val fixedFirst: Boolean,
     val count: Int,
     @Schema(description = "칸에 든 카드의 대표 계약 금액 합(원)")
     val amount: Long,
 ) {
     companion object {
-        fun from(result: AdminSalesBoardColumnResult) = AdminSalesBoardColumnResponse(result.stage, result.count, result.amount)
+        fun from(result: AdminSalesBoardColumnResult) =
+            AdminSalesBoardColumnResponse(result.stageOptionId, result.name, result.fixedFirst, result.count, result.amount)
     }
 }
 
 data class AdminSalesBoardCardResponse(
-    @Schema(description = "SALES_LEAD 리드, CUSTOMER 고객사. 상세·수정·메모는 이 값에 맞는 리드·고객사 API를 씁니다.")
-    val targetType: SalesTimelineNoteTargetType,
-    @Schema(description = "리드 또는 고객사 식별자")
+    @Schema(description = "구분. LEAD 리드, CUSTOMER 고객사. 칸을 옮겨도 바뀌지 않습니다.")
+    val kind: SalesLeadKind,
+    @Schema(description = "리드·고객사 식별자(sales_lead.id). 상세·수정·메모는 리드 API(/sales-leads/{salesLeadId})를 씁니다.")
     val id: Long,
     val companyName: String,
     val name: String?,
     val title: String?,
-    @Schema(description = "칸(고객사 단계). 리드는 늘 CONTACT_STARTED입니다.")
-    val stage: CustomerStage,
-    @Schema(description = "리드 단계(배지). 고객사면 null입니다.")
-    val leadStage: SalesLeadStage?,
-    @Schema(description = "출처(화면의 컨택 채널). 리드 출처도 같은 값으로 줍니다.")
-    val source: CustomerSource?,
-    val category: CustomerCategory?,
+    @Schema(description = "칸. 이 행의 단계 옵션입니다.")
+    val stage: AdminSalesStageResponse,
+    @Schema(description = "출처(화면의 컨택 채널)")
+    val source: SalesLeadSource?,
+    val category: SalesLeadCategory?,
     @Schema(description = "담당 관리자. 없으면 null입니다.")
     val manager: AdminSalesBoardManagerResponse?,
     @Schema(description = "오공고 기업 회원과 연결했는지")
@@ -78,7 +81,7 @@ data class AdminSalesBoardCardResponse(
     val lastContactedDate: LocalDate?,
     @Schema(description = "다음 예정. 오늘 이후 가장 이른 예정 메모, 없으면 가장 늦은 지난 예정(overdue=true)입니다. 예정 메모가 없으면 null입니다.")
     val scheduledNote: AdminSalesBoardScheduledNoteResponse?,
-    @Schema(description = "지금 칸에 들어온 날. 그 단계로 바꾼 상태변경 메모 날짜, 없으면 등록일입니다.")
+    @Schema(description = "지금 칸에 들어온 날. 바뀐 단계 이름이 지금 단계 이름과 같은 마지막 상태변경 메모 날짜, 없으면 등록일입니다.")
     val stageEnteredDate: LocalDate,
     @Schema(description = "대표 계약. 이 사람의 광고 계약 중 반려를 뺀 가장 최근 계약입니다. 없으면 null입니다.")
     val contract: AdminSalesBoardContractResponse?,
@@ -86,13 +89,12 @@ data class AdminSalesBoardCardResponse(
 ) {
     companion object {
         fun from(result: AdminSalesBoardCardResult) = AdminSalesBoardCardResponse(
-            targetType = result.targetType,
+            kind = result.kind,
             id = result.id,
             companyName = result.companyName,
             name = result.name,
             title = result.title,
-            stage = result.stage,
-            leadStage = result.leadStage,
+            stage = AdminSalesStageResponse.from(result.stage),
             source = result.source,
             category = result.category,
             manager = result.manager?.let(AdminSalesBoardManagerResponse::from),
@@ -192,15 +194,21 @@ data class AdminSalesBoardCalendarResponse(
 }
 
 data class AdminSalesBoardCardRefResponse(
-    val targetType: SalesTimelineNoteTargetType,
+    @Schema(description = "리드·고객사 식별자(sales_lead.id)")
     val id: Long,
+    val kind: SalesLeadKind,
     val companyName: String,
     val name: String?,
-    val stage: CustomerStage,
+    val stage: AdminSalesStageResponse,
 ) {
     companion object {
-        fun from(result: AdminSalesBoardCardRefResult) =
-            AdminSalesBoardCardRefResponse(result.targetType, result.id, result.companyName, result.name, result.stage)
+        fun from(result: AdminSalesBoardCardRefResult) = AdminSalesBoardCardRefResponse(
+            id = result.id,
+            kind = result.kind,
+            companyName = result.companyName,
+            name = result.name,
+            stage = AdminSalesStageResponse.from(result.stage),
+        )
     }
 }
 
