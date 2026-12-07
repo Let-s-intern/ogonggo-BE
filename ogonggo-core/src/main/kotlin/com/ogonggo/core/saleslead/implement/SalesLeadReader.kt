@@ -9,6 +9,8 @@ import com.ogonggo.core.saleslead.domain.SalesLeadContractMatcher
 import com.ogonggo.core.saleslead.domain.SalesLeadManagementSearchCondition
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatcher
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
+import com.ogonggo.core.saleslead.domain.SalesLeadPersonIndex
+import com.ogonggo.core.saleslead.domain.SalesLeadPersonKey
 import com.ogonggo.core.saleslead.error.SalesLeadErrorCode
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadContractDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadContractOwnerDto
@@ -126,6 +128,10 @@ class SalesLeadReader internal constructor(
     /** 이 행과 회사가 같은([SalesLeadMemberMatcher.isSameCompany]) 다른 삭제되지 않은 행. 구분과 상관없이 등록 역순으로 준다. */
     fun readSameCompany(salesLead: SalesLead): List<SalesLead> =
         readAllActive().filter { it.id != salesLead.id && SalesLeadMemberMatcher.isSameCompany(salesLead.companyName, it.companyName) }
+
+    /** 삭제되지 않은 행 전부를 같은 사람 규칙([SalesLeadPersonKey])으로 찾는 색인. 여럿 맞으면 가장 먼저 등록된 행을 찾는다. */
+    fun readPersonIndex(): SalesLeadPersonIndex<SalesLead> =
+        SalesLeadPersonIndex.of(readAllActive().sortedBy { checkNotNull(it.id) }, SalesLeadPersonKey::of)
 
     /** 넘긴 이메일 중 삭제되지 않은 행(리드·고객사)이 이메일 칸에 이미 가진 것. 대소문자를 가리지 않고 소문자로 돌려준다. */
     fun readExistingEmails(emails: Collection<String>): Set<String> =

@@ -14,6 +14,7 @@ import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadManagementSearchCondition
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
+import com.ogonggo.core.saleslead.domain.SalesLeadPersonKey
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFilterCountDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadImportDto
@@ -101,6 +102,30 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
         assertEquals(listOf(byContact.id), keyword.ids())
         assertEquals(listOf(byName.id, byCompany.id), keywordAcrossFields.ids())
         assertEquals(listOf(byContact.id, byName.id), byStage.ids())
+    }
+
+    @Test
+    fun `같은 사람은 이메일(대소문자 무시)이나 법인 표기를 뺀 회사명과 이름으로 찾고, 지운 행은 보지 않으며 여럿이면 먼저 등록된 행이다`() {
+        // given
+        val first = append("(주)클래스101", name = "김하늘", email = "Hanul@Class101.net")
+        append("클래스101", name = "김하늘")
+        val companyOnly = append("와디즈", name = null)
+        salesLeadManager.delete(append("셀리맥스", name = "한지우", email = "jiwoo@sellymax.com"), NOW)
+        val byEmail = append("다른 회사", name = "다른 이름", email = "doyoon@wadiz.com")
+
+        // when
+        val index = salesLeadReader.readPersonIndex()
+        fun find(email: String?, companyName: String, name: String?) =
+            index.find(SalesLeadPersonKey.of(email, companyName, name))?.id
+
+        // then
+        assertEquals(first.id, find(" HANUL@class101.NET ", "아무 회사", null))
+        assertEquals(first.id, find(null, "클래스101 주식회사", " 김하늘 "))
+        assertEquals(byEmail.id, find("DOYOON@wadiz.com", "와디즈", "이도윤"))
+        assertEquals(null, find(null, "와디즈", null))
+        assertEquals(null, find(null, "와디즈", "이도윤"))
+        assertEquals(null, find("jiwoo@sellymax.com", "셀리맥스", "한지우"))
+        assertEquals(null, SalesLeadPersonKey.of(companyOnly).companyAndName)
     }
 
     @Test
