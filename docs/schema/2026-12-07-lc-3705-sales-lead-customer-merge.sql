@@ -23,9 +23,7 @@
 --   select count(*) from sales_lead where contact_channel = 'PHONE' and char_length(contact) > 20;  -- phone 으로 옮기지 못하는 수
 
 
--- ============================================================================
 -- 1) 배포 전
--- ============================================================================
 
 -- 1-1. sales_lead 에 이메일, 전화, 구분(LEAD·CUSTOMER), 단계 옵션 id 를 더한다. 이미 있으면 건너뛴다.
 --      새 서버는 옛 stage 글자를 쓰지 않으므로 stage 를 null 허용으로 바꾼다.
@@ -192,3 +190,26 @@ set from_stage = case from_stage
 where note_type = 'STAGE_CHANGE';
 
 
+-- 2) 배포 뒤. 새 서버 배포가 끝나면 바로 적용한다. 한 번만 적용한다.
+
+-- 2-1. 위 1) 전체를 한 번 더 실행한다. 1)은 다시 실행해도 결과가 같고, 배포 전 서버가 그 사이 만든 리드·고객사·메모·연결을 옮긴다.
+--      이미 옮긴 고객사는 고객사 쪽을 더 늦게 고쳤을 때만 다시 덮는다(1-5).
+
+-- 2-2. 옮기지 못한 행이 없는지 본다. 둘 다 0 이어야 한다. 0 이 아니면 아래를 적용하지 말고 원인을 본다.
+--   select count(*) from sales_lead where stage_option_id is null;
+--   select count(*) from sales_timeline_note where target_type = 'CUSTOMER';
+
+-- 2-3. 단계 옵션 id 를 필수로 하고 옛 칼럼과 고객사 테이블을 지운다. 메모의 대상은 늘 리드라 대상 종류 칼럼도 지우고 인덱스를 다시 만든다.
+--      출처·연락 수단·메모 채널의 옛 칼럼은 2026-12-07-lc-3705-sales-source-channel-option.sql 의 배포 뒤 부분이 지운다.
+alter table sales_lead
+    modify stage_option_id bigint not null,
+    drop column customer_id,
+    drop column stage;
+
+alter table sales_timeline_note
+    drop index idx_sales_timeline_note_target,
+    drop column target_type,
+    add index idx_sales_timeline_note_target (target_id, note_date);
+
+drop table customer_member_link;
+drop table customer;
