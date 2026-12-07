@@ -131,6 +131,10 @@ class SalesLeadReader internal constructor(
     fun readExistingContacts(contacts: Collection<String>): Set<String> =
         salesLeadQueryRepository.findExistingContacts(contacts.map { it.lowercase() }.distinct())
 
+    /** 넘긴 이메일 중 삭제되지 않은 행(리드·고객사)이 이메일 칸에 이미 가진 것. 대소문자를 가리지 않고 소문자로 돌려준다. */
+    fun readExistingEmails(emails: Collection<String>): Set<String> =
+        salesLeadQueryRepository.findExistingEmails(emails.map { it.lowercase() }.distinct())
+
     /**
      * 담당자 한 명의 광고 계약을 등록 역순으로 준다. 계약 담당자 이메일이 같거나 계약을 신청한 회원이 연결 회원인 계약이다.
      * [email]은 행의 이메일 칸([SalesLead.email]) 값을 넘긴다. 연락처 칸은 보지 않는다.

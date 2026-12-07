@@ -4,8 +4,8 @@ import com.ogonggo.core.enumeration.EnumField
 import com.ogonggo.core.saleslead.domain.SalesLead
 import com.ogonggo.core.saleslead.domain.SalesLeadCategory
 import com.ogonggo.core.saleslead.domain.SalesLeadContactChannel
+import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadSource
-import com.ogonggo.core.saleslead.domain.SalesLeadStage
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadImportDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadImportNoteDto
@@ -21,6 +21,7 @@ import org.springframework.stereotype.Component
 /**
  * 관리자 콘솔이 올린 리드 CSV를 읽어 리드 행으로 바꾼다. 양식은 정해져 있고(열 이름 = 리드 필드) AI로 열을 맞추지 않는다.
  * 컨택일·컨택 기록은 기록 메모로, 다음 액션일·다음 액션은 예정 메모로 옮긴다(2026-12-05, 양식은 그대로).
+ * 단계 열은 지우지 않은 단계 옵션의 이름으로 찾는다(2026-12-07, LC-3705). 옵션 목록은 부르는 쪽이 넘긴다.
  *
  * 하나라도 잘못되면 [SalesLeadCsvParseResult.errors]에 모든 문제를 담는다. 호출하는 쪽은 오류가 있으면 아무것도 넣지 않는다.
  * 되돌리기가 없어 일부만 들어가는 일을 막기 위해서다.
@@ -30,7 +31,8 @@ class SalesLeadCsvParser(
     private val clock: Clock,
 ) {
 
-    fun parse(bytes: ByteArray): SalesLeadCsvParseResult {
+    /** [stageOptionIds]는 지우지 않은 단계 옵션의 이름과 식별자다. 단계 열은 이 이름과 앞뒤 공백을 지운 값이 같아야 한다. */
+    fun parse(bytes: ByteArray, stageOptionIds: Map<String, Long>): SalesLeadCsvParseResult {
         val records = parseRecords(decode(bytes))
             .dropLastWhile { record -> record.all { it.isBlank() } }
         if (records.isEmpty()) {
@@ -54,7 +56,7 @@ class SalesLeadCsvParser(
         val today = LocalDate.now(clock)
         val errors = mutableListOf<String>()
         val rows = dataRows.mapNotNull { (rowNumber, cells) ->
-            RowReader(rowNumber, header, cells, errors).read(today)
+            RowReader(rowNumber, header, cells, stageOptionIds, errors).read(today)
         }
         return SalesLeadCsvParseResult(rows = if (errors.isEmpty()) rows else emptyList(), errors = errors)
     }
@@ -79,6 +81,7 @@ class SalesLeadCsvParser(
         private val rowNumber: Int,
         private val header: List<String>,
         private val cells: List<String>,
+        private val stageOptionIds: Map<String, Long>,
         private val errors: MutableList<String>,
     ) {
         private var failed = false
@@ -100,6 +103,8 @@ class SalesLeadCsvParser(
                 title = text(TITLE, SalesLead.MAX_TITLE_LENGTH),
                 contactChannel = enumValue<SalesLeadContactChannel>(CONTACT_CHANNEL),
                 contact = text(CONTACT, SalesLead.MAX_CONTACT_LENGTH),
+                email = text(EMAIL, SalesLead.MAX_EMAIL_LENGTH),
+                phone = text(PHONE, SalesLead.MAX_PHONE_LENGTH),
                 source = enumValue<SalesLeadSource>(SOURCE),
                 category = enumValue<SalesLeadCategory>(CATEGORY),
                 websiteUrl = text(WEBSITE, SalesLead.MAX_WEBSITE_URL_LENGTH),
@@ -107,7 +112,9 @@ class SalesLeadCsvParser(
                 managerUserId = null,
                 memo = null,
             )
-            val stage = enumValue<SalesLeadStage>(STAGE) ?: SalesLeadStage.DISCOVERED
+            val kind = enumValue<SalesLeadKind>(KIND) ?: SalesLeadKind.LEAD
+            // 비면 null이고 넣을 때 고정 첫 단계(시작 전)가 된다.
+            val stageOptionId = stageOptionId()
             // 컨택일만 있고 기록이 없으면 남길 것이 없어 날짜는 버린다.
             val contactedDate = date(CONTACTED_DATE)
             val record = text(ACTIVITY, MAX_TEXT_LENGTH)?.let { SalesLeadImportNoteDto(contactedDate ?: today, it) }
@@ -120,7 +127,7 @@ class SalesLeadCsvParser(
                 nextAction?.takeIf { nextActionDate == null }?.let { "$NEXT_ACTION: $it" },
             ).joinToString("\n").takeIf { it.isNotEmpty() }
 
-            return if (failed) null else SalesLeadImportDto(fields.copy(memo = memo), stage, record, scheduled)
+            return if (failed) null else SalesLeadImportDto(fields.copy(memo = memo), kind, stageOptionId, record, scheduled)
         }
 
         private fun raw(column: String): String? {
@@ -146,6 +153,14 @@ class SalesLeadCsvParser(
                     fail(column, "'$value'은(는) 쓸 수 없는 값입니다. (${entries.joinToString(", ") { it.desc }})")
                     null
                 }
+        }
+
+        private fun stageOptionId(): Long? {
+            val value = raw(STAGE) ?: return null
+            return stageOptionIds[value] ?: run {
+                fail(STAGE, "'$value'은(는) 없는 단계입니다. (${stageOptionIds.keys.joinToString(", ")})")
+                null
+            }
         }
 
         private fun date(column: String): LocalDate? {
@@ -178,6 +193,9 @@ class SalesLeadCsvParser(
         const val TITLE = "직함"
         const val CONTACT_CHANNEL = "연락 채널"
         const val CONTACT = "연락처"
+        const val EMAIL = "이메일"
+        const val PHONE = "전화"
+        const val KIND = "구분"
         const val SOURCE = "출처"
         const val CATEGORY = "카테고리"
         const val WEBSITE = "웹사이트"
@@ -192,10 +210,10 @@ class SalesLeadCsvParser(
         /** 다음 액션일만 있고 내용이 없을 때의 예정 메모 내용. */
         const val DEFAULT_NEXT_ACTION = "다음 액션"
 
-        /** 양식의 열. 순서는 자유다. */
+        /** 양식의 열. 순서는 자유이고 없는 열은 빈 값이라, 이메일·전화·구분 열이 없는 옛 양식도 읽는다. */
         val COLUMNS: List<String> = listOf(
-            COMPANY_NAME, NAME, TITLE, CONTACT_CHANNEL, CONTACT, SOURCE, CATEGORY, WEBSITE, BUSINESS_NUMBER,
-            STAGE, NEXT_ACTION_DATE, NEXT_ACTION, MEMO, CONTACTED_DATE, ACTIVITY,
+            COMPANY_NAME, NAME, TITLE, CONTACT_CHANNEL, CONTACT, EMAIL, PHONE, SOURCE, CATEGORY, WEBSITE, BUSINESS_NUMBER,
+            KIND, STAGE, NEXT_ACTION_DATE, NEXT_ACTION, MEMO, CONTACTED_DATE, ACTIVITY,
         )
 
         /** 엑셀이 저장하며 구분자를 바꾸는 일이 있어 `-`, `.`, `/`를 모두 받는다. 두 자리 연도는 받지 않는다. */

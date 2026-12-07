@@ -358,6 +358,23 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
         assertEquals(setOf("hanul@class101.net"), existing)
     }
 
+    @Test
+    fun `이미 있는 이메일은 구분과 상관없이 대소문자를 가리지 않고 찾고 삭제한 행은 보지 않는다`() {
+        // given
+        append("클래스101", email = "Hanul@Class101.net")
+        append("리프마케팅", kind = SalesLeadKind.CUSTOMER, email = "yujin@leaf.kr")
+        append("셀리맥스", contact = "jiwoo@sellymax.com")
+        salesLeadManager.delete(append("와디즈", email = "doyoon@wadiz.com"), NOW)
+
+        // when
+        val existing = salesLeadReader.readExistingEmails(
+            listOf("hanul@class101.net", "YUJIN@leaf.kr", "jiwoo@sellymax.com", "DOYOON@wadiz.com"),
+        )
+
+        // then
+        assertEquals(setOf("hanul@class101.net", "yujin@leaf.kr"), existing)
+    }
+
     private fun append(
         companyName: String,
         name: String? = "담당자",
