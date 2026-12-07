@@ -123,22 +123,35 @@ class SalesLeadCsvParserTest {
     }
 
     @Test
-    fun `출처는 옵션 이름(앞뒤 공백 무시)으로 찾고 비우면 null이다`() {
+    fun `첫 연락 수단은 옵션 이름(앞뒤 공백 무시)으로 찾고 비우면 null이며 예전 열 이름 출처도 같은 열로 읽는다`() {
         // given
-        val csv = "회사명,출처,연락 채널\n클래스101, 콜드콜 ,링크드인\n와디즈,,\n"
+        val renamed = "회사명,첫 연락 수단,연락 채널\n클래스101, 콜드콜 ,링크드인\n와디즈,,\n"
+        val legacy = "회사명,출처,연락 채널\n클래스101, 콜드콜 ,링크드인\n와디즈,,\n"
 
         // when
-        val result = parse(csv.toByteArray())
+        val results = listOf(renamed, legacy).map { parse(it.toByteArray()) }
 
         // then
-        assertEquals(emptyList<String>(), result.errors)
-        val (class101, wadiz) = result.rows
-        assertEquals(COLD_CALL, class101.fields.sourceOptionId)
-        assertNull(wadiz.fields.sourceOptionId)
+        results.forEach { result ->
+            assertEquals(emptyList<String>(), result.errors)
+            val (class101, wadiz) = result.rows
+            assertEquals(COLD_CALL, class101.fields.sourceOptionId)
+            assertNull(wadiz.fields.sourceOptionId)
+        }
     }
 
     @Test
-    fun `출처·연락 채널의 없는 이름과 예전 enum 이름은 고를 수 있는 이름을 담아 행 오류다`() {
+    fun `첫 연락 수단 열과 예전 출처 열이 함께 있으면 같은 열이 두 번 있는 것이다`() {
+        // when
+        val result = parse("회사명,첫 연락 수단,출처\n클래스101,콜드콜,콜드콜\n".toByteArray())
+
+        // then
+        assertTrue(result.rows.isEmpty())
+        assertEquals(listOf("같은 열이 두 번 있습니다: 첫 연락 수단"), result.errors)
+    }
+
+    @Test
+    fun `첫 연락 수단·연락 채널의 없는 이름과 예전 enum 이름은 고를 수 있는 이름을 담아 행 오류다`() {
         // given
         val csv = "회사명,출처,연락 채널\n클래스101,COLD_EMAIL,EMAIL\n와디즈,전시회,팩스\n"
 
@@ -150,9 +163,9 @@ class SalesLeadCsvParserTest {
         assertEquals(
             listOf(
                 "2행 연락 채널: 'EMAIL'은(는) 없는 연락 채널입니다. (이메일, 링크드인)",
-                "2행 출처: 'COLD_EMAIL'은(는) 없는 출처입니다. (콜드 메일, 콜드콜)",
+                "2행 첫 연락 수단: 'COLD_EMAIL'은(는) 없는 첫 연락 수단입니다. (콜드 메일, 콜드콜)",
                 "3행 연락 채널: '팩스'은(는) 없는 연락 채널입니다. (이메일, 링크드인)",
-                "3행 출처: '전시회'은(는) 없는 출처입니다. (콜드 메일, 콜드콜)",
+                "3행 첫 연락 수단: '전시회'은(는) 없는 첫 연락 수단입니다. (콜드 메일, 콜드콜)",
             ),
             result.errors,
         )

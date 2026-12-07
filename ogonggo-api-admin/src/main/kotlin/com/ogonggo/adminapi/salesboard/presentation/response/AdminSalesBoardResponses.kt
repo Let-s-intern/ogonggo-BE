@@ -65,7 +65,7 @@ data class AdminSalesBoardCardResponse(
     val title: String?,
     @Schema(description = "칸. 이 행의 단계 옵션입니다.")
     val stage: AdminSalesOptionRefResponse,
-    @Schema(description = "출처 옵션(화면의 컨택 채널, 세일즈 옵션의 SOURCE). 고르지 않았으면 null입니다.")
+    @Schema(description = "첫 연락 수단 옵션(세일즈 옵션의 SOURCE). 고르지 않았으면 null입니다.")
     val source: AdminSalesOptionRefResponse?,
     val category: SalesLeadCategory?,
     @Schema(description = "담당 관리자. 없으면 null입니다.")

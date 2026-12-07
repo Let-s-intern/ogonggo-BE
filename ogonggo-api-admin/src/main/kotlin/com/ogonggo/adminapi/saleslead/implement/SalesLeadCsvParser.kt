@@ -19,7 +19,8 @@ import org.springframework.stereotype.Component
 /**
  * 관리자 콘솔이 올린 리드 CSV를 읽어 리드 행으로 바꾼다. 양식은 정해져 있고(열 이름 = 리드 필드) AI로 열을 맞추지 않는다.
  * 컨택일·컨택 기록은 기록 메모로, 다음 액션일·다음 액션은 예정 메모로 옮긴다(2026-12-05, 양식은 그대로).
- * 단계·출처·연락 채널 열은 그 종류의 지우지 않은 세일즈 옵션 이름으로 찾는다(2026-12-07, LC-3705). 옵션 목록은 부르는 쪽이 넘긴다.
+ * 단계·첫 연락 수단·연락 채널 열은 그 종류의 지우지 않은 세일즈 옵션 이름으로 찾는다(2026-12-07, LC-3705). 옵션 목록은 부르는 쪽이 넘긴다.
+ * 첫 연락 수단 열의 예전 이름 `출처`도 같은 열로 읽는다([COLUMN_ALIASES], 2026-12-07, LC-3706).
  * 예전 enum 이름(`COLD_EMAIL` 등)은 받지 않는다. 카테고리와 구분은 enum 그대로다.
  *
  * 하나라도 잘못되면 [SalesLeadCsvParseResult.errors]에 모든 문제를 담는다. 호출하는 쪽은 오류가 있으면 아무것도 넣지 않는다.
@@ -46,7 +47,7 @@ class SalesLeadCsvParser(
             return SalesLeadCsvParseResult.failed("파일이 비어 있습니다.")
         }
 
-        val header = records.first().map { it.trim() }
+        val header = records.first().map { it.trim() }.map { COLUMN_ALIASES[it] ?: it }
         validateHeader(header)?.let { return SalesLeadCsvParseResult.failed(it) }
 
         // 행 번호는 헤더를 1행으로 센 레코드 순서다. 빈 행도 번호를 차지한다.
@@ -209,7 +210,7 @@ class SalesLeadCsvParser(
         const val EMAIL = "이메일"
         const val PHONE = "전화"
         const val KIND = "구분"
-        const val SOURCE = "출처"
+        const val SOURCE = "첫 연락 수단"
         const val CATEGORY = "카테고리"
         const val WEBSITE = "웹사이트"
         const val BUSINESS_NUMBER = "사업자등록번호"
@@ -219,6 +220,9 @@ class SalesLeadCsvParser(
         const val MEMO = "메모"
         const val CONTACTED_DATE = "컨택일"
         const val ACTIVITY = "컨택 기록"
+
+        /** 예전 양식의 열 이름 → 지금 열 이름. 이름을 바꾼 열의 옛 파일도 그대로 올라가게 한다. */
+        val COLUMN_ALIASES: Map<String, String> = mapOf("출처" to SOURCE)
 
         /** 다음 액션일만 있고 내용이 없을 때의 예정 메모 내용. */
         const val DEFAULT_NEXT_ACTION = "다음 액션"

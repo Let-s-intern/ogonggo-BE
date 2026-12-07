@@ -34,7 +34,7 @@ data class CreateAdminSalesLeadRequest(
     @Schema(description = "전화번호. 받은 표기 그대로 저장합니다.")
     @field:Size(max = 20)
     val phone: String? = null,
-    @Schema(description = "출처 옵션 식별자(sales_option.id, 종류 SOURCE). 보내지 않으면 없습니다.")
+    @Schema(description = "첫 연락 수단 옵션 식별자(sales_option.id, 종류 SOURCE). 보내지 않으면 없습니다.")
     @field:Positive
     val sourceOptionId: Long? = null,
     val category: SalesLeadCategory? = null,
@@ -94,7 +94,7 @@ data class ReplaceAdminSalesLeadRequest(
     @Schema(description = "전화번호. 받은 표기 그대로 저장합니다.")
     @field:Size(max = 20)
     val phone: String? = null,
-    @Schema(description = "출처 옵션 식별자(sales_option.id, 종류 SOURCE). 보내지 않으면 없습니다.")
+    @Schema(description = "첫 연락 수단 옵션 식별자(sales_option.id, 종류 SOURCE). 보내지 않으면 없습니다.")
     @field:Positive
     val sourceOptionId: Long? = null,
     val category: SalesLeadCategory? = null,

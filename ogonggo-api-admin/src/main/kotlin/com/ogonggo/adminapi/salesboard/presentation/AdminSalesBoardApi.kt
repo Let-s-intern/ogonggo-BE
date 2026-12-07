@@ -23,7 +23,7 @@ import java.time.LocalDate
 import org.springframework.http.ResponseEntity
 
 private const val FILTER_DESCRIPTION = """
-    필터: stageOptionId(칸, 단계 옵션), kind(LEAD 리드·CUSTOMER 고객사), sourceOptionId(화면의 컨택 채널, 리드·고객사 출처 옵션),
+    필터: stageOptionId(칸, 단계 옵션), kind(LEAD 리드·CUSTOMER 고객사), sourceOptionId(리드·고객사의 첫 연락 수단 옵션, 종류 SOURCE),
     managerUserId(담당 관리자), quarter(`2026-Q4` 모양. 그 분기에 등록됐거나 그 분기 날짜의 메모가 있는 카드),
     keyword(회사명·이름 부분 일치, 대소문자 무시. @ 사람 검색에도 씁니다).
 """

@@ -26,7 +26,7 @@ import java.time.LocalDateTime
 
 private const val KIND_DESCRIPTION = "구분. LEAD 리드, CUSTOMER 고객사. 바꾸려면 PATCH /sales-leads/{salesLeadId}/kind"
 private const val STAGE_DESCRIPTION = "단계 옵션(세일즈 옵션의 STAGE). 바꾸려면 PATCH /sales-leads/{salesLeadId}/stage"
-private const val SOURCE_DESCRIPTION = "출처 옵션(세일즈 옵션의 SOURCE). 고르지 않았으면 null입니다."
+private const val SOURCE_DESCRIPTION = "첫 연락 수단 옵션(세일즈 옵션의 SOURCE). 고르지 않았으면 null입니다."
 private const val MEMBER_STATUS_DESCRIPTION =
     "오공고 회원 연결 상태(사람 기준). 연결이 있으면 LINKED, 없으면 사람 후보(CANDIDATE), 회사 후보(COMPANY_CANDIDATE) 순으로 봅니다. 자동으로 연결하지 않습니다."
 private const val JOINED_DESCRIPTION =

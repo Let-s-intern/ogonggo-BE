@@ -8,7 +8,8 @@ enum class SalesOptionKind(
     override val desc: String,
 ) : EnumField {
     STAGE(1, "단계"),
-    SOURCE(2, "출처"),
+    /** 리드·고객사를 처음 알게 된 경로. 화면 이름은 2026-12-07(LC-3706)에 출처에서 첫 연락 수단으로 바꿨다. */
+    SOURCE(2, "첫 연락 수단"),
     NOTE_CHANNEL(3, "메모 채널"),
     CONTACT_CHANNEL(4, "연락 수단"),
 }

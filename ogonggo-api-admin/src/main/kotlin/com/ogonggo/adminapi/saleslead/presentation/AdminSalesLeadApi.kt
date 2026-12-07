@@ -36,7 +36,7 @@ private const val SALES_LEAD_NOT_FOUND_DESCRIPTION = "SALES_LEAD_NOT_FOUND: 리�
 private const val SALES_OPTION_UNAVAILABLE_DESCRIPTION =
     "SALES_OPTION_UNAVAILABLE: 단계 옵션이 없거나 지웠거나 단계(STAGE)가 아닌 옵션입니다."
 private const val LEAD_FIELD_OPTION_UNAVAILABLE_DESCRIPTION =
-    "SALES_OPTION_UNAVAILABLE: 출처(sourceOptionId) 옵션이 없거나 지웠거나 출처(SOURCE)가 아닌 옵션입니다."
+    "SALES_OPTION_UNAVAILABLE: 첫 연락 수단(sourceOptionId) 옵션이 없거나 지웠거나 첫 연락 수단(SOURCE)이 아닌 옵션입니다."
 private const val CONDITION_DESCRIPTION = """
     kind는 구분(LEAD 리드, CUSTOMER 고객사)이고 비우면 둘 다입니다. stageOptionId는 단계 옵션, managerUserId는 담당 관리자입니다.
     keyword는 회사명·담당자 이름·이메일·연락처에서 대소문자를 가리지 않고 부분 일치로 찾고, 숫자·하이픈·공백·+만인 검색어는 전화번호도 숫자만 견줍니다.
@@ -340,10 +340,11 @@ interface AdminSalesLeadApi {
         summary = "리드 CSV 업로드",
         description = """
             정해진 양식의 CSV로 리드·고객사를 한꺼번에 넣습니다. 한 행이 담당자 한 명입니다.
-            열(순서 자유, 회사명만 필수, 없는 열은 빈 값): 회사명, 이름, 직함, 연락 채널, 연락처, 이메일, 전화, 출처, 카테고리, 웹사이트, 사업자등록번호, 구분, 단계, 다음 액션일, 다음 액션, 메모, 컨택일, 컨택 기록.
+            열(순서 자유, 회사명만 필수, 없는 열은 빈 값): 회사명, 이름, 직함, 연락 채널, 연락처, 이메일, 전화, 첫 연락 수단, 카테고리, 웹사이트, 사업자등록번호, 구분, 단계, 다음 액션일, 다음 액션, 메모, 컨택일, 컨택 기록.
             카테고리·구분 열은 enum의 desc(화면 라벨) 또는 name을 받습니다. 구분을 비우면 리드입니다.
-            단계·출처·연락 채널 열은 그 종류(STAGE·SOURCE·CONTACT_CHANNEL)의 지우지 않은 옵션 이름과 같아야 합니다(앞뒤 공백 무시). 예전 enum 이름(COLD_EMAIL 등)은 받지 않습니다.
-            단계를 비우면 고정 첫 단계(시작 전)이고, 출처·연락 채널을 비우면 없는 값입니다.
+            예전 양식의 출처 열은 첫 연락 수단 열로 읽습니다. 둘 다 있으면 같은 열이 두 번 있는 것으로 거절합니다.
+            단계·첫 연락 수단·연락 채널 열은 그 종류(STAGE·SOURCE·CONTACT_CHANNEL)의 지우지 않은 옵션 이름과 같아야 합니다(앞뒤 공백 무시). 예전 enum 이름(COLD_EMAIL 등)은 받지 않습니다.
+            단계를 비우면 고정 첫 단계(시작 전)이고, 첫 연락 수단·연락 채널을 비우면 없는 값입니다.
             날짜는 2025-11-14, 2025.11.14, 2025/11/14를 받습니다. 컨택 기록이 있으면 기록 메모를 만들고, 컨택일이 비면 올린 날로 둡니다.
             다음 액션일이 있으면 예정 메모를 만들고(내용이 없으면 '다음 액션'), 날짜 없이 다음 액션만 있으면 메모 끝에 붙입니다. 메모 작성자는 올린 관리자입니다.
             UTF-8(BOM 포함)과 엑셀 기본 저장(EUC-KR)을 읽습니다. 행은 2,000개까지입니다.

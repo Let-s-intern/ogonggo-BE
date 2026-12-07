@@ -144,7 +144,7 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
     }
 
     @Test
-    fun `CSV의 출처 열이 다른 종류 옵션 이름이면 행 오류다`() {
+    fun `CSV의 첫 연락 수단 열이 다른 종류 옵션 이름이면 행 오류다`() {
         // given
         option("CONTACT_CHANNEL", "이메일", 0)
         option("SOURCE", "콜드 메일", 0)
@@ -155,7 +155,7 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         }
 
         // then
-        assertEquals("2행 출처: '이메일'은(는) 없는 출처입니다. (콜드 메일)", exception.reason)
+        assertEquals("2행 첫 연락 수단: '이메일'은(는) 없는 첫 연락 수단입니다. (콜드 메일)", exception.reason)
     }
 
     @Test
