@@ -348,8 +348,8 @@ Controller는 외부 `page`에서 1을 빼 API Service에 전달합니다. core�
 
 관리자 콘솔 리드·고객사(결정일: 2026-11-30, LC-3686, 리드·고객사 통합 2026-12-07, LC-3705 / 리뷰 상태: 팀 리뷰 필요). 경로와 상태 코드는 [REST API 설계의 영업 리드](rest-api-design.md#영업-리드)에 있습니다.
 
-- 목록 `GET /api/v1/admin/sales-leads`는 콘솔 공통 `PageResponse`이고 등록 역순(`id DESC`)이며 `sort`는 받지 않습니다. 필터는 `kind`(`SalesLeadKind`), `stageOptionId`(단계 옵션 id), `managerUserId`, `memberStatus`, `joined`(참·거짓), `hasActiveDeal`(참·거짓)이고, 검색어 `keyword`는 회사명·담당자 이름·이메일·추가 연락수단 값(지우지 않은 줄)을 대소문자 없이 부분 일치로 보며 숫자·하이픈·공백·`+`만인 검색어는 전화번호도 숫자만 견줍니다.
-- 항목은 `{ id, kind, companyName, name, title, additionalContacts, email, phone, source, category, websiteUrl, businessNumber, stage, manager, memberStatus, joined, latestActiveDeal, activeDealCount, totalPaymentAmount, lastContactedDate, nextScheduledNote, registeredAt, updatedAt }`입니다. `additionalContacts`는 추가 연락수단 `[{ channel: { id, name }, value }]`이고 저장한 순서이며 없으면 빈 배열입니다. 2026-12-07(LC-3706)에 `contact`와 `contactChannel`을 이것으로 바꿨습니다. `stage`·`source`(첫 연락 수단)는 세일즈 옵션 `{ id, name }`(첫 연락 수단은 없으면 `null`), `manager`는 `{ userId, name }`(이름은 프로필 이름 또는 닉네임), `lastContactedDate`는 삭제되지 않은 타임라인 메모 중 가장 늦은 날(없으면 `null`), `nextScheduledNote`는 `{ id, date, content }`(오늘 이후 가장 이른 예정 메모, 없으면 `null`)입니다. 메모·타임라인은 싣지 않습니다.
+- 목록 `GET /api/v1/admin/sales-leads`는 콘솔 공통 `PageResponse`이고 등록 역순(`id DESC`)이며 `sort`는 받지 않습니다. 필터는 `kind`(`SalesLeadKind`), `stageOptionId`(단계 옵션 id), `categoryOptionId`(카테고리 옵션 id), `managerUserId`, `memberStatus`, `joined`(참·거짓), `hasActiveDeal`(참·거짓)이고, 검색어 `keyword`는 회사명·담당자 이름·이메일·추가 연락수단 값(지우지 않은 줄)을 대소문자 없이 부분 일치로 보며 숫자·하이픈·공백·`+`만인 검색어는 전화번호도 숫자만 견줍니다.
+- 항목은 `{ id, kind, companyName, name, title, additionalContacts, email, phone, source, category, websiteUrl, businessNumber, stage, manager, memberStatus, joined, latestActiveDeal, activeDealCount, totalPaymentAmount, lastContactedDate, nextScheduledNote, registeredAt, updatedAt }`입니다. `additionalContacts`는 추가 연락수단 `[{ channel: { id, name }, value }]`이고 저장한 순서이며 없으면 빈 배열입니다. 2026-12-07(LC-3706)에 `contact`와 `contactChannel`을 이것으로 바꿨습니다. `stage`·`source`(첫 연락 수단)·`category`(카테고리)는 세일즈 옵션 `{ id, name }`(첫 연락 수단·카테고리는 없으면 `null`. 카테고리는 2026-12-07 LC-3706 전에 enum `SalesLeadCategory`였습니다), `manager`는 `{ userId, name }`(이름은 프로필 이름 또는 닉네임), `lastContactedDate`는 삭제되지 않은 타임라인 메모 중 가장 늦은 날(없으면 `null`), `nextScheduledNote`는 `{ id, date, content }`(오늘 이후 가장 이른 예정 메모, 없으면 `null`)입니다. 메모·타임라인은 싣지 않습니다.
 - `memberStatus`는 화면의 "오공고 회원 연결"입니다. 연결이 있으면 `LINKED`, 없으면 사람 후보가 있을 때 `CANDIDATE`, 회사 후보만 있을 때 `COMPANY_CANDIDATE`, 그 밖은 `NONE`입니다.
 - `joined`(오공고 가입)는 연결한 회원이 있거나, 법인 표기·공백을 뺀 회사명이 같은 기업 회원이 있으면 `true`입니다. 탈퇴 회원은 보지 않습니다. 회사 기준이라 사람 기준인 `memberStatus`와 다릅니다.
 - 딜과 거래액은 사람 기준입니다(2026-12-01 결정). 광고 계약 담당자 이메일이 이메일 칸과 같거나(대소문자 무시) 그 행에 연결한 회원이 신청한 계약을 이 사람의 계약으로 봅니다. 구분과 상관없어 리드라도 이메일이 같으면 계약이 보입니다. 진행 중 딜은 그중 신청(`REQUESTED`)·협의 중(`NEGOTIATING`)이고, 계약은 `{ contractId, recruitmentTitle, status, budgetAmount, paymentAmount, registeredAt }`입니다. `latestActiveDeal`은 가장 최근 진행 중 딜, `totalPaymentAmount`는 승인(`APPROVED`) 계약의 `paymentAmount` 합(원)입니다.
@@ -373,7 +373,7 @@ CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. �
 | 전화 | `phone` | 20자 이하 |
 | 구분 | `kind` | `리드`·`고객사`(또는 `LEAD`·`CUSTOMER`), 비우면 리드 |
 | 첫 연락 수단 | `sourceOptionId` | 지우지 않은 첫 연락 수단 옵션의 이름과 같아야 함. 예전 열 이름 `출처`도 이 열로 읽고, 둘 다 있으면 같은 열이 두 번 있는 것으로 거절 |
-| 카테고리 | `category` | `SalesLeadCategory` |
+| 카테고리 | `categoryOptionId` | 지우지 않은 카테고리 옵션의 이름과 같아야 함. 예전 enum 이름 `EDUCATION_PLATFORM`(교육 플랫폼)·`ETC`(기타)도 받음(대소문자 무시) |
 | 웹사이트 | `websiteUrl` | 2048자 이하 |
 | 사업자등록번호 | `businessNumber` | 20자 이하, 받은 그대로 |
 | 단계 | `stageOptionId` | 지우지 않은 단계 옵션의 이름과 같아야 함(앞뒤 공백 제외). 비우면 고정 첫 단계(`시작 전`) |
@@ -383,7 +383,7 @@ CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. �
 | 컨택일 | 기록 메모의 날짜 | 날짜. 컨택 기록이 있는데 비면 올린 날. 기록이 없으면 버림 |
 | 컨택 기록 | 기록 메모의 내용 | 10,000자 이하. 있으면 기록 메모 하나를 만듦. 작성자는 올린 관리자 |
 
-- `단계`·`첫 연락 수단`·`추가 연락수단` 열은 옵션 이름만 받습니다(앞뒤 공백 제외). 옵션에는 enum 이름이 없어 `CONTACTED`, `COLD_EMAIL` 같은 값은 없는 이름으로 행 오류입니다(2026-12-07). 그 밖의 선택지 열(`카테고리`, `구분`)은 enum의 `desc`(화면 라벨, 예: `기타`)나 `name`(예: `ETC`)을 받습니다. `이메일`·`전화`·`구분` 열이 없는 옛 양식도 읽습니다.
+- `단계`·`첫 연락 수단`·`추가 연락수단` 열은 옵션 이름만 받습니다(앞뒤 공백 제외). 옵션에는 enum 이름이 없어 `CONTACTED`, `COLD_EMAIL` 같은 값은 없는 이름으로 행 오류입니다(2026-12-07). `구분` 열은 enum의 `desc`(화면 라벨, 예: `고객사`)나 `name`(예: `CUSTOMER`)을 받습니다. `카테고리` 열은 옵션 이름과 예전 enum 이름을 받습니다(2026-12-07, LC-3706). `이메일`·`전화`·`구분` 열이 없는 옛 양식도 읽습니다.
 - 추가 연락처 값(모든 종류의 지우지 않은 줄)이나 이메일이 같은 행(대소문자 무시, 구분 무관)이 이미 있거나 파일 앞 행과 같으면 그 행은 건너뛰고 `skippedCount`에 셉니다.
 - 날짜는 `2025-11-14`, `2025.11.14`, `2025/11/14`를 받습니다. 엑셀이 저장하며 구분자를 바꾸는 일이 있어서입니다. 두 자리 연도는 받지 않습니다.
 - 칸의 앞뒤 공백은 지우고 빈 칸은 없는 값입니다. 모든 칸이 빈 행은 건너뜁니다. 리드 행은 2,000개까지입니다.
@@ -396,7 +396,7 @@ CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. �
 관리자 콘솔 세일즈 보드(결정일: 2026-12-05, LC-3684, 칸을 단계 옵션으로 2026-12-07, LC-3705 / 리뷰 상태: 팀 리뷰 필요). 경로와 상태 코드는 [REST API 설계의 세일즈 보드](rest-api-design.md#세일즈-보드)에 있습니다.
 
 - 카드 목록 `GET /api/v1/admin/sales-board/cards`는 `PageResponse`가 아니라 `{ total, columns, cards }`입니다. 칸반이 칸마다 모든 카드를 한 번에 그려야 해서 쪽을 나누지 않습니다. `columns`는 지우지 않은 단계 옵션 전부를 옵션 순서로 담고 `{ stageOptionId, name, fixedFirst, count, amount }`이며 카드가 없는 칸도 0입니다. `fixedFirst`는 고정 첫 단계(`시작 전`)만 `true`이고 늘 맨 앞입니다. `amount`는 그 칸 카드의 `contract.amount` 합(원)입니다. `cards`는 마지막 컨택일이 늦은 순(없으면 뒤), 같으면 등록 역순이며 프런트가 `stage.id`로 칸별로 나눠 그립니다. 목록 보기도 같은 응답을 씁니다.
-- 카드는 `{ kind, id, companyName, name, title, stage, source, category, manager, memberLinked, latestNote, recordCount, lastContactedDate, scheduledNote, stageEnteredDate, contract, registeredAt }`입니다. `kind`는 리드(`LEAD`)·고객사(`CUSTOMER`)이고 `id`는 리드·고객사 행 id 라 상세 API 에 그대로 씁니다. `stage`와 `source`(첫 연락 수단)는 세일즈 옵션 `{ id, name }`(첫 연락 수단은 없으면 `null`), `category`는 `SalesLeadCategory`입니다. `memberLinked`는 오공고 회원 연결이 있는지입니다. 2026-12-07에 `targetType`과 `leadStage`를 없앴습니다.
+- 카드는 `{ kind, id, companyName, name, title, stage, source, category, manager, memberLinked, latestNote, recordCount, lastContactedDate, scheduledNote, stageEnteredDate, contract, registeredAt }`입니다. `kind`는 리드(`LEAD`)·고객사(`CUSTOMER`)이고 `id`는 리드·고객사 행 id 라 상세 API 에 그대로 씁니다. `stage`·`source`(첫 연락 수단)·`category`(카테고리)는 세일즈 옵션 `{ id, name }`(첫 연락 수단·카테고리는 없으면 `null`)입니다. `memberLinked`는 오공고 회원 연결이 있는지입니다. 2026-12-07에 `targetType`과 `leadStage`를 없앴습니다.
 - `latestNote`(`{ id, type, date, content }`)는 가장 늦은 메모, `recordCount`는 화면의 "컨택 N회"로 기록 메모 수, `lastContactedDate`는 [영업 리드](#영업-리드)와 같은 규칙입니다. `scheduledNote`(`{ id, date, content, overdue }`)는 오늘 이후(당일 포함) 가장 이른 예정이고, 없으면 가장 최근에 지난 예정을 `overdue: true`로 줍니다. 화면의 "팔로업 n일 지남"은 프런트가 날짜로 셉니다. `stageEnteredDate`는 이후 단계(`toStage`)가 지금 단계 이름과 같은 마지막 상태변경 메모의 날짜이고 없으면 등록일입니다. 단계 이름을 바꾸면 옛 메모의 이름과 달라져 등록일로 돌아갑니다.
 - `contract`는 그 사람의 계약([영업 리드](#영업-리드)의 사람 기준) 중 반려가 아닌 가장 최근 계약이고 없으면 `null`입니다. `{ contractId, recruitmentTitle, status, source, amount, amountConfirmed, startDate, endDate, productCount, endedProductCount }`이며 `amount`는 결제 금액, 없으면 예산 금액이고 `amountConfirmed`는 결제 금액인지(화면의 완료·예정)입니다. 기간은 계약 상품 게시 기간 중 가장 이른 시작·가장 늦은 종료, `endedProductCount`는 종료일이 오늘보다 앞인 상품 수(화면의 "광고 항목 n/m 완료")입니다. `source`(`APPLICATION_FORM` 광고 신청·`COMPANY_POSTING` 비즈니스 공고 등록)로 화면의 신청 경로 배지를 그립니다.
 - 카드 옮기기는 200과 옮긴 뒤의 카드 하나입니다. 구분과 `id`는 바뀌지 않습니다.
@@ -406,7 +406,7 @@ CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. �
 
 관리자 콘솔 세일즈 옵션(결정일: 2026-12-07, LC-3705 / 리뷰 상태: 팀 리뷰 필요). 경로와 상태 코드는 [REST API 설계의 세일즈 옵션](rest-api-design.md#세일즈-옵션)에 있습니다.
 
-- 목록 `GET /api/v1/admin/sales-options`는 `PageResponse`가 아니라 `{ items }`입니다. 종류마다 옵션이 몇 개뿐이고 화면이 한 번에 모두 읽어서 쪽을 나누지 않습니다. 순서는 종류 정의 순서(`STAGE`, `SOURCE`, `NOTE_CHANNEL`, `CONTACT_CHANNEL`), 그 안에서 정렬 순서이며 지운 옵션은 없습니다.
+- 목록 `GET /api/v1/admin/sales-options`는 `PageResponse`가 아니라 `{ items }`입니다. 종류마다 옵션이 몇 개뿐이고 화면이 한 번에 모두 읽어서 쪽을 나누지 않습니다. 순서는 종류 정의 순서(`STAGE`, `SOURCE`, `NOTE_CHANNEL`, `CONTACT_CHANNEL`, `CATEGORY`), 그 안에서 정렬 순서이며 지운 옵션은 없습니다.
 - 항목은 `{ id, kind, name, sortOrder, fixedFirst, usageCount }`입니다. `fixedFirst`는 고정 첫 단계(`시작 전`)만 `true`입니다. `usageCount`는 그 옵션을 고른 지우지 않은 리드·고객사 행 또는 타임라인 메모의 수이고(추가 연락수단은 지우지 않은 행의 지우지 않은 줄 수), 0보다 크면 지울 수 없습니다.
 - 추가는 201과 항목 하나(`usageCount` 0), 이름 수정은 200과 항목 하나, 순서 변경은 200과 그 종류의 `{ items }`, 삭제는 200과 `data: null`입니다.
 
@@ -437,7 +437,7 @@ CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. �
 | `GET /api/v1/admin/general-members` | `status`, `joinedFrom`, `joinedTo`, `role`(`USER`·`MENTOR`·`ADMIN`). `sort`는 받지 않습니다([관리자 회원 조회](#관리자-회원-조회) 참고) | 닉네임, 이메일 |
 | `GET /api/v1/admin/company-members` | `status`, `joinedFrom`, `joinedTo`. 세일즈 상세의 회원 찾기용 `managerName`(공백 빼고 같음), `phone`(숫자만 같음), `email`(계정·수신 이메일, 대소문자 무시 같음) | 회사명, 담당자 이름 |
 | `GET /api/v1/admin/advertisement-inquiries` | `inquiryType`, `campaignCode`, `status`(여러 값), `memberType`, `inflowChannel`, `companyNameSource`, `createdFrom`, `createdTo`. `sort`는 받지 않습니다([B2B 광고 문의](#b2b-광고-문의) 참고) | 없음 |
-| `GET /api/v1/admin/sales-leads` | `kind`, `stageOptionId`, `managerUserId`, `memberStatus`, `joined`, `hasActiveDeal`. `sort`는 받지 않습니다([영업 리드](#영업-리드) 참고) | 회사명, 담당자 이름, 이메일, 추가 연락수단 값, 전화번호(숫자만) |
+| `GET /api/v1/admin/sales-leads` | `kind`, `stageOptionId`, `categoryOptionId`, `managerUserId`, `memberStatus`, `joined`, `hasActiveDeal`. `sort`는 받지 않습니다([영업 리드](#영업-리드) 참고) | 회사명, 담당자 이름, 이메일, 추가 연락수단 값, 전화번호(숫자만) |
 
 - `visibility`는 게시 상태 네 값을 둘로 접습니다. `PUBLISHED`만 `VISIBLE`이고 나머지는 `HIDDEN`입니다.
 - 사이드·스터디 모집글 목록은 임시저장을 싣지 않으므로 `HIDDEN`은 운영자가 숨긴 모집글입니다. 항목에는 작성자 `authorUserId`와 프로필 닉네임 `authorNickname`(프로필이 없으면 `null`)을 싣고, 조회·북마크·댓글 수를 함께 줍니다. 상세·수정·삭제 API는 아직 두지 않았습니다.

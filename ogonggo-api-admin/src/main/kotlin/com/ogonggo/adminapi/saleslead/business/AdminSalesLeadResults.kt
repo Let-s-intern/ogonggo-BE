@@ -6,7 +6,6 @@ import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesScheduledNoteRe
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesTimelineNoteResult
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.saleslead.domain.SalesLead
-import com.ogonggo.core.saleslead.domain.SalesLeadCategory
 import com.ogonggo.core.saleslead.domain.SalesLeadContact
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
@@ -47,7 +46,8 @@ data class AdminSalesLeadSummary(
     val phone: String?,
     /** 출처 옵션. 고르지 않았으면 null이다. */
     val source: AdminSalesOptionRefResult?,
-    val category: SalesLeadCategory?,
+    /** 카테고리 옵션. 고르지 않았으면 null이다. */
+    val category: AdminSalesOptionRefResult?,
     val websiteUrl: String?,
     val businessNumber: String?,
     val stage: AdminSalesOptionRefResult,
@@ -91,7 +91,7 @@ data class AdminSalesLeadSummary(
                 email = salesLead.email,
                 phone = salesLead.phone,
                 source = optionNames.refOrNull(SalesOptionKind.SOURCE, salesLead.sourceOptionId),
-                category = salesLead.category,
+                category = optionNames.refOrNull(SalesOptionKind.CATEGORY, salesLead.categoryOptionId),
                 websiteUrl = salesLead.websiteUrl,
                 businessNumber = salesLead.businessNumber,
                 stage = optionNames.ref(SalesOptionKind.STAGE, salesLead.stageOptionId),

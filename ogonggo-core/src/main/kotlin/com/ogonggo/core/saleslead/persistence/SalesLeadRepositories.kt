@@ -101,6 +101,7 @@ internal class SalesLeadQueryRepository(
         salesLeadIds?.let(salesLead.id::`in`),
         condition.kind?.let(salesLead.kind::eq),
         condition.stageOptionId?.let(salesLead.stageOptionId::eq),
+        condition.categoryOptionId?.let(salesLead.categoryOptionId::eq),
         condition.managerUserId?.let(salesLead.managerUserId::eq),
         condition.keyword?.trim()?.takeIf { it.isNotEmpty() }?.let(::keywordOf),
     )

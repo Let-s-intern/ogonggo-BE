@@ -37,7 +37,7 @@ private fun SalesLeadFieldsDto.toSalesLead(kind: SalesLeadKind, stageOptionId: L
     email = email,
     phone = phone,
     sourceOptionId = sourceOptionId,
-    category = category,
+    categoryOptionId = categoryOptionId,
     websiteUrl = websiteUrl,
     businessNumber = businessNumber,
     kind = kind,

@@ -3,7 +3,6 @@ package com.ogonggo.adminapi.salesboard.business
 import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionRefResult
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
-import com.ogonggo.core.saleslead.domain.SalesLeadCategory
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
 import java.time.LocalDate
@@ -36,7 +35,8 @@ data class AdminSalesBoardCardResult(
     val stage: AdminSalesOptionRefResult,
     /** 출처 옵션. 고르지 않았으면 null이다. */
     val source: AdminSalesOptionRefResult?,
-    val category: SalesLeadCategory?,
+    /** 카테고리 옵션. 고르지 않았으면 null이다. */
+    val category: AdminSalesOptionRefResult?,
     val manager: AdminSalesBoardManagerResult?,
     val memberLinked: Boolean,
     /** 최근 상황. 타임라인 맨 위(날짜가 가장 늦은) 메모다. */

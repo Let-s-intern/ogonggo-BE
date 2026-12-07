@@ -49,7 +49,7 @@ class SalesOptionReader internal constructor(
     /**
      * 넘긴 옵션마다 그 옵션을 고른 카드·메모 수. 넘긴 옵션이 모두 맵에 있고 쓰는 곳이 없으면 0이다.
      *
-     * 단계(`STAGE`)·첫 연락 수단(`SOURCE`)은 그 옵션을 고른 지우지 않은 리드·고객사 행을 센다.
+     * 단계(`STAGE`)·첫 연락 수단(`SOURCE`)·카테고리(`CATEGORY`)는 그 옵션을 고른 지우지 않은 리드·고객사 행을 센다.
      * 추가 연락수단(`CONTACT_CHANNEL`)은 지우지 않은 리드·고객사 행의 지우지 않은 추가 연락수단 줄을 센다.
      * 메모 채널(`NOTE_CHANNEL`)은 그 채널을 고른 지우지 않은 타임라인 메모를 센다. 메모의 행을 지웠어도 메모가 남아 있으면 센다.
      */
@@ -59,6 +59,7 @@ class SalesOptionReader internal constructor(
             SalesOptionKind.SOURCE -> salesOptionUsageRepository::countSourceUsages
             SalesOptionKind.CONTACT_CHANNEL -> salesOptionUsageRepository::countContactChannelUsages
             SalesOptionKind.NOTE_CHANNEL -> salesOptionUsageRepository::countNoteChannelUsages
+            SalesOptionKind.CATEGORY -> salesOptionUsageRepository::countCategoryUsages
         }
         val counts = salesOptionIds.distinct().chunked(CHUNK_SIZE)
             .flatMap(count)

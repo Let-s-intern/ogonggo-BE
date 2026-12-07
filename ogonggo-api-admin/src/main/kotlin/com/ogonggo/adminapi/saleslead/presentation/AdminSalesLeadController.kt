@@ -47,6 +47,7 @@ class AdminSalesLeadController(
         @RequestParam(name = "size", defaultValue = "20") size: Int,
         @RequestParam(name = "kind", required = false) kind: SalesLeadKind?,
         @RequestParam(name = "stageOptionId", required = false) stageOptionId: Long?,
+        @RequestParam(name = "categoryOptionId", required = false) categoryOptionId: Long?,
         @RequestParam(name = "keyword", required = false) keyword: String?,
         @RequestParam(name = "managerUserId", required = false) managerUserId: Long?,
         @RequestParam(name = "memberStatus", required = false) memberStatus: SalesLeadMemberStatus?,
@@ -57,6 +58,7 @@ class AdminSalesLeadController(
             condition = SalesLeadManagementSearchCondition(
                 kind = kind,
                 stageOptionId = stageOptionId,
+                categoryOptionId = categoryOptionId,
                 keyword = keyword?.takeIf { it.isNotBlank() },
                 managerUserId = managerUserId,
                 memberStatus = memberStatus,
@@ -81,12 +83,14 @@ class AdminSalesLeadController(
     override fun getFilterCounts(
         @RequestParam(name = "kind", required = false) kind: SalesLeadKind?,
         @RequestParam(name = "stageOptionId", required = false) stageOptionId: Long?,
+        @RequestParam(name = "categoryOptionId", required = false) categoryOptionId: Long?,
         @RequestParam(name = "keyword", required = false) keyword: String?,
         @RequestParam(name = "managerUserId", required = false) managerUserId: Long?,
     ): ResponseEntity<SuccessResponse<AdminSalesLeadFilterCountResponse>> {
         val condition = SalesLeadManagementSearchCondition(
             kind = kind,
             stageOptionId = stageOptionId,
+            categoryOptionId = categoryOptionId,
             keyword = keyword?.takeIf { it.isNotBlank() },
             managerUserId = managerUserId,
         )
@@ -96,6 +100,7 @@ class AdminSalesLeadController(
     @GetMapping("/stage-counts")
     override fun getStageCounts(
         @RequestParam(name = "kind", required = false) kind: SalesLeadKind?,
+        @RequestParam(name = "categoryOptionId", required = false) categoryOptionId: Long?,
         @RequestParam(name = "keyword", required = false) keyword: String?,
         @RequestParam(name = "managerUserId", required = false) managerUserId: Long?,
         @RequestParam(name = "memberStatus", required = false) memberStatus: SalesLeadMemberStatus?,
@@ -104,6 +109,7 @@ class AdminSalesLeadController(
     ): ResponseEntity<SuccessResponse<AdminSalesLeadStageCountResponse>> {
         val condition = SalesLeadManagementSearchCondition(
             kind = kind,
+            categoryOptionId = categoryOptionId,
             keyword = keyword?.takeIf { it.isNotBlank() },
             managerUserId = managerUserId,
             memberStatus = memberStatus,

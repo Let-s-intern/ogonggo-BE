@@ -3,7 +3,6 @@ package com.ogonggo.core.saleslead.implement.dto
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.saleslead.domain.SalesLead
-import com.ogonggo.core.saleslead.domain.SalesLeadCategory
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchTarget
@@ -24,7 +23,8 @@ data class SalesLeadFieldsDto(
     val phone: String?,
     /** 출처 옵션(sales_option.id). */
     val sourceOptionId: Long?,
-    val category: SalesLeadCategory?,
+    /** 카테고리 옵션(sales_option.id). */
+    val categoryOptionId: Long?,
     val websiteUrl: String?,
     val businessNumber: String?,
     val managerUserId: Long?,

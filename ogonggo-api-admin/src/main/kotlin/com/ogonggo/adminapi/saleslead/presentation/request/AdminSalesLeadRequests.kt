@@ -1,6 +1,5 @@
 package com.ogonggo.adminapi.saleslead.presentation.request
 
-import com.ogonggo.core.saleslead.domain.SalesLeadCategory
 import com.ogonggo.core.saleslead.domain.SalesLeadContact
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadContactDto
@@ -37,7 +36,9 @@ data class CreateAdminSalesLeadRequest(
     @Schema(description = "첫 연락 수단 옵션 식별자(sales_option.id, 종류 SOURCE). 보내지 않으면 없습니다.")
     @field:Positive
     val sourceOptionId: Long? = null,
-    val category: SalesLeadCategory? = null,
+    @Schema(description = "카테고리 옵션 식별자(sales_option.id, 종류 CATEGORY). 보내지 않으면 없습니다.")
+    @field:Positive
+    val categoryOptionId: Long? = null,
     @field:Size(max = 2048)
     val websiteUrl: String? = null,
     @field:Size(max = 20)
@@ -66,7 +67,7 @@ data class CreateAdminSalesLeadRequest(
         email = email.orNullIfBlank(),
         phone = phone.orNullIfBlank(),
         sourceOptionId = sourceOptionId,
-        category = category,
+        categoryOptionId = categoryOptionId,
         websiteUrl = websiteUrl.orNullIfBlank(),
         businessNumber = businessNumber.orNullIfBlank(),
         managerUserId = managerUserId,
@@ -99,7 +100,9 @@ data class ReplaceAdminSalesLeadRequest(
     @Schema(description = "첫 연락 수단 옵션 식별자(sales_option.id, 종류 SOURCE). 보내지 않으면 없습니다.")
     @field:Positive
     val sourceOptionId: Long? = null,
-    val category: SalesLeadCategory? = null,
+    @Schema(description = "카테고리 옵션 식별자(sales_option.id, 종류 CATEGORY). 보내지 않으면 없습니다.")
+    @field:Positive
+    val categoryOptionId: Long? = null,
     @field:Size(max = 2048)
     val websiteUrl: String? = null,
     @field:Size(max = 20)
@@ -124,7 +127,7 @@ data class ReplaceAdminSalesLeadRequest(
         email = email.orNullIfBlank(),
         phone = phone.orNullIfBlank(),
         sourceOptionId = sourceOptionId,
-        category = category,
+        categoryOptionId = categoryOptionId,
         websiteUrl = websiteUrl.orNullIfBlank(),
         businessNumber = businessNumber.orNullIfBlank(),
         managerUserId = managerUserId,

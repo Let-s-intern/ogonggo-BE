@@ -161,7 +161,7 @@ class AdminSalesLeadService(
     }
 
     /**
-     * 단계를 주지 않으면 고정 첫 단계(시작 전)다. 단계·첫 연락 수단·추가 연락수단은 그 종류의 지우지 않은 옵션이어야 하고,
+     * 단계를 주지 않으면 고정 첫 단계(시작 전)다. 단계·첫 연락 수단·카테고리·추가 연락수단은 그 종류의 지우지 않은 옵션이어야 하고,
      * 아니면 400 `SALES_OPTION_UNAVAILABLE`이다. 추가할 때의 단계는 상태변경 메모를 남기지 않는다.
      */
     @Transactional
@@ -182,7 +182,7 @@ class AdminSalesLeadService(
 
     /**
      * 구분과 단계는 바꾸지 않는다. 구분은 [changeKind]로, 단계는 [changeStage]로 바꿔 메모를 남긴다.
-     * 첫 연락 수단·추가 연락수단은 그 종류의 지우지 않은 옵션이어야 하고, 아니면 400 `SALES_OPTION_UNAVAILABLE`이다.
+     * 첫 연락 수단·카테고리·추가 연락수단은 그 종류의 지우지 않은 옵션이어야 하고, 아니면 400 `SALES_OPTION_UNAVAILABLE`이다.
      * 추가 연락수단은 [additionalContacts]가 있으면 통째로 바꾸고 null이면 그대로 둔다. 추가 연락수단을 모르는 예전 화면이 지우지 않게 하려는 것이다.
      */
     @Transactional
@@ -234,7 +234,7 @@ class AdminSalesLeadService(
      * CSV를 읽어 리드·고객사를 한꺼번에 넣는다. 한 행이라도 잘못되면 아무것도 넣지 않고 모든 문제를 `[file]` 400으로 알린다.
      * 추가 연락처 값이나 이메일이 같은 행(구분 무관, 대소문자 무시)이 이미 있거나 파일 앞 행과 같으면 그 행은 건너뛴다. 둘 다 없는 행은 그대로 넣는다.
      * 행의 컨택 기록은 기록 메모로, 다음 액션은 예정 메모로 넣는다. 작성자는 올린 관리자다.
-     * 단계·첫 연락 수단·추가 연락수단 열은 그 종류의 지우지 않은 옵션 이름으로 찾는다. 한 행에 추가 연락수단은 한 줄이다.
+     * 단계·첫 연락 수단·카테고리·추가 연락수단 열은 그 종류의 지우지 않은 옵션 이름으로 찾는다. 한 행에 추가 연락수단은 한 줄이다.
      */
     @Transactional
     fun importCsv(adminUserId: Long, bytes: ByteArray): AdminSalesLeadCsvImportResult {
@@ -245,6 +245,7 @@ class AdminSalesLeadService(
             stageOptionIds = optionIdsByKind[SalesOptionKind.STAGE].orEmpty(),
             sourceOptionIds = optionIdsByKind[SalesOptionKind.SOURCE].orEmpty(),
             contactChannelOptionIds = optionIdsByKind[SalesOptionKind.CONTACT_CHANNEL].orEmpty(),
+            categoryOptionIds = optionIdsByKind[SalesOptionKind.CATEGORY].orEmpty(),
         )
         if (parsed.errors.isNotEmpty()) {
             throw InvalidRequestFieldException("file", parsed.errors.summarize())
@@ -280,6 +281,7 @@ class AdminSalesLeadService(
 
     private fun validateOptions(fields: SalesLeadFieldsDto) {
         fields.sourceOptionId?.let { salesOptionReader.readForSelection(SalesOptionKind.SOURCE, it) }
+        fields.categoryOptionId?.let { salesOptionReader.readForSelection(SalesOptionKind.CATEGORY, it) }
     }
 
     private fun validateContacts(contacts: List<SalesLeadContactDto>) {

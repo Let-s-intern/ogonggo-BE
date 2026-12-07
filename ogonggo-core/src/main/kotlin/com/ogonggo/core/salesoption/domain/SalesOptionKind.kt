@@ -13,4 +13,7 @@ enum class SalesOptionKind(
     NOTE_CHANNEL(3, "메모 채널"),
     /** 리드·고객사의 추가 연락수단 줄([com.ogonggo.core.saleslead.domain.SalesLeadContact])의 종류. 2026-12-07(LC-3706)에 연락 수단에서 이름을 바꿨다. */
     CONTACT_CHANNEL(4, "추가 연락수단"),
+
+    /** 리드·고객사 회사의 분류. 2026-12-07(LC-3706)에 코드 enum(교육 플랫폼·기타)에서 옮겼다. */
+    CATEGORY(5, "카테고리"),
 }

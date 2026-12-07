@@ -133,6 +133,7 @@ class AdminSalesBoardService(
             .filter { condition.stageOptionId == null || it.stageOptionId == condition.stageOptionId }
             .filter { condition.kind == null || it.kind == condition.kind }
             .filter { condition.sourceOptionId == null || it.sourceOptionId == condition.sourceOptionId }
+            .filter { condition.categoryOptionId == null || it.categoryOptionId == condition.categoryOptionId }
             .filter { condition.managerUserId == null || it.managerUserId == condition.managerUserId }
             .filter { card ->
                 keyword == null || listOfNotNull(card.companyName, card.name).any { it.contains(keyword, ignoreCase = true) }
@@ -165,7 +166,7 @@ class AdminSalesBoardService(
             title = card.title,
             stage = stage,
             source = optionNames.refOrNull(SalesOptionKind.SOURCE, card.sourceOptionId),
-            category = card.category,
+            category = optionNames.refOrNull(SalesOptionKind.CATEGORY, card.categoryOptionId),
             manager = card.managerUserId?.let { AdminSalesBoardManagerResult(it, managerNames[it]) },
             memberLinked = card.memberLinked,
             latestNote = card.notes.firstOrNull()?.let { AdminSalesBoardNoteResult(it.requiredId(), it.noteType, it.noteDate, it.content) },

@@ -353,6 +353,27 @@ internal class SalesOptionPersistenceTest @Autowired constructor(
     }
 
     @Test
+    fun `카테고리 사용 수는 지우지 않은 행을 세고, 쓰는 행이 있으면 지울 수 없으며 지운 행만 쓰면 지울 수 있다`() {
+        // given
+        val stage = fixedFirstStage().requireId()
+        val platform = salesOptionAppender.append(SalesOptionKind.CATEGORY, "교육 플랫폼")
+        val agency = salesOptionAppender.append(SalesOptionKind.CATEGORY, "대행사")
+        saveLead(stage, SalesLeadKind.LEAD, categoryOptionId = platform.requireId())
+        saveLead(stage, SalesLeadKind.CUSTOMER, categoryOptionId = platform.requireId())
+        saveLead(stage, SalesLeadKind.LEAD, deleted = true, categoryOptionId = agency.requireId())
+
+        // when
+        val usages = salesOptionReader.countUsages(SalesOptionKind.CATEGORY, listOf(platform.requireId(), agency.requireId()))
+        val exception = assertThrows(ConflictException::class.java) { salesOptionManager.delete(platform, NOW) }
+        salesOptionManager.delete(agency, NOW)
+
+        // then
+        assertEquals(mapOf(platform.requireId() to 2L, agency.requireId() to 0L), usages)
+        assertEquals(SalesOptionErrorCode.SALES_OPTION_IN_USE, exception.errorCode)
+        assertEquals(listOf(platform.id), salesOptionReader.readAll(SalesOptionKind.CATEGORY).map { it.id })
+    }
+
+    @Test
     fun `지운 메모만 쓰는 메모 채널은 지울 수 있다`() {
         // given
         val message = salesOptionAppender.append(SalesOptionKind.NOTE_CHANNEL, "문자·메신저")
@@ -371,6 +392,7 @@ internal class SalesOptionPersistenceTest @Autowired constructor(
         kind: SalesLeadKind,
         deleted: Boolean = false,
         sourceOptionId: Long? = null,
+        categoryOptionId: Long? = null,
     ): SalesLead =
         salesLeadRepository.save(
             SalesLead(
@@ -380,7 +402,7 @@ internal class SalesOptionPersistenceTest @Autowired constructor(
                 email = null,
                 phone = null,
                 sourceOptionId = sourceOptionId,
-                category = null,
+                categoryOptionId = categoryOptionId,
                 websiteUrl = null,
                 businessNumber = null,
                 kind = kind,

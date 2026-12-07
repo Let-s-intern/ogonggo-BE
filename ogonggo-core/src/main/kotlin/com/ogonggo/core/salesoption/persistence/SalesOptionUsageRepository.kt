@@ -26,6 +26,14 @@ internal interface SalesOptionUsageRepository : Repository<SalesLead, Long> {
     )
     fun countSourceUsages(sourceOptionIds: Collection<Long>): List<SalesOptionUsageCount>
 
+    /** 카테고리 옵션마다 그 카테고리인 지우지 않은 리드·고객사 행 수. 쓰는 행이 없는 옵션은 빠진다. */
+    @Query(
+        "select l.categoryOptionId as salesOptionId, count(l) as usageCount from SalesLead l " +
+            "where l.categoryOptionId in :categoryOptionIds and l.deletedAt is null " +
+            "group by l.categoryOptionId",
+    )
+    fun countCategoryUsages(categoryOptionIds: Collection<Long>): List<SalesOptionUsageCount>
+
     /**
      * 추가 연락수단 옵션마다 그 옵션을 고른 지우지 않은 추가 연락수단 줄 수. 지운 리드·고객사 행의 줄은 세지 않는다.
      * 쓰는 줄이 없는 옵션은 빠진다(2026-12-07, LC-3706 전에는 리드 행의 연락 수단 칸을 셌다).

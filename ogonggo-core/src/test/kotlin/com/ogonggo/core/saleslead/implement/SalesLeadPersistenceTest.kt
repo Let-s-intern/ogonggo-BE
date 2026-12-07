@@ -104,6 +104,24 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
     }
 
     @Test
+    fun `목록과 단계 수는 카테고리 옵션으로 거른다`() {
+        // given
+        val platform = option(SalesOptionKind.CATEGORY, "교육 플랫폼")
+        val agency = option(SalesOptionKind.CATEGORY, "대행사")
+        val class101 = salesLeadAppender.append(fields("클래스101").copy(categoryOptionId = platform), SalesLeadKind.LEAD, contacted)
+        salesLeadAppender.append(fields("와디즈").copy(categoryOptionId = agency), SalesLeadKind.LEAD)
+        append("하이퍼앰")
+
+        // when
+        val page = salesLeadReader.readManagementPage(SalesLeadManagementSearchCondition(categoryOptionId = platform), 0, 10)
+        val stages = salesLeadReader.countByStage(SalesLeadManagementSearchCondition(categoryOptionId = platform))
+
+        // then
+        assertEquals(listOf(class101.id), page.ids())
+        assertEquals(mapOf(contacted to 1L), stages)
+    }
+
+    @Test
     fun `고객사도 리드와 같은 테이블이라 목록·단계 수·조회에 함께 나온다`() {
         // given
         val customer = append("클래스101", kind = SalesLeadKind.CUSTOMER, stageOptionId = meeting)
@@ -438,7 +456,7 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
         email = null,
         phone = null,
         sourceOptionId = null,
-        category = null,
+        categoryOptionId = null,
         websiteUrl = null,
         businessNumber = null,
         managerUserId = null,

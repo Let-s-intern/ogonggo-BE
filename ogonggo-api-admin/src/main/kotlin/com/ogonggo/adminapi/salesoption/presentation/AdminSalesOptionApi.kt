@@ -33,8 +33,8 @@ interface AdminSalesOptionApi {
         operationId = "listSalesOptions",
         summary = "세일즈 옵션 목록 조회",
         description = """
-            세일즈의 단계(STAGE)·첫 연락 수단(SOURCE)·메모 채널(NOTE_CHANNEL)·추가 연락수단(CONTACT_CHANNEL) 선택지를 반환합니다. 지운 옵션은 없습니다.
-            kind를 주면 그 종류만, 빼면 네 종류를 모두 줍니다. 순서는 종류 정의 순서, 그 안에서 sortOrder 순입니다.
+            세일즈의 단계(STAGE)·첫 연락 수단(SOURCE)·메모 채널(NOTE_CHANNEL)·추가 연락수단(CONTACT_CHANNEL)·카테고리(CATEGORY) 선택지를 반환합니다. 지운 옵션은 없습니다.
+            kind를 주면 그 종류만, 빼면 모든 종류를 줍니다. 순서는 종류 정의 순서, 그 안에서 sortOrder 순입니다.
             usageCount는 그 옵션을 고른 리드·고객사 행, 타임라인 메모 또는 추가 연락수단 줄의 수이며 0보다 크면 지울 수 없습니다.
             fixedFirst는 고정 첫 단계(시작 전)로, 이름은 바꿀 수 있지만 지우거나 다른 자리로 옮길 수 없습니다.
         """,

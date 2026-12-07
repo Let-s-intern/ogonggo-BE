@@ -204,13 +204,13 @@ class AdminOpenApiContractTest @Autowired constructor(
     }
 
     @Test
-    fun `리드·고객사와 메모와 보드는 단계·첫 연락 수단·메모 채널·추가 연락수단을 옵션 id로 받고 id·이름으로 준다`() {
+    fun `리드·고객사와 메모와 보드는 단계·첫 연락 수단·카테고리·메모 채널·추가 연락수단을 옵션 id로 받고 id·이름으로 준다`() {
         val document = openApiDocument()
         val schemas = document.at("/components/schemas")
         fun properties(schema: String) = schemas.at("/$schema/properties").fieldNames().asSequence().toSet()
 
         // 요청은 옵션 id를 받는다. 연락처·연락 수단 칸은 2026-12-07(LC-3706)에 추가 연락수단 목록으로 바꿨다
-        val leadRequestFields = setOf("sourceOptionId", "email", "phone", "additionalContacts")
+        val leadRequestFields = setOf("sourceOptionId", "categoryOptionId", "email", "phone", "additionalContacts")
         assertTrue(properties("CreateAdminSalesLeadRequest").containsAll(leadRequestFields + setOf("kind", "stageOptionId")))
         assertTrue(properties("ReplaceAdminSalesLeadRequest").containsAll(leadRequestFields))
         assertTrue(properties("ReplaceAdminSalesLeadRequest").none { it in setOf("kind", "stageOptionId", "source", "contactChannel") })
@@ -229,9 +229,10 @@ class AdminOpenApiContractTest @Autowired constructor(
         // 응답은 옵션을 id·이름으로 준다
         assertEquals(setOf("id", "name"), properties("AdminSalesOptionRefResponse"))
         val summary = schemas.at("/AdminSalesLeadSummaryResponse/properties")
-        listOf("stage", "source").forEach { field ->
+        listOf("stage", "source", "category").forEach { field ->
             assertTrue(summary.at("/$field/\$ref").asText().endsWith("/AdminSalesOptionRefResponse"), field)
         }
+        assertTrue(schemas.at("/AdminSalesBoardCardResponse/properties/category/\$ref").asText().endsWith("/AdminSalesOptionRefResponse"))
         listOf("AdminSalesLeadSummaryResponse", "AdminSalesLeadDetailResponse").forEach { schema ->
             assertTrue(properties(schema).none { it in setOf("contact", "contactChannel") }, schema)
             assertTrue(schemas.at("/$schema/properties/additionalContacts/items/\$ref").asText().endsWith("/AdminSalesLeadContactResponse"), schema)
@@ -242,7 +243,9 @@ class AdminOpenApiContractTest @Autowired constructor(
         assertTrue(properties("AdminSalesBoardCardResponse").containsAll(setOf("kind", "id", "stage", "source")))
         assertTrue(properties("AdminSalesBoardCardResponse").none { it in setOf("targetType", "leadStage") })
         val boardParameters = document.at("/paths/~1api~1v1~1admin~1sales-board~1cards/get/parameters").map { it.at("/name").asText() }
-        assertTrue(boardParameters.containsAll(listOf("kind", "stageOptionId", "sourceOptionId")))
+        assertTrue(boardParameters.containsAll(listOf("kind", "stageOptionId", "sourceOptionId", "categoryOptionId")))
+        val leadParameters = document.at("/paths/~1api~1v1~1admin~1sales-leads/get/parameters").map { it.at("/name").asText() }
+        assertTrue("categoryOptionId" in leadParameters)
         assertEquals("changeSalesLeadKind", document.at("/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1kind/patch/operationId").asText())
         assertEquals("getSalesLeadFilterCounts", document.at("/paths/~1api~1v1~1admin~1sales-leads~1filter-counts/get/operationId").asText())
     }

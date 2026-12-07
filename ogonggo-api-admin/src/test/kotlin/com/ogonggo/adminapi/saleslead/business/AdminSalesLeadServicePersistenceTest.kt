@@ -258,6 +258,48 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
     }
 
     @Test
+    fun `카테고리는 옵션 id로 넣고 바꾸며 목록·상세에 id·이름으로 나오고 목록·단계 수를 카테고리로 거른다`() {
+        // given
+        val platform = option("CATEGORY", "교육 플랫폼", 0)
+        val agency = option("CATEGORY", "대행사", 1)
+        val salesLeadId = create(fields("클래스101", categoryOptionId = platform), stageOptionId = contacted)
+        create(fields("와디즈", categoryOptionId = agency))
+
+        // when
+        val created = service.getSalesLead(salesLeadId).summary.category
+        val filtered = service.getSalesLeads(SalesLeadManagementSearchCondition(categoryOptionId = platform), 0, 10).items
+        val stageCounts = service.getStageCounts(SalesLeadManagementSearchCondition(categoryOptionId = platform))
+        service.replaceSalesLead(salesLeadId, fields("클래스101"), null)
+
+        // then
+        assertEquals(AdminSalesOptionRefResult(platform, "교육 플랫폼"), created)
+        assertEquals(listOf(salesLeadId), filtered.map { it.id })
+        assertEquals(1L, stageCounts.total)
+        assertNull(service.getSalesLead(salesLeadId).summary.category)
+    }
+
+    @Test
+    fun `카테고리에 없는 id·지운 id·다른 종류 id를 넣거나 바꾸면 고를 수 없는 옵션이다`() {
+        // given
+        val platform = option("CATEGORY", "교육 플랫폼", 0)
+        val deleted = option("CATEGORY", "옛 카테고리", 1, deleted = true)
+        val source = option("SOURCE", "콜드콜", 0)
+        val salesLeadId = create(fields("클래스101", categoryOptionId = platform))
+        val invalidFields = listOf(999_999L, deleted, source).map { fields("와디즈", categoryOptionId = it) }
+
+        // when
+        val createErrors = invalidFields.map { assertThrows(InvalidValueException::class.java) { create(it) }.errorCode }
+        val replaceErrors = invalidFields.map {
+            assertThrows(InvalidValueException::class.java) { service.replaceSalesLead(salesLeadId, it, null) }.errorCode
+        }
+
+        // then
+        assertEquals(List(3) { SalesOptionErrorCode.SALES_OPTION_UNAVAILABLE }, createErrors)
+        assertEquals(List(3) { SalesOptionErrorCode.SALES_OPTION_UNAVAILABLE }, replaceErrors)
+        assertEquals(platform, service.getSalesLead(salesLeadId).summary.category?.id)
+    }
+
+    @Test
     fun `메모 채널에 없는 id·지운 id·다른 종류 id를 넣거나 바꾸면 고를 수 없는 옵션이다`() {
         // given
         val admin = adminMember()
@@ -810,6 +852,7 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         businessNumber: String? = null,
         managerUserId: Long? = null,
         sourceOptionId: Long? = null,
+        categoryOptionId: Long? = null,
     ): SalesLeadFieldsDto = SalesLeadFieldsDto(
         companyName = companyName,
         name = name,
@@ -817,7 +860,7 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         email = email,
         phone = phone,
         sourceOptionId = sourceOptionId,
-        category = null,
+        categoryOptionId = categoryOptionId,
         websiteUrl = null,
         businessNumber = businessNumber,
         managerUserId = managerUserId,

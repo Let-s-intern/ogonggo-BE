@@ -9,8 +9,10 @@ data class AdminSalesBoardSearchCondition(
     val stageOptionId: Long? = null,
     /** 구분(리드·고객사). */
     val kind: SalesLeadKind? = null,
-    /** 화면의 "컨택 채널". 리드·고객사 출처 옵션(sales_option.id)으로 거른다. */
+    /** 리드·고객사의 첫 연락 수단 옵션(sales_option.id)으로 거른다. */
     val sourceOptionId: Long? = null,
+    /** 리드·고객사의 카테고리 옵션(sales_option.id)으로 거른다. */
+    val categoryOptionId: Long? = null,
     val managerUserId: Long? = null,
     val quarter: AdminSalesBoardQuarter? = null,
     /** 회사명·이름 부분 일치(대소문자 무시). */

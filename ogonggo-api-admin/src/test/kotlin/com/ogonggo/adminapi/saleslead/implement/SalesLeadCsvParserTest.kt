@@ -191,9 +191,23 @@ class SalesLeadCsvParserTest {
     }
 
     @Test
+    fun `카테고리는 옵션 이름으로 찾고 예전 enum 이름도 받으며 없는 이름은 행 오류다`() {
+        // given
+        val csv = "회사명,카테고리\n클래스101, 대행사 \n와디즈,EDUCATION_PLATFORM\n셀리맥스,etc\n하이퍼앰,교육 플랫폼\n에코,\n"
+
+        // when
+        val rows = parse(csv.toByteArray()).rows
+        val unknown = parse("회사명,카테고리\n클래스101,부트캠프\n".toByteArray())
+
+        // then
+        assertEquals(listOf(AGENCY_CATEGORY, PLATFORM_CATEGORY, ETC_CATEGORY, PLATFORM_CATEGORY, null), rows.map { it.fields.categoryOptionId })
+        assertEquals(listOf("2행 카테고리: '부트캠프'은(는) 없는 카테고리입니다. (교육 플랫폼, 기타, 대행사)"), unknown.errors)
+    }
+
+    @Test
     fun `종류 없이 추가 연락처만 있는데 기타 옵션이 없으면 행 오류다`() {
         // when
-        val result = parser.parse("회사명,연락처\n클래스101,hanul\n".toByteArray(), STAGES, SOURCES, mapOf("이메일" to EMAIL_CHANNEL))
+        val result = parser.parse("회사명,연락처\n클래스101,hanul\n".toByteArray(), STAGES, SOURCES, mapOf("이메일" to EMAIL_CHANNEL), CATEGORIES)
 
         // then
         assertEquals(listOf("2행 추가 연락수단: 비어 있고 '기타' 옵션이 없습니다."), result.errors)
@@ -264,7 +278,7 @@ class SalesLeadCsvParserTest {
         assertEquals(listOf("리드 행은 2000행 이하여야 합니다. (지금 2001행)"), result.errors)
     }
 
-    private fun parse(bytes: ByteArray): SalesLeadCsvParseResult = parser.parse(bytes, STAGES, SOURCES, CONTACT_CHANNELS)
+    private fun parse(bytes: ByteArray): SalesLeadCsvParseResult = parser.parse(bytes, STAGES, SOURCES, CONTACT_CHANNELS, CATEGORIES)
 
     private companion object {
         const val NOT_STARTED = 1L
@@ -277,6 +291,10 @@ class SalesLeadCsvParserTest {
         const val EMAIL_CHANNEL = 21L
         const val LINKEDIN_CHANNEL = 22L
         const val ETC_CHANNEL = 23L
+        const val PLATFORM_CATEGORY = 41L
+        const val ETC_CATEGORY = 42L
+        const val AGENCY_CATEGORY = 43L
+        val CATEGORIES = mapOf("교육 플랫폼" to PLATFORM_CATEGORY, "기타" to ETC_CATEGORY, "대행사" to AGENCY_CATEGORY)
         val CONTACT_CHANNELS = mapOf("이메일" to EMAIL_CHANNEL, "링크드인" to LINKEDIN_CHANNEL, "기타" to ETC_CHANNEL)
     }
 }

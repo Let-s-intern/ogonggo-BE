@@ -2,7 +2,6 @@ package com.ogonggo.adminapi.saleslead.implement
 
 import com.ogonggo.core.enumeration.EnumField
 import com.ogonggo.core.saleslead.domain.SalesLead
-import com.ogonggo.core.saleslead.domain.SalesLeadCategory
 import com.ogonggo.core.saleslead.domain.SalesLeadContact
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadContactDto
@@ -21,10 +20,10 @@ import org.springframework.stereotype.Component
 /**
  * 관리자 콘솔이 올린 리드 CSV를 읽어 리드 행으로 바꾼다. 양식은 정해져 있고(열 이름 = 리드 필드) AI로 열을 맞추지 않는다.
  * 컨택일·컨택 기록은 기록 메모로, 다음 액션일·다음 액션은 예정 메모로 옮긴다(2026-12-05, 양식은 그대로).
- * 단계·첫 연락 수단·추가 연락수단 열은 그 종류의 지우지 않은 세일즈 옵션 이름으로 찾는다(2026-12-07, LC-3705). 옵션 목록은 부르는 쪽이 넘긴다.
+ * 단계·첫 연락 수단·카테고리·추가 연락수단 열은 그 종류의 지우지 않은 세일즈 옵션 이름으로 찾는다(2026-12-07, LC-3705·LC-3706). 옵션 목록은 부르는 쪽이 넘긴다.
  * 이름을 바꾼 열은 예전 이름(`출처`, `연락 채널`, `연락처`)도 같은 열로 읽는다([COLUMN_ALIASES], 2026-12-07, LC-3706).
  * 추가 연락수단·추가 연락처 열은 한 행에 한 줄로 받는다. 종류가 비고 값만 있으면 `기타`, 종류만 있고 값이 없으면 버린다.
- * 예전 enum 이름(`COLD_EMAIL` 등)은 받지 않는다. 카테고리와 구분은 enum 그대로다.
+ * 단계·첫 연락 수단의 예전 enum 이름(`COLD_EMAIL` 등)은 받지 않는다. 카테고리는 예전 enum 이름도 받는다([LEGACY_CATEGORY_NAMES]). 구분은 enum 그대로다.
  *
  * 하나라도 잘못되면 [SalesLeadCsvParseResult.errors]에 모든 문제를 담는다. 호출하는 쪽은 오류가 있으면 아무것도 넣지 않는다.
  * 되돌리기가 없어 일부만 들어가는 일을 막기 위해서다.
@@ -35,14 +34,15 @@ class SalesLeadCsvParser(
 ) {
 
     /**
-     * 옵션 맵은 그 종류(단계·첫 연락 수단·추가 연락수단)의 지우지 않은 옵션 이름과 식별자다.
-     * 단계·첫 연락 수단·추가 연락수단 열은 앞뒤 공백을 지운 값이 그 이름 중 하나와 같아야 한다.
+     * 옵션 맵은 그 종류(단계·첫 연락 수단·추가 연락수단·카테고리)의 지우지 않은 옵션 이름과 식별자다.
+     * 단계·첫 연락 수단·카테고리·추가 연락수단 열은 앞뒤 공백을 지운 값이 그 이름 중 하나와 같아야 한다.
      */
     fun parse(
         bytes: ByteArray,
         stageOptionIds: Map<String, Long>,
         sourceOptionIds: Map<String, Long>,
         contactChannelOptionIds: Map<String, Long>,
+        categoryOptionIds: Map<String, Long>,
     ): SalesLeadCsvParseResult {
         val records = parseRecords(decode(bytes))
             .dropLastWhile { record -> record.all { it.isBlank() } }
@@ -67,7 +67,8 @@ class SalesLeadCsvParser(
         val today = LocalDate.now(clock)
         val errors = mutableListOf<String>()
         val rows = dataRows.mapNotNull { (rowNumber, cells) ->
-            RowReader(rowNumber, header, cells, stageOptionIds, sourceOptionIds, contactChannelOptionIds, errors).read(today)
+            RowReader(rowNumber, header, cells, stageOptionIds, sourceOptionIds, contactChannelOptionIds, categoryOptionIds, errors)
+                .read(today)
         }
         return SalesLeadCsvParseResult(rows = if (errors.isEmpty()) rows else emptyList(), errors = errors)
     }
@@ -95,6 +96,7 @@ class SalesLeadCsvParser(
         private val stageOptionIds: Map<String, Long>,
         private val sourceOptionIds: Map<String, Long>,
         private val contactChannelOptionIds: Map<String, Long>,
+        private val categoryOptionIds: Map<String, Long>,
         private val errors: MutableList<String>,
     ) {
         private var failed = false
@@ -120,7 +122,7 @@ class SalesLeadCsvParser(
                 email = text(EMAIL, SalesLead.MAX_EMAIL_LENGTH),
                 phone = text(PHONE, SalesLead.MAX_PHONE_LENGTH),
                 sourceOptionId = optionId(SOURCE, sourceOptionIds),
-                category = enumValue<SalesLeadCategory>(CATEGORY),
+                categoryOptionId = categoryOptionId(),
                 websiteUrl = text(WEBSITE, SalesLead.MAX_WEBSITE_URL_LENGTH),
                 businessNumber = text(BUSINESS_NUMBER, SalesLead.MAX_BUSINESS_NUMBER_LENGTH),
                 managerUserId = null,
@@ -167,6 +169,16 @@ class SalesLeadCsvParser(
                     fail(column, "'$value'은(는) 쓸 수 없는 값입니다. (${entries.joinToString(", ") { it.desc }})")
                     null
                 }
+        }
+
+        /** 카테고리 옵션 이름으로 찾는다. 예전 enum 이름(`EDUCATION_PLATFORM`, `ETC`)은 그때의 화면 이름으로 바꿔 찾는다. */
+        private fun categoryOptionId(): Long? {
+            val value = raw(CATEGORY) ?: return null
+            val name = LEGACY_CATEGORY_NAMES[value.uppercase()] ?: value
+            return categoryOptionIds[name] ?: run {
+                fail(CATEGORY, "'$value'은(는) 없는 ${CATEGORY}입니다. (${categoryOptionIds.keys.joinToString(", ")})")
+                null
+            }
         }
 
         /** 추가 연락처 값이 있을 때만 한 줄을 만든다. 종류가 비면 `기타` 옵션이다. */
@@ -239,6 +251,9 @@ class SalesLeadCsvParser(
 
         /** 예전 양식의 열 이름 → 지금 열 이름. 이름을 바꾼 열의 옛 파일도 그대로 올라가게 한다. */
         val COLUMN_ALIASES: Map<String, String> = mapOf("출처" to SOURCE, "연락 채널" to CONTACT_CHANNEL, "연락처" to CONTACT)
+
+        /** 카테고리가 코드 enum 이던 때(2026-12-07 LC-3706 전)의 이름과 화면 이름. 옛 파일도 그대로 올라가게 한다. */
+        val LEGACY_CATEGORY_NAMES: Map<String, String> = mapOf("EDUCATION_PLATFORM" to "교육 플랫폼", "ETC" to "기타")
 
         /** 추가 연락처만 있고 종류가 빈 행에 쓰는 추가 연락수단 옵션 이름. */
         const val DEFAULT_CONTACT_CHANNEL = "기타"

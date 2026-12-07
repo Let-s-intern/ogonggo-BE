@@ -16,7 +16,6 @@ import com.ogonggo.adminapi.salesoption.presentation.response.AdminSalesOptionRe
 import com.ogonggo.adminapi.salestimelinenote.presentation.response.AdminSalesScheduledNoteResponse
 import com.ogonggo.adminapi.salestimelinenote.presentation.response.AdminSalesTimelineNoteResponse
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
-import com.ogonggo.core.saleslead.domain.SalesLeadCategory
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
@@ -27,6 +26,7 @@ import java.time.LocalDateTime
 
 private const val ADDITIONAL_CONTACTS_DESCRIPTION =
     "추가 연락수단(링크드인·카카오톡 등). 저장한 순서대로입니다. 이메일·전화는 email·phone에 있습니다. 없으면 빈 배열입니다."
+private const val CATEGORY_DESCRIPTION = "카테고리 옵션(세일즈 옵션의 CATEGORY). 고르지 않았으면 null입니다."
 private const val KIND_DESCRIPTION = "구분. LEAD 리드, CUSTOMER 고객사. 바꾸려면 PATCH /sales-leads/{salesLeadId}/kind"
 private const val STAGE_DESCRIPTION = "단계 옵션(세일즈 옵션의 STAGE). 바꾸려면 PATCH /sales-leads/{salesLeadId}/stage"
 private const val SOURCE_DESCRIPTION = "첫 연락 수단 옵션(세일즈 옵션의 SOURCE). 고르지 않았으면 null입니다."
@@ -53,7 +53,8 @@ data class AdminSalesLeadSummaryResponse(
     val phone: String?,
     @Schema(description = SOURCE_DESCRIPTION)
     val source: AdminSalesOptionRefResponse?,
-    val category: SalesLeadCategory?,
+    @Schema(description = CATEGORY_DESCRIPTION)
+    val category: AdminSalesOptionRefResponse?,
     val websiteUrl: String?,
     val businessNumber: String?,
     @Schema(description = STAGE_DESCRIPTION)
@@ -88,7 +89,7 @@ data class AdminSalesLeadSummaryResponse(
             email = result.email,
             phone = result.phone,
             source = result.source?.let(AdminSalesOptionRefResponse::from),
-            category = result.category,
+            category = result.category?.let(AdminSalesOptionRefResponse::from),
             websiteUrl = result.websiteUrl,
             businessNumber = result.businessNumber,
             stage = AdminSalesOptionRefResponse.from(result.stage),
@@ -121,7 +122,8 @@ data class AdminSalesLeadDetailResponse(
     val phone: String?,
     @Schema(description = SOURCE_DESCRIPTION)
     val source: AdminSalesOptionRefResponse?,
-    val category: SalesLeadCategory?,
+    @Schema(description = CATEGORY_DESCRIPTION)
+    val category: AdminSalesOptionRefResponse?,
     val websiteUrl: String?,
     val businessNumber: String?,
     @Schema(description = STAGE_DESCRIPTION)
@@ -174,7 +176,7 @@ data class AdminSalesLeadDetailResponse(
                 email = summary.email,
                 phone = summary.phone,
                 source = summary.source?.let(AdminSalesOptionRefResponse::from),
-                category = summary.category,
+                category = summary.category?.let(AdminSalesOptionRefResponse::from),
                 websiteUrl = summary.websiteUrl,
                 businessNumber = summary.businessNumber,
                 stage = AdminSalesOptionRefResponse.from(summary.stage),

@@ -3,7 +3,7 @@ package com.ogonggo.core.saleslead.domain
 /**
  * 관리자 콘솔 리드·고객사 목록의 선택 조건이다. null인 조건은 적용하지 않는다.
  *
- * 구분·단계·검색어·담당자는 칼럼 조건이라 SQL로 거른다. 회원 연결 상태·가입 여부·진행 중 딜은 읽을 때마다 기업 회원·광고 계약과 견준
+ * 구분·단계·카테고리·검색어·담당자는 칼럼 조건이라 SQL로 거른다. 회원 연결 상태·가입 여부·진행 중 딜은 읽을 때마다 기업 회원·광고 계약과 견준
  * 값이라 SQL로 거를 수 없어 메모리에서 거른다.
  */
 data class SalesLeadManagementSearchCondition(
@@ -11,8 +11,10 @@ data class SalesLeadManagementSearchCondition(
     val kind: SalesLeadKind? = null,
     /** 단계 옵션(sales_option.id). */
     val stageOptionId: Long? = null,
+    /** 카테고리 옵션(sales_option.id). */
+    val categoryOptionId: Long? = null,
     /**
-     * 회사명·담당자 이름·이메일·연락처에서 대소문자를 가리지 않고 부분 일치로 찾는다.
+     * 회사명·담당자 이름·이메일·추가 연락수단 값에서 대소문자를 가리지 않고 부분 일치로 찾는다.
      * 숫자·하이픈·공백·`+`만인 검색어는 전화번호도 숫자만 견준다.
      */
     val keyword: String? = null,

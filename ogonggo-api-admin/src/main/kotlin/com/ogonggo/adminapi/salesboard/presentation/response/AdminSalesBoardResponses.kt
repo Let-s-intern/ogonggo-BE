@@ -14,7 +14,6 @@ import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardScheduledNoteResu
 import com.ogonggo.adminapi.salesoption.presentation.response.AdminSalesOptionRefResponse
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
-import com.ogonggo.core.saleslead.domain.SalesLeadCategory
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
 import io.swagger.v3.oas.annotations.media.Schema
@@ -67,7 +66,8 @@ data class AdminSalesBoardCardResponse(
     val stage: AdminSalesOptionRefResponse,
     @Schema(description = "첫 연락 수단 옵션(세일즈 옵션의 SOURCE). 고르지 않았으면 null입니다.")
     val source: AdminSalesOptionRefResponse?,
-    val category: SalesLeadCategory?,
+    @Schema(description = "카테고리 옵션(세일즈 옵션의 CATEGORY). 고르지 않았으면 null입니다.")
+    val category: AdminSalesOptionRefResponse?,
     @Schema(description = "담당 관리자. 없으면 null입니다.")
     val manager: AdminSalesBoardManagerResponse?,
     @Schema(description = "오공고 기업 회원과 연결했는지")
@@ -95,7 +95,7 @@ data class AdminSalesBoardCardResponse(
             title = result.title,
             stage = AdminSalesOptionRefResponse.from(result.stage),
             source = result.source?.let(AdminSalesOptionRefResponse::from),
-            category = result.category,
+            category = result.category?.let(AdminSalesOptionRefResponse::from),
             manager = result.manager?.let(AdminSalesBoardManagerResponse::from),
             memberLinked = result.memberLinked,
             latestNote = result.latestNote?.let(AdminSalesBoardNoteResponse::from),

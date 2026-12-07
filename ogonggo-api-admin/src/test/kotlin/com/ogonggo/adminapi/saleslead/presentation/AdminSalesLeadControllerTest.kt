@@ -419,7 +419,7 @@ class AdminSalesLeadControllerTest @Autowired constructor(
             email = null,
             phone = null,
             sourceOptionId = null,
-            category = null,
+            categoryOptionId = null,
             websiteUrl = null,
             businessNumber = null,
             managerUserId = null,
