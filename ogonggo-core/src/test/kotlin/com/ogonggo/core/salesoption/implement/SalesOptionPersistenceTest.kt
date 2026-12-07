@@ -4,11 +4,15 @@ import com.ogonggo.core.error.ConflictException
 import com.ogonggo.core.error.EntityNotFoundException
 import com.ogonggo.core.error.InvalidValueException
 import com.ogonggo.core.jpa.CoreJpaConfiguration
+import com.ogonggo.core.saleslead.domain.SalesLead
+import com.ogonggo.core.saleslead.domain.SalesLeadKind
+import com.ogonggo.core.saleslead.persistence.SalesLeadJpaRepository
 import com.ogonggo.core.salesoption.domain.SalesOption
 import com.ogonggo.core.salesoption.domain.SalesOptionKind
 import com.ogonggo.core.salesoption.error.SalesOptionErrorCode
 import com.ogonggo.core.salesoption.persistence.SalesOptionJpaRepository
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -29,6 +33,7 @@ internal class SalesOptionPersistenceTest @Autowired constructor(
     private val salesOptionAppender: SalesOptionAppender,
     private val salesOptionManager: SalesOptionManager,
     private val salesOptionRepository: SalesOptionJpaRepository,
+    private val salesLeadRepository: SalesLeadJpaRepository,
 ) {
 
     @Test
@@ -230,6 +235,75 @@ internal class SalesOptionPersistenceTest @Autowired constructor(
         assertEquals(SalesOptionErrorCode.SALES_OPTION_UNAVAILABLE, wrongKind.errorCode)
         assertEquals(SalesOptionErrorCode.SALES_OPTION_UNAVAILABLE, deletedOption.errorCode)
     }
+
+    @Test
+    fun `지우지 않은 리드·고객사가 쓰는 단계는 지울 수 없다`() {
+        // given
+        fixedFirstStage()
+        val contacted = salesOptionAppender.append(SalesOptionKind.STAGE, "컨택")
+        saveLead(contacted.requireId(), SalesLeadKind.CUSTOMER)
+
+        // when
+        val exception = assertThrows(ConflictException::class.java) { salesOptionManager.delete(contacted, NOW) }
+
+        // then
+        assertEquals(SalesOptionErrorCode.SALES_OPTION_IN_USE, exception.errorCode)
+        assertEquals(listOf("시작 전", "컨택"), salesOptionReader.readAll(SalesOptionKind.STAGE).map { it.name })
+    }
+
+    @Test
+    fun `지운 행만 쓰는 단계는 지울 수 있다`() {
+        // given
+        fixedFirstStage()
+        val onHold = salesOptionAppender.append(SalesOptionKind.STAGE, "보류")
+        saveLead(onHold.requireId(), SalesLeadKind.LEAD, deleted = true)
+
+        // when
+        salesOptionManager.delete(onHold, NOW)
+
+        // then
+        assertNotNull(salesOptionRepository.findById(onHold.requireId()).get().deletedAt)
+        assertEquals(listOf("시작 전"), salesOptionReader.readAll(SalesOptionKind.STAGE).map { it.name })
+    }
+
+    @Test
+    fun `단계 사용 수는 넘긴 옵션마다 지우지 않은 행을 세고 쓰는 행이 없으면 0이다`() {
+        // given
+        val notStarted = fixedFirstStage().requireId()
+        val contacted = salesOptionAppender.append(SalesOptionKind.STAGE, "컨택").requireId()
+        val unused = salesOptionAppender.append(SalesOptionKind.STAGE, "보류").requireId()
+        saveLead(notStarted, SalesLeadKind.LEAD)
+        saveLead(contacted, SalesLeadKind.LEAD)
+        saveLead(contacted, SalesLeadKind.CUSTOMER)
+        saveLead(contacted, SalesLeadKind.LEAD, deleted = true)
+
+        // when
+        val counts = salesOptionReader.countUsages(SalesOptionKind.STAGE, listOf(notStarted, contacted, unused))
+
+        // then
+        assertEquals(mapOf(notStarted to 1L, contacted to 2L, unused to 0L), counts)
+    }
+
+    private fun saveLead(stageOptionId: Long, kind: SalesLeadKind, deleted: Boolean = false): SalesLead =
+        salesLeadRepository.save(
+            SalesLead(
+                companyName = "클래스101",
+                name = null,
+                title = null,
+                contactChannel = null,
+                contact = null,
+                email = null,
+                phone = null,
+                source = null,
+                category = null,
+                websiteUrl = null,
+                businessNumber = null,
+                kind = kind,
+                stageOptionId = stageOptionId,
+                managerUserId = null,
+                memo = null,
+            ).apply { if (deleted) delete(NOW) },
+        )
 
     private fun appendSources(vararg names: String): List<SalesOption> =
         names.map { salesOptionAppender.append(SalesOptionKind.SOURCE, it) }

@@ -95,7 +95,6 @@ import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
 import com.ogonggo.core.saleslead.domain.SalesLeadSource
 import com.ogonggo.core.salesoption.domain.SalesOptionKind
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteChannel
-import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteTargetType
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
 import org.springframework.stereotype.Component
 
@@ -223,7 +222,6 @@ class EnumOptionReader {
             // 세일즈 타임라인 메모
             enumOptionsOf<SalesTimelineNoteType>(),
             enumOptionsOf<SalesTimelineNoteChannel>(),
-            enumOptionsOf<SalesTimelineNoteTargetType>(),
         )
     }
 }

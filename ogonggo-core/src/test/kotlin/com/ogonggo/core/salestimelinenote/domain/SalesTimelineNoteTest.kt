@@ -16,7 +16,7 @@ class SalesTimelineNoteTest {
         assertThrows(IllegalArgumentException::class.java) { note(SalesTimelineNoteType.SCHEDULED, content = " ") }
         assertThrows(IllegalArgumentException::class.java) { note(SalesTimelineNoteType.RECORD, stages = "A" to "B") }
         assertThrows(IllegalArgumentException::class.java) { note(SalesTimelineNoteType.STAGE_CHANGE, content = null) }
-        assertNull(note(SalesTimelineNoteType.STAGE_CHANGE, content = null, stages = "DISCOVERED" to "CONTACTED").content)
+        assertNull(note(SalesTimelineNoteType.STAGE_CHANGE, content = null, stages = "시작 전" to "컨택").content)
     }
 
     @Test
@@ -36,26 +36,12 @@ class SalesTimelineNoteTest {
         assertThrows(IllegalStateException::class.java) { note.replace(LocalDate.of(2025, 11, 26), emptySet(), "다시") }
     }
 
-    @Test
-    fun `고객사로 옮기면 대상만 바뀐다`() {
-        // given
-        val note = note(SalesTimelineNoteType.RECORD)
-
-        // when
-        note.moveTo(SalesTimelineNoteTargetType.CUSTOMER, 9L)
-
-        // then
-        assertEquals(SalesTimelineNoteTargetType.CUSTOMER to 9L, note.targetType to note.targetId)
-        assertEquals("통화", note.content)
-    }
-
     private fun note(
         type: SalesTimelineNoteType,
         content: String? = "통화",
         stages: Pair<String, String>? = null,
         channels: Set<SalesTimelineNoteChannel> = emptySet(),
     ) = SalesTimelineNote(
-        targetType = SalesTimelineNoteTargetType.SALES_LEAD,
         targetId = 1L,
         noteType = type,
         noteDate = LocalDate.of(2025, 11, 20),

@@ -6,12 +6,14 @@ import com.ogonggo.core.salesoption.domain.SalesOption
 import com.ogonggo.core.salesoption.domain.SalesOptionKind
 import com.ogonggo.core.salesoption.error.SalesOptionErrorCode
 import com.ogonggo.core.salesoption.persistence.SalesOptionJpaRepository
+import com.ogonggo.core.salesoption.persistence.SalesOptionUsageRepository
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Component
 
 @Component
 class SalesOptionReader internal constructor(
     private val salesOptionRepository: SalesOptionJpaRepository,
+    private val salesOptionUsageRepository: SalesOptionUsageRepository,
 ) {
 
     /** 지운 옵션이면 없는 옵션과 같다. */
@@ -44,12 +46,25 @@ class SalesOptionReader internal constructor(
         checkNotNull(readAll(SalesOptionKind.STAGE).firstOrNull { it.fixedFirst }) { "고정 첫 단계가 없습니다." }
 
     /**
-     * 넘긴 옵션마다 그 옵션을 고른 카드·메모 수. 넘긴 옵션이 모두 맵에 있다.
+     * 넘긴 옵션마다 그 옵션을 고른 카드·메모 수. 넘긴 옵션이 모두 맵에 있고 쓰는 곳이 없으면 0이다.
      *
-     * 아직 옵션을 가리키는 행이 없어 모두 0이다. Push 2가 단계(`STAGE`)를,
-     * Push 4가 출처(`SOURCE`)·연락 수단(`CONTACT_CHANNEL`)·메모 채널(`NOTE_CHANNEL`)을 이 메서드 안에서 센다.
+     * 단계(`STAGE`)는 그 단계인 지우지 않은 리드·고객사 행을 센다. 지운 행은 세지 않는다.
+     * 출처·연락 수단·메모 채널은 아직 옵션 id 를 가리키는 행이 없어 0 이다.
      */
-    @Suppress("UNUSED_PARAMETER")
-    fun countUsages(kind: SalesOptionKind, salesOptionIds: Collection<Long>): Map<Long, Long> =
-        salesOptionIds.associateWith { 0L }
+    fun countUsages(kind: SalesOptionKind, salesOptionIds: Collection<Long>): Map<Long, Long> {
+        val counts = when (kind) {
+            SalesOptionKind.STAGE -> countStageUsages(salesOptionIds.distinct())
+            SalesOptionKind.SOURCE, SalesOptionKind.CONTACT_CHANNEL, SalesOptionKind.NOTE_CHANNEL -> emptyMap()
+        }
+        return salesOptionIds.associateWith { counts[it] ?: 0L }
+    }
+
+    private fun countStageUsages(stageOptionIds: List<Long>): Map<Long, Long> =
+        stageOptionIds.chunked(CHUNK_SIZE)
+            .flatMap { salesOptionUsageRepository.countStageUsages(it) }
+            .associate { it.salesOptionId to it.usageCount }
+
+    private companion object {
+        const val CHUNK_SIZE = 500
+    }
 }
