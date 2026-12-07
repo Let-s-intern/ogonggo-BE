@@ -1,23 +1,28 @@
 package com.ogonggo.core.saleslead.implement.dto
 
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.saleslead.domain.SalesLead
 import com.ogonggo.core.saleslead.domain.SalesLeadCategory
 import com.ogonggo.core.saleslead.domain.SalesLeadContactChannel
+import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchTarget
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
 import com.ogonggo.core.saleslead.domain.SalesLeadSource
-import com.ogonggo.core.saleslead.domain.SalesLeadStage
 import com.ogonggo.core.user.domain.UserStatus
 import java.time.LocalDate
+import java.time.LocalDateTime
 
-/** 리드 등록과 전체 교체에 넣는 값이다. 단계는 따로 받는다. 선택 값의 빈 글자는 넣기 전에 null로 바꾼다. */
+/** 리드 등록과 전체 교체에 넣는 값이다. 구분과 단계는 따로 받는다. 선택 값의 빈 글자는 넣기 전에 null로 바꾼다. */
 data class SalesLeadFieldsDto(
     val companyName: String,
     val name: String?,
     val title: String?,
     val contactChannel: SalesLeadContactChannel?,
     val contact: String?,
+    val email: String?,
+    val phone: String?,
     val source: SalesLeadSource?,
     val category: SalesLeadCategory?,
     val websiteUrl: String?,
@@ -35,9 +40,33 @@ data class SalesLeadImportNoteDto(
 /** CSV 한 행으로 만드는 리드와, 있으면 그 행의 기록·예정 메모다. */
 data class SalesLeadImportDto(
     val fields: SalesLeadFieldsDto,
-    val stage: SalesLeadStage,
+    val kind: SalesLeadKind,
+    /** 단계 옵션(sales_option.id). null이면 고정 첫 단계(시작 전)다. */
+    val stageOptionId: Long?,
     val record: SalesLeadImportNoteDto?,
     val scheduled: SalesLeadImportNoteDto?,
+)
+
+/** 리드 담당자의 광고 계약(딜)이다. 계약은 지우지 않는다. */
+data class SalesLeadContractDto(
+    val contractId: Long,
+    val userId: Long?,
+    val email: String?,
+    val status: AdvertisementContractStatus,
+    /** 계약이 생긴 경로(광고 신청 폼·비즈니스 공고 등). */
+    val source: AdvertisementContractSource,
+    val recruitmentTitle: String,
+    /** 신청 때 적은 예정 예산. 없을 수 있다. */
+    val budgetAmount: Int?,
+    /** 협의로 정한 실제 결제 금액. 없을 수 있다. */
+    val paymentAmount: Int?,
+    val registeredAt: LocalDateTime,
+)
+
+/** 광고 계약을 찾을 사람. 계약 담당자 이메일이 같거나 연결 회원이 신청한 계약이 그 사람의 계약이다. */
+data class SalesLeadContractOwnerDto(
+    val email: String?,
+    val linkedUserId: Long?,
 )
 
 /** 목록 한 쪽. 리드마다 회원 연결 상태를 함께 준다. 쪽의 모든 리드가 맵에 있다. */

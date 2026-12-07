@@ -5,6 +5,8 @@ import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason.EMAIL
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason.EMAIL_DOMAIN
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason.NAME_AND_COMPANY
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class SalesLeadMemberMatcherTest {
@@ -61,6 +63,15 @@ class SalesLeadMemberMatcherTest {
 
         // then
         assertEquals(setOf(BUSINESS_NUMBER), reasons)
+    }
+
+    @Test
+    fun `회사명은 법인 표기·공백·대소문자를 빼고 같으면 같은 회사다`() {
+        assertTrue(SalesLeadMemberMatcher.isSameCompany("클래스101", "(주) 클래스101"))
+        assertTrue(SalesLeadMemberMatcher.isSameCompany("Leaf Marketing", "주식회사 leafmarketing"))
+        assertFalse(SalesLeadMemberMatcher.isSameCompany("클래스101", "클래스102"))
+        assertFalse(SalesLeadMemberMatcher.isSameCompany("(주)", "주식회사"))
+        assertFalse(SalesLeadMemberMatcher.isSameCompany("클래스101", null))
     }
 
     private fun lead(

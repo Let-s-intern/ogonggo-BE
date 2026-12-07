@@ -24,11 +24,11 @@ internal class SalesLeadMemberQueryRepository(
     private val queryFactory: JPAQueryFactory,
 ) {
 
-    /** 삭제되지 않고 고객사로 보내지 않은 모든 리드의 회원과 견줄 값. 배너 숫자와 목록 필터가 모든 리드의 후보를 세야 해서 칸만 골라 읽는다. */
+    /** 삭제되지 않은 모든 리드의 회원과 견줄 값. 배너 숫자와 목록 필터가 모든 리드의 후보를 세야 해서 칸만 골라 읽는다. */
     fun findAllMatchKeys(): List<SalesLeadMatchKey> =
         queryFactory.select(salesLead.id, salesLead.companyName, salesLead.name, salesLead.contact, salesLead.businessNumber)
             .from(salesLead)
-            .where(salesLead.deletedAt.isNull, salesLead.customerId.isNull)
+            .where(salesLead.deletedAt.isNull)
             .fetch()
             .map { row ->
                 SalesLeadMatchKey(

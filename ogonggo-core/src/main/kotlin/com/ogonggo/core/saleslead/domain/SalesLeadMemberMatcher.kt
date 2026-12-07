@@ -28,8 +28,18 @@ data class SalesLeadMemberMatchTarget(
  * - 이름·회사: 담당자 이름과 회사명이 같다. 회사명은 법인 표기(`(주)`·`주식회사` 등)와 공백을 빼고 본다([CompanyIdentity]).
  * - 이메일 도메인: 같은 회사 도메인이다. 누구나 쓰는 무료 메일 도메인은 회사를 가리키지 않아 보지 않는다.
  * - 사업자등록번호: 숫자만 견준다. 회원 쪽은 숫자만 저장한다.
+ *
+ * 같은 회사인지([isSameCompany])는 오공고 가입 여부(회사명이 같은 기업 회원이 있다, 회사 기준 2026-12-01 요청)와
+ * 같은 회사 담당자를 찾는 데 쓴다.
  */
 object SalesLeadMemberMatcher {
+
+    /** 회사명이 법인 표기·공백·대소문자를 빼고 같으면 같은 회사다. 정리하면 빈 회사명은 어느 회사와도 같지 않다. */
+    fun isSameCompany(companyName: String, otherCompanyName: String?): Boolean {
+        if (otherCompanyName == null) return false
+        val normalized = CompanyIdentity.normalizeCompanyName(companyName)
+        return normalized.isNotEmpty() && normalized == CompanyIdentity.normalizeCompanyName(otherCompanyName)
+    }
 
     fun reasons(lead: SalesLeadMatchKey, member: SalesLeadMemberMatchTarget): Set<SalesLeadMemberMatchReason> {
         val reasons = linkedSetOf<SalesLeadMemberMatchReason>()

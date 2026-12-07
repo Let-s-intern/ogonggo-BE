@@ -86,17 +86,13 @@ import com.ogonggo.core.usernotification.domain.UserNotificationType
 import com.ogonggo.core.usernotification.domain.UserNotificationPushSkipReason
 import com.ogonggo.core.user.domain.UserStatus
 import com.ogonggo.core.notificationbatch.domain.NotificationBatchTargetType
-import com.ogonggo.core.customer.domain.CustomerCategory
-import com.ogonggo.core.customer.domain.CustomerMemberMatchReason
-import com.ogonggo.core.customer.domain.CustomerSource
-import com.ogonggo.core.customer.domain.CustomerStage
 import com.ogonggo.core.saleslead.domain.SalesLeadCategory
 import com.ogonggo.core.saleslead.domain.SalesLeadContactChannel
+import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberLinkStatus
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
 import com.ogonggo.core.saleslead.domain.SalesLeadSource
-import com.ogonggo.core.saleslead.domain.SalesLeadStage
 import com.ogonggo.core.salesoption.domain.SalesOptionKind
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteChannel
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteTargetType
@@ -215,7 +211,7 @@ class EnumOptionReader {
             enumOptionsOf<ContentEventTargetType>(),
             enumOptionsOf<ContentEventSource>(),
             // 영업 리드
-            enumOptionsOf<SalesLeadStage>(),
+            enumOptionsOf<SalesLeadKind>(),
             enumOptionsOf<SalesLeadSource>(),
             enumOptionsOf<SalesLeadContactChannel>(),
             enumOptionsOf<SalesLeadCategory>(),
@@ -224,11 +220,7 @@ class EnumOptionReader {
             enumOptionsOf<SalesLeadMemberMatchReason>(),
             // 세일즈 옵션
             enumOptionsOf<SalesOptionKind>(),
-            // 고객사
-            enumOptionsOf<CustomerSource>(),
-            enumOptionsOf<CustomerCategory>(),
-            enumOptionsOf<CustomerMemberMatchReason>(),
-            enumOptionsOf<CustomerStage>(),
+            // 세일즈 타임라인 메모
             enumOptionsOf<SalesTimelineNoteType>(),
             enumOptionsOf<SalesTimelineNoteChannel>(),
             enumOptionsOf<SalesTimelineNoteTargetType>(),
