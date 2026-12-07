@@ -118,6 +118,7 @@ class AdminOpenApiContractTest @Autowired constructor(
             "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1timeline-notes~1{noteId}/put",
             "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1timeline-notes~1{noteId}/delete",
             "/paths/~1api~1v1~1admin~1sales-leads~1csv-import/post",
+            "/paths/~1api~1v1~1admin~1sales-leads~1unlinked-company-members/get",
             "/paths/~1api~1v1~1admin~1sales-board~1cards/get",
             "/paths/~1api~1v1~1admin~1sales-board~1cards~1{salesLeadId}~1stage/patch",
             "/paths/~1api~1v1~1admin~1sales-board~1calendar/get",
@@ -173,6 +174,21 @@ class AdminOpenApiContractTest @Autowired constructor(
         )
         val policy = upload.at("/parameters").single { it.at("/name").asText() == "duplicatePolicy" }
         assertEquals(listOf("SKIP", "OVERWRITE", "CREATE"), policy.at("/schema/enum").map { it.asText() })
+    }
+
+    @Test
+    fun `리드에 없는 비즈니스 회원 목록은 쪽과 검색어를 받고 비슷한 리드 식별자를 준다`() {
+        val document = openApiDocument()
+
+        val list = document.at("/paths/~1api~1v1~1admin~1sales-leads~1unlinked-company-members/get")
+        assertEquals("listUnlinkedCompanyMembers", list.at("/operationId").asText())
+        assertEquals(setOf("page", "size", "keyword"), list.at("/parameters").map { it.at("/name").asText() }.toSet())
+        val item = document.at("/components/schemas/AdminSalesLeadUnlinkedMemberResponse/properties")
+        assertTrue(
+            item.fieldNames().asSequence().toSet().containsAll(
+                setOf("userId", "email", "organizationName", "managerName", "managerTitle", "managerPhone", "notificationEmail", "joinedAt", "similarSalesLeadId"),
+            ),
+        )
     }
 
     @Test

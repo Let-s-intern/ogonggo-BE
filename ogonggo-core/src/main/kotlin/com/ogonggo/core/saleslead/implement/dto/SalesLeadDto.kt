@@ -144,6 +144,30 @@ data class SalesLeadMemberDto(
     )
 }
 
+/**
+ * 리드에 넣을 수 있는 비즈니스 회원 한 명이다. 기업 정보가 없는 계정이면 기업 정보 칸이 null이다(2026-12-07, LC-3707).
+ */
+data class SalesLeadCompanyMemberDto(
+    val userId: Long,
+    val email: String?,
+    val organizationName: String?,
+    val managerName: String?,
+    val managerTitle: String?,
+    val managerPhone: String?,
+    val notificationEmail: String?,
+    val homepageUrl: String?,
+    val businessNumber: String?,
+    val joinedAt: LocalDateTime,
+)
+
+data class SalesLeadCompanyMemberPageDto(
+    val items: List<SalesLeadCompanyMemberDto>,
+    val page: Int,
+    val size: Int,
+    val totalElements: Long,
+    val totalPages: Int,
+)
+
 data class SalesLeadMemberCandidateDto(
     val member: SalesLeadMemberDto,
     val reasons: Set<SalesLeadMemberMatchReason>,

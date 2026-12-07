@@ -1,0 +1,50 @@
+package com.ogonggo.adminapi.saleslead.business
+
+import com.ogonggo.core.saleslead.domain.SalesLead
+import com.ogonggo.core.saleslead.domain.SalesLeadPersonIndex
+import com.ogonggo.core.saleslead.domain.SalesLeadPersonKey
+import com.ogonggo.core.saleslead.implement.SalesLeadMemberReader
+import com.ogonggo.core.saleslead.implement.SalesLeadReader
+import com.ogonggo.core.saleslead.implement.dto.SalesLeadCompanyMemberDto
+import org.springframework.stereotype.Service
+
+/**
+ * 리드·고객사 행과 연결되지 않은 비즈니스 회원을 리드로 옮기는 관리자 콘솔 유스케이스다(2026-12-07, LC-3707).
+ * 비슷한 리드는 같은 사람 규칙([SalesLeadPersonKey])으로 찾되 다른 회원과 이미 연결된 행은 보지 않는다.
+ */
+@Service
+class AdminSalesLeadMemberImportService(
+    private val salesLeadReader: SalesLeadReader,
+    private val salesLeadMemberReader: SalesLeadMemberReader,
+) {
+
+    fun getUnlinkedMembers(keyword: String?, page: Int, size: Int): AdminSalesLeadUnlinkedMemberPageResult {
+        val result = salesLeadMemberReader.readUnlinkedCompanyMembers(keyword, page, size)
+        val index = readUnlinkedLeadIndex()
+        return AdminSalesLeadUnlinkedMemberPageResult(
+            items = result.items.map { AdminSalesLeadUnlinkedMemberResult.from(it, index.findMember(it)?.requiredId()) },
+            page = result.page,
+            size = result.size,
+            totalElements = result.totalElements,
+            totalPages = result.totalPages,
+        )
+    }
+
+    /** 회원과 연결되지 않은 지우지 않은 행을 등록 순으로 넣은 같은 사람 색인. */
+    private fun readUnlinkedLeadIndex(): SalesLeadPersonIndex<SalesLead> {
+        val salesLeads = salesLeadReader.readAllActive()
+        val linkedSalesLeadIds = salesLeadMemberReader.readLinkedUserIds(salesLeads.map { it.requiredId() }).keys
+        return SalesLeadPersonIndex.of(
+            salesLeads.filter { it.requiredId() !in linkedSalesLeadIds }.sortedBy { it.requiredId() },
+            SalesLeadPersonKey::of,
+        )
+    }
+
+    /** 수신 이메일(없으면 로그인 이메일)과 기업명·담당자 이름으로 찾고, 없으면 로그인 이메일로 한 번 더 찾는다. */
+    private fun SalesLeadPersonIndex<SalesLead>.findMember(member: SalesLeadCompanyMemberDto): SalesLead? =
+        find(SalesLeadPersonKey.of(member.contactEmail(), member.organizationName.orEmpty(), member.managerName))
+            ?: member.email?.let { find(SalesLeadPersonKey.of(it, "", null)) }
+}
+
+/** 회원을 리드로 옮길 때 쓰는 이메일. 수신 이메일이 있으면 그것, 없으면 로그인 이메일이다. */
+internal fun SalesLeadCompanyMemberDto.contactEmail(): String? = notificationEmail?.takeIf { it.isNotBlank() } ?: email
