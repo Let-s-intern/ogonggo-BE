@@ -1,7 +1,9 @@
 package com.ogonggo.adminapi.salestimelinenote.business
 
+import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionNames
+import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionRefResult
+import com.ogonggo.core.salesoption.domain.SalesOptionKind
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNote
-import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteChannel
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -11,10 +13,10 @@ data class AdminSalesTimelineNoteResult(
     val id: Long,
     val type: SalesTimelineNoteType,
     val date: LocalDate,
-    /** enum 정의 순서다. */
-    val channels: List<SalesTimelineNoteChannel>,
+    /** 메모 채널 옵션. 옵션 순서다. */
+    val channels: List<AdminSalesOptionRefResult>,
     val content: String?,
-    /** 상태변경 메모의 이전 단계 이름. 리드면 리드 단계, 고객사면 고객사 단계다. */
+    /** 상태변경 메모의 이전 단계 이름. 바꿀 때 단계 옵션의 이름 글자다. */
     val fromStage: String?,
     val toStage: String?,
     /** 작성한 관리자. 컨택 기록에서 옮긴 메모는 null이다. */
@@ -23,12 +25,16 @@ data class AdminSalesTimelineNoteResult(
     val updatedAt: LocalDateTime,
 ) {
     companion object {
-        fun from(note: SalesTimelineNote, authorNames: Map<Long, String?>): AdminSalesTimelineNoteResult =
+        fun from(
+            note: SalesTimelineNote,
+            authorNames: Map<Long, String?>,
+            optionNames: AdminSalesOptionNames,
+        ): AdminSalesTimelineNoteResult =
             AdminSalesTimelineNoteResult(
                 id = note.requiredId(),
                 type = note.noteType,
                 date = note.noteDate,
-                channels = note.channels.sorted(),
+                channels = optionNames.refs(SalesOptionKind.NOTE_CHANNEL, note.channelOptionIds),
                 content = note.content,
                 fromStage = note.fromStage,
                 toStage = note.toStage,

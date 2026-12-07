@@ -1,7 +1,7 @@
 package com.ogonggo.core.saleslead.implement
 
 import com.ogonggo.core.saleslead.domain.SalesLead
-import com.ogonggo.core.saleslead.domain.SalesLeadStage
+import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
 import com.ogonggo.core.saleslead.persistence.SalesLeadJpaRepository
 import java.time.LocalDateTime
@@ -17,9 +17,11 @@ class SalesLeadManager internal constructor(
             companyName = dto.companyName,
             name = dto.name,
             title = dto.title,
-            contactChannel = dto.contactChannel,
+            contactChannelOptionId = dto.contactChannelOptionId,
             contact = dto.contact,
-            source = dto.source,
+            email = dto.email,
+            phone = dto.phone,
+            sourceOptionId = dto.sourceOptionId,
             category = dto.category,
             websiteUrl = dto.websiteUrl,
             businessNumber = dto.businessNumber,
@@ -29,17 +31,18 @@ class SalesLeadManager internal constructor(
         salesLeadRepository.save(salesLead)
     }
 
-    /** 단계를 바꾸고 이전 단계를 돌려준다. */
-    fun changeStage(salesLead: SalesLead, stage: SalesLeadStage): SalesLeadStage {
-        val previous = salesLead.changeStage(stage)
+    /** 단계를 바꾸고 이전 단계 옵션 식별자를 돌려준다. */
+    fun changeStage(salesLead: SalesLead, stageOptionId: Long): Long {
+        val previous = salesLead.changeStage(stageOptionId)
         salesLeadRepository.save(salesLead)
         return previous
     }
 
-    /** 리드가 보낸 고객사를 가리키게 한다. 그 뒤로 리드 목록·조회에서 빠진다. */
-    fun convert(salesLead: SalesLead, customerId: Long) {
-        salesLead.convertTo(customerId)
+    /** 구분(리드·고객사)을 바꾸고 이전 구분을 돌려준다. 단계는 그대로다. */
+    fun changeKind(salesLead: SalesLead, kind: SalesLeadKind): SalesLeadKind {
+        val previous = salesLead.changeKind(kind)
         salesLeadRepository.save(salesLead)
+        return previous
     }
 
     /** 리드를 지운다. 타임라인 메모는 리드 없이 보이지 않으므로 따로 지우지 않는다. */

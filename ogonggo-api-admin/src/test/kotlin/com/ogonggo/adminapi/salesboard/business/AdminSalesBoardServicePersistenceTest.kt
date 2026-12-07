@@ -1,8 +1,8 @@
 package com.ogonggo.adminapi.salesboard.business
 
-import com.ogonggo.adminapi.customer.business.AdminCustomerService
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadService
+import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionRefResult
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesTimelineNoteCommand
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesTimelineNoteService
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractCreativeMethod
@@ -20,16 +20,12 @@ import com.ogonggo.core.advertisementproduct.domain.AdvertisementProductCategory
 import com.ogonggo.core.advertisementproduct.implement.AdvertisementProductAppender
 import com.ogonggo.core.advertisementproduct.implement.AdvertisementProductReader
 import com.ogonggo.core.advertisementproduct.implement.dto.AdvertisementProductSaveDto
-import com.ogonggo.core.customer.domain.CustomerSource
-import com.ogonggo.core.customer.domain.CustomerStage
-import com.ogonggo.core.customer.implement.dto.CustomerFieldsDto
 import com.ogonggo.core.error.EntityNotFoundException
-import com.ogonggo.core.saleslead.domain.SalesLeadContactChannel
-import com.ogonggo.core.saleslead.domain.SalesLeadSource
-import com.ogonggo.core.saleslead.domain.SalesLeadStage
+import com.ogonggo.core.error.InvalidValueException
+import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.error.SalesLeadErrorCode
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
-import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteTargetType
+import com.ogonggo.core.salesoption.error.SalesOptionErrorCode
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
 import com.ogonggo.core.user.domain.UserRole
 import com.ogonggo.core.user.implement.UserAppender
@@ -61,7 +57,6 @@ import java.time.LocalDateTime
 class AdminSalesBoardServicePersistenceTest @Autowired constructor(
     private val service: AdminSalesBoardService,
     private val salesLeadService: AdminSalesLeadService,
-    private val customerService: AdminCustomerService,
     private val noteService: AdminSalesTimelineNoteService,
     private val userAppender: UserAppender,
     private val userManager: UserManager,
@@ -79,32 +74,48 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
 
     private val today: LocalDate get() = LocalDate.now(clock)
 
+    private var notStarted: Long = 0
+    private var contacted: Long = 0
+    private var meeting: Long = 0
+
     @BeforeEach
     fun clean() {
         jdbcTemplate.update("delete from sales_timeline_note_channel")
         jdbcTemplate.update("delete from sales_timeline_note")
         jdbcTemplate.update("delete from sales_lead_member_link")
         jdbcTemplate.update("delete from sales_lead")
-        jdbcTemplate.update("delete from customer_member_link")
-        jdbcTemplate.update("delete from customer")
+        jdbcTemplate.update("delete from sales_option")
+        // 넣는 순서와 정렬 순서를 다르게 두어 칸이 정렬 순서를 따르는지 본다.
+        meeting = stageOption("미팅·제안", 2)
+        contacted = stageOption("컨택", 1)
+        notStarted = stageOption("시작 전", 0, fixedFirst = true)
     }
 
     @Test
-    fun `보드는 리드를 컨택 시작 칸에 두고, 칸마다 건수와 계약 금액 합을 주며 마지막 컨택일 늦은 순이다`() {
+    fun `칸은 단계 옵션 순서(고정 첫 단계 맨 앞)이고 리드·고객사 모두 자기 단계 칸에 놓이며, 칸마다 건수와 계약 금액 합을 준다`() {
         // given
         val admin = adminMember()
-        val lead = salesLeadService.createSalesLead(leadFields("와디즈", "이도윤", email = "doyoon@$domain"), SalesLeadStage.MEETING)
-        val hanul = customerService.createCustomer(customerFields("클래스101", "김하늘", email = "hanul@$domain", managerUserId = admin))
-        val yujin = customerService.createCustomer(customerFields("리프마케팅", "최유진"))
-        customerService.changeStage(yujin, admin, CustomerStage.AWAITING_CONTRACT, null)
+        val coldMail = option("SOURCE", "콜드 메일", 0)
+        val lead = salesLeadService.createSalesLead(
+            fields("와디즈", "이도윤", email = "doyoon@$domain", sourceOptionId = coldMail),
+            SalesLeadKind.LEAD,
+            meeting,
+        )
+        val hanul = salesLeadService.createSalesLead(
+            fields("클래스101", "김하늘", email = "hanul@$domain", managerUserId = admin),
+            SalesLeadKind.CUSTOMER,
+            null,
+        )
+        val yujin = salesLeadService.createSalesLead(fields("리프마케팅", "최유진"), SalesLeadKind.CUSTOMER, null)
+        salesLeadService.changeStage(yujin, admin, meeting, null)
         contract("doyoon@$domain", AdvertisementContractStatus.NEGOTIATING, budgetAmount = 1_000_000)
         val hanulContract = contract("hanul@$domain", AdvertisementContractStatus.APPROVED, paymentAmount = 5_000_000, title = "중랑 광고")
         contract("hanul@$domain", AdvertisementContractStatus.REJECTED, paymentAmount = 9_000_000)
         addProduct(hanulContract, today.minusDays(10), today.minusDays(1))
         addProduct(hanulContract, today, today.plusDays(20))
-        note(SalesTimelineNoteTargetType.CUSTOMER, hanul, admin, SalesTimelineNoteType.RECORD, today.minusDays(3), "첫 통화")
-        note(SalesTimelineNoteTargetType.CUSTOMER, hanul, admin, SalesTimelineNoteType.SCHEDULED, today.minusDays(1), "제안서 보내기")
-        note(SalesTimelineNoteTargetType.CUSTOMER, hanul, admin, SalesTimelineNoteType.SCHEDULED, today.plusDays(2), "미팅")
+        note(hanul, admin, SalesTimelineNoteType.RECORD, today.minusDays(3), "첫 통화")
+        note(hanul, admin, SalesTimelineNoteType.SCHEDULED, today.minusDays(1), "제안서 보내기")
+        note(hanul, admin, SalesTimelineNoteType.SCHEDULED, today.plusDays(2), "미팅")
 
         // when
         val board = service.getBoard(AdminSalesBoardSearchCondition())
@@ -112,21 +123,27 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
         // then
         assertEquals(3, board.total)
         assertEquals(listOf(hanul, yujin, lead), board.cards.map { it.id })
-        assertEquals(CustomerStage.entries, board.columns.map { it.stage })
-        val contactStarted = board.columns.single { it.stage == CustomerStage.CONTACT_STARTED }
-        assertEquals(2 to 6_000_000L, contactStarted.count to contactStarted.amount)
-        assertEquals(1, board.columns.single { it.stage == CustomerStage.AWAITING_CONTRACT }.count)
+        assertEquals(
+            listOf(
+                AdminSalesBoardColumnResult(notStarted, "시작 전", fixedFirst = true, count = 1, amount = 5_000_000),
+                AdminSalesBoardColumnResult(contacted, "컨택", fixedFirst = false, count = 0, amount = 0),
+                AdminSalesBoardColumnResult(meeting, "미팅·제안", fixedFirst = false, count = 2, amount = 1_000_000),
+            ),
+            board.columns,
+        )
 
-        val leadCard = board.cards.single { it.targetType == SalesTimelineNoteTargetType.SALES_LEAD }
-        assertEquals(CustomerStage.CONTACT_STARTED, leadCard.stage)
-        assertEquals(SalesLeadStage.MEETING, leadCard.leadStage)
-        assertEquals(CustomerSource.COLD_EMAIL, leadCard.source)
+        val leadCard = board.cards.single { it.id == lead }
+        assertEquals(SalesLeadKind.LEAD, leadCard.kind)
+        assertEquals(AdminSalesOptionRefResult(meeting, "미팅·제안"), leadCard.stage)
+        assertEquals(AdminSalesOptionRefResult(coldMail, "콜드 메일"), leadCard.source)
         assertEquals(1_000_000, leadCard.contract?.amount)
         assertEquals(false, leadCard.contract?.amountConfirmed)
         assertNull(leadCard.lastContactedDate)
 
-        val hanulCard = board.cards.single { it.id == hanul && it.targetType == SalesTimelineNoteTargetType.CUSTOMER }
-        assertNull(hanulCard.leadStage)
+        val hanulCard = board.cards.single { it.id == hanul }
+        assertEquals(SalesLeadKind.CUSTOMER, hanulCard.kind)
+        assertEquals(notStarted, hanulCard.stage.id)
+        assertNull(hanulCard.source)
         assertEquals(admin, hanulCard.manager?.userId)
         assertEquals(1, hanulCard.recordCount)
         assertEquals(today.plusDays(2), hanulCard.lastContactedDate)
@@ -139,7 +156,7 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
         assertEquals(today.minusDays(10) to today.plusDays(20), contract.startDate to contract.endDate)
         assertEquals(2 to 1, contract.productCount to contract.endedProductCount)
 
-        val yujinCard = board.cards.single { it.id == yujin && it.targetType == SalesTimelineNoteTargetType.CUSTOMER }
+        val yujinCard = board.cards.single { it.id == yujin }
         assertEquals(today, yujinCard.stageEnteredDate)
         assertEquals(SalesTimelineNoteType.STAGE_CHANGE, yujinCard.latestNote?.type)
     }
@@ -148,9 +165,9 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
     fun `다가올 예정이 없으면 가장 최근에 지난 예정을 기한 지남으로 준다`() {
         // given
         val admin = adminMember()
-        val hanul = customerService.createCustomer(customerFields("클래스101", "김하늘"))
-        note(SalesTimelineNoteTargetType.CUSTOMER, hanul, admin, SalesTimelineNoteType.SCHEDULED, today.minusDays(5), "오래된 예정")
-        note(SalesTimelineNoteTargetType.CUSTOMER, hanul, admin, SalesTimelineNoteType.SCHEDULED, today.minusDays(2), "지난 예정")
+        val hanul = salesLeadService.createSalesLead(fields("클래스101", "김하늘"), SalesLeadKind.CUSTOMER, null)
+        note(hanul, admin, SalesTimelineNoteType.SCHEDULED, today.minusDays(5), "오래된 예정")
+        note(hanul, admin, SalesTimelineNoteType.SCHEDULED, today.minusDays(2), "지난 예정")
 
         // when
         val card = service.getBoard(AdminSalesBoardSearchCondition()).cards.single()
@@ -161,21 +178,27 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
     }
 
     @Test
-    fun `필터는 칸·종류·컨택 채널·담당자·검색어·분기로 거른다`() {
+    fun `필터는 칸·구분·컨택 채널·담당자·검색어·분기로 거른다`() {
         // given
         val admin = adminMember()
-        val lead = salesLeadService.createSalesLead(leadFields("와디즈", "이하늘", source = SalesLeadSource.COLD_CALL), SalesLeadStage.DISCOVERED)
-        val hanul = customerService.createCustomer(
-            customerFields("클래스101", "김하늘", source = CustomerSource.LINKEDIN_DM, managerUserId = admin),
+        val coldCall = option("SOURCE", "콜드콜", 0)
+        val linkedInDm = option("SOURCE", "링크드인 DM", 1)
+        val lead = salesLeadService.createSalesLead(fields("와디즈", "이하늘", sourceOptionId = coldCall), SalesLeadKind.LEAD, null)
+        val hanul = salesLeadService.createSalesLead(
+            fields("클래스101", "김하늘", sourceOptionId = linkedInDm, managerUserId = admin),
+            SalesLeadKind.CUSTOMER,
+            null,
         )
-        val yujin = customerService.createCustomer(customerFields("리프마케팅", "최유진"))
-        customerService.changeStage(yujin, admin, CustomerStage.IN_BUSINESS, null)
-        note(SalesTimelineNoteTargetType.CUSTOMER, yujin, admin, SalesTimelineNoteType.SCHEDULED, LocalDate.of(2099, 2, 1), "재계약")
+        val yujin = salesLeadService.createSalesLead(fields("리프마케팅", "최유진"), SalesLeadKind.CUSTOMER, meeting)
+        note(yujin, admin, SalesTimelineNoteType.SCHEDULED, LocalDate.of(2099, 2, 1), "재계약")
 
         // when & then
-        assertEquals(listOf(yujin), ids(AdminSalesBoardSearchCondition(stage = CustomerStage.IN_BUSINESS)))
-        assertEquals(listOf(lead), ids(AdminSalesBoardSearchCondition(targetType = SalesTimelineNoteTargetType.SALES_LEAD)))
-        assertEquals(listOf(lead), ids(AdminSalesBoardSearchCondition(source = CustomerSource.COLD_CALL)))
+        assertEquals(listOf(yujin), ids(AdminSalesBoardSearchCondition(stageOptionId = meeting)))
+        assertEquals(listOf(lead), ids(AdminSalesBoardSearchCondition(kind = SalesLeadKind.LEAD)))
+        assertEquals(setOf(hanul, yujin), ids(AdminSalesBoardSearchCondition(kind = SalesLeadKind.CUSTOMER)).toSet())
+        assertEquals(listOf(lead), ids(AdminSalesBoardSearchCondition(sourceOptionId = coldCall)))
+        assertEquals(listOf(hanul), ids(AdminSalesBoardSearchCondition(sourceOptionId = linkedInDm, kind = SalesLeadKind.CUSTOMER)))
+        assertEquals(emptyList<Long>(), ids(AdminSalesBoardSearchCondition(sourceOptionId = 999_999L)))
         assertEquals(listOf(hanul), ids(AdminSalesBoardSearchCondition(managerUserId = admin)))
         assertEquals(setOf(lead, hanul), ids(AdminSalesBoardSearchCondition(keyword = "하늘")).toSet())
         assertEquals(listOf(yujin), ids(AdminSalesBoardSearchCondition(keyword = "리프")))
@@ -185,65 +208,58 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
     }
 
     @Test
-    fun `고객사 카드를 옮기면 단계를 바꾸고 상태변경 메모를 남기며 같은 칸이면 그대로다`() {
+    fun `리드 카드를 옮기면 단계만 바뀌고 구분은 리드로 남으며 옵션 이름으로 상태변경 메모가 남고, 같은 칸이면 그대로다`() {
         // given
         val admin = adminMember()
-        val hanul = customerService.createCustomer(customerFields("클래스101", "김하늘"))
+        val lead = salesLeadService.createSalesLead(fields("와디즈", "이도윤"), SalesLeadKind.LEAD, contacted)
+        note(lead, admin, SalesTimelineNoteType.RECORD, today.minusDays(1), "콜드메일 회신")
 
         // when
-        val key = service.moveCard(SalesTimelineNoteTargetType.CUSTOMER, hanul, admin, CustomerStage.AWAITING_CONTRACT, "계약서 보냄")
-        service.moveCard(SalesTimelineNoteTargetType.CUSTOMER, hanul, admin, CustomerStage.AWAITING_CONTRACT, null)
+        service.moveCard(lead, admin, meeting, "미팅 잡음")
+        service.moveCard(lead, admin, meeting, null)
 
         // then
-        assertEquals(AdminSalesBoardCardKey(SalesTimelineNoteTargetType.CUSTOMER, hanul), key)
-        val card = service.getCard(key.targetType, key.id)
-        assertEquals(CustomerStage.AWAITING_CONTRACT, card.stage)
-        assertEquals("계약서 보냄", card.latestNote?.content)
-        val notes = customerService.getCustomer(hanul).timelineNotes
-        assertEquals(1, notes.size)
-        assertEquals("CONTACT_STARTED" to "AWAITING_CONTRACT", notes.single().fromStage to notes.single().toStage)
+        val card = service.getCard(lead)
+        assertEquals(SalesLeadKind.LEAD, card.kind)
+        assertEquals(AdminSalesOptionRefResult(meeting, "미팅·제안"), card.stage)
+        assertEquals(today, card.stageEnteredDate)
+        assertEquals(1, card.recordCount)
+        assertEquals("미팅 잡음", card.latestNote?.content)
+        val notes = salesLeadService.getSalesLead(lead).timelineNotes.filter { it.type == SalesTimelineNoteType.STAGE_CHANGE }
+        assertEquals(listOf("컨택" to "미팅·제안"), notes.map { it.fromStage to it.toStage })
+        assertEquals(listOf(lead), service.getBoard(AdminSalesBoardSearchCondition()).cards.map { it.id })
     }
 
     @Test
-    fun `리드 카드를 컨택 시작 칸에 두면 그대로고, 다른 칸으로 옮기면 고객사로 보내 그 단계로 바꾼다`() {
+    fun `고객사 카드도 같은 규칙으로 옮기고, 없는 단계 옵션이나 지운 행은 옮길 수 없다`() {
         // given
         val admin = adminMember()
-        val lead = salesLeadService.createSalesLead(leadFields("와디즈", "이도윤", email = "doyoon@$domain"), SalesLeadStage.CONTACTED)
-        note(SalesTimelineNoteTargetType.SALES_LEAD, lead, admin, SalesTimelineNoteType.RECORD, today.minusDays(1), "콜드메일 회신")
+        val hanul = salesLeadService.createSalesLead(fields("클래스101", "김하늘"), SalesLeadKind.CUSTOMER, null)
 
         // when
-        val stay = service.moveCard(SalesTimelineNoteTargetType.SALES_LEAD, lead, admin, CustomerStage.CONTACT_STARTED, null)
-        val moved = service.moveCard(SalesTimelineNoteTargetType.SALES_LEAD, lead, admin, CustomerStage.IN_DISCUSSION, "미팅 잡음")
+        service.moveCard(hanul, admin, contacted, "계약서 보냄")
+        val unavailable = assertThrows(InvalidValueException::class.java) { service.moveCard(hanul, admin, 999_999, null) }
+        salesLeadService.deleteSalesLead(hanul)
+        val missing = assertThrows(EntityNotFoundException::class.java) { service.moveCard(hanul, admin, meeting, null) }
 
         // then
-        assertEquals(AdminSalesBoardCardKey(SalesTimelineNoteTargetType.SALES_LEAD, lead), stay)
-        assertEquals(SalesTimelineNoteTargetType.CUSTOMER, moved.targetType)
-        val board = service.getBoard(AdminSalesBoardSearchCondition())
-        val card = board.cards.single()
-        assertEquals(moved.id, card.id)
-        assertEquals(SalesTimelineNoteTargetType.CUSTOMER, card.targetType)
-        assertEquals(CustomerStage.IN_DISCUSSION, card.stage)
-        assertNull(card.leadStage)
-        assertEquals(today, card.stageEnteredDate)
-        assertEquals(1, card.recordCount)
-        val missing = assertThrows(EntityNotFoundException::class.java) {
-            service.moveCard(SalesTimelineNoteTargetType.SALES_LEAD, lead, admin, CustomerStage.CONTACT_STARTED, null)
-        }
+        assertEquals(SalesOptionErrorCode.SALES_OPTION_UNAVAILABLE, unavailable.errorCode)
         assertEquals(SalesLeadErrorCode.SALES_LEAD_NOT_FOUND, missing.errorCode)
+        assertEquals(0, service.getBoard(AdminSalesBoardSearchCondition()).total)
     }
 
     @Test
     fun `캘린더는 기간 안의 예정·상태변경 메모와 기간과 겹치는 광고 기간을 준다`() {
         // given
         val admin = adminMember()
-        val hanul = customerService.createCustomer(customerFields("클래스101", "김하늘", email = "hanul@$domain"))
+        val hanul = salesLeadService.createSalesLead(fields("클래스101", "김하늘", email = "hanul@$domain"), SalesLeadKind.CUSTOMER, null)
         val from = today.minusDays(7)
         val to = today.plusDays(7)
-        note(SalesTimelineNoteTargetType.CUSTOMER, hanul, admin, SalesTimelineNoteType.SCHEDULED, today.minusDays(1), "지난 예정")
-        note(SalesTimelineNoteTargetType.CUSTOMER, hanul, admin, SalesTimelineNoteType.SCHEDULED, today.plusDays(3), "미팅")
-        note(SalesTimelineNoteTargetType.CUSTOMER, hanul, admin, SalesTimelineNoteType.SCHEDULED, today.plusDays(30), "기간 밖")
-        note(SalesTimelineNoteTargetType.CUSTOMER, hanul, admin, SalesTimelineNoteType.RECORD, today.minusDays(2), "기록은 빠짐")
-        customerService.changeStage(hanul, admin, CustomerStage.IN_BUSINESS, null)
+        note(hanul, admin, SalesTimelineNoteType.SCHEDULED, today.minusDays(1), "지난 예정")
+        note(hanul, admin, SalesTimelineNoteType.SCHEDULED, today.plusDays(3), "미팅")
+        note(hanul, admin, SalesTimelineNoteType.SCHEDULED, today.plusDays(30), "기간 밖")
+        note(hanul, admin, SalesTimelineNoteType.RECORD, today.minusDays(2), "기록은 빠짐")
+        salesLeadService.changeStage(hanul, admin, meeting, null)
         val contractId = contract("hanul@$domain", AdvertisementContractStatus.APPROVED, title = "중랑 광고")
         addProduct(contractId, today.minusDays(30), today.minusDays(8))
         addProduct(contractId, today.minusDays(10), today.minusDays(7))
@@ -258,13 +274,16 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
         assertEquals(listOf("지난 예정", null, "미팅"), calendar.notes.map { it.content })
         assertEquals(listOf(true, false, false), calendar.notes.map { it.overdue })
         assertEquals(SalesTimelineNoteType.STAGE_CHANGE, calendar.notes[1].type)
-        assertTrue(calendar.notes.all { it.card.id == hanul && it.card.stage == CustomerStage.IN_BUSINESS })
+        assertEquals("시작 전" to "미팅·제안", calendar.notes[1].fromStage to calendar.notes[1].toStage)
+        val ref = AdminSalesBoardCardRefResult(hanul, SalesLeadKind.CUSTOMER, "클래스101", "김하늘", AdminSalesOptionRefResult(meeting, "미팅·제안"))
+        assertTrue(calendar.notes.all { it.card == ref })
         assertEquals(
             listOf(today.minusDays(10) to today.minusDays(7), today.plusDays(7) to today.plusDays(40)),
             calendar.advertisementPeriods.map { it.startDate to it.endDate },
         )
-        assertTrue(calendar.advertisementPeriods.all { it.recruitmentTitle == "중랑 광고" })
+        assertTrue(calendar.advertisementPeriods.all { it.recruitmentTitle == "중랑 광고" && it.card == ref })
         assertFalse(service.getCalendar(from, to, AdminSalesBoardSearchCondition(keyword = "없는회사")).notes.isNotEmpty())
+        assertTrue(service.getCalendar(from, to, AdminSalesBoardSearchCondition(kind = SalesLeadKind.LEAD)).notes.isEmpty())
     }
 
     @Test
@@ -283,14 +302,25 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
 
     private fun ids(condition: AdminSalesBoardSearchCondition): List<Long> = service.getBoard(condition).cards.map { it.id }
 
-    private fun note(
-        targetType: SalesTimelineNoteTargetType,
-        targetId: Long,
-        admin: Long,
-        type: SalesTimelineNoteType,
-        date: LocalDate,
-        content: String,
-    ) = noteService.createNote(targetType, targetId, admin, AdminSalesTimelineNoteCommand(type, date, emptySet(), content))
+    private fun note(salesLeadId: Long, admin: Long, type: SalesTimelineNoteType, date: LocalDate, content: String) =
+        noteService.createNote(salesLeadId, admin, AdminSalesTimelineNoteCommand(type, date, emptySet(), content))
+
+    /** 세일즈 옵션은 시작 값 SQL로 들어가므로 테스트도 SQL로 넣는다. 고정 첫 단계는 API로 만들 수 없다. */
+    private fun stageOption(name: String, sortOrder: Int, fixedFirst: Boolean = false): Long =
+        option("STAGE", name, sortOrder, fixedFirst)
+
+    /** 세일즈 옵션은 시작 값 SQL로 들어가므로 테스트도 SQL로 넣는다. */
+    private fun option(kind: String, name: String, sortOrder: Int, fixedFirst: Boolean = false): Long {
+        jdbcTemplate.update(
+            "insert into sales_option (kind, name, sort_order, fixed_first, created_at, updated_at) " +
+                "values (?, ?, ?, ?, current_timestamp, current_timestamp)",
+            kind,
+            name,
+            sortOrder,
+            fixedFirst,
+        )
+        return checkNotNull(jdbcTemplate.queryForObject("select max(id) from sales_option", Long::class.java))
+    }
 
     private fun contract(
         email: String,
@@ -341,39 +371,24 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
         return userId
     }
 
-    private fun leadFields(
+    private fun fields(
         companyName: String,
         name: String,
         email: String? = null,
-        source: SalesLeadSource? = SalesLeadSource.COLD_EMAIL,
+        sourceOptionId: Long? = null,
+        managerUserId: Long? = null,
     ): SalesLeadFieldsDto = SalesLeadFieldsDto(
         companyName = companyName,
         name = name,
         title = null,
-        contactChannel = email?.let { SalesLeadContactChannel.EMAIL },
-        contact = email,
-        source = source,
+        contactChannelOptionId = null,
+        contact = null,
+        email = email,
+        phone = null,
+        sourceOptionId = sourceOptionId,
         category = null,
         websiteUrl = null,
         businessNumber = null,
-        managerUserId = null,
-        memo = null,
-    )
-
-    private fun customerFields(
-        companyName: String,
-        name: String,
-        email: String? = null,
-        source: CustomerSource? = null,
-        managerUserId: Long? = null,
-    ): CustomerFieldsDto = CustomerFieldsDto(
-        companyName = companyName,
-        name = name,
-        title = null,
-        email = email,
-        phone = null,
-        source = source,
-        category = null,
         managerUserId = managerUserId,
         memo = null,
     )

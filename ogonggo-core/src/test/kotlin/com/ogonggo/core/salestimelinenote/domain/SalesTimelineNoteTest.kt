@@ -16,50 +16,47 @@ class SalesTimelineNoteTest {
         assertThrows(IllegalArgumentException::class.java) { note(SalesTimelineNoteType.SCHEDULED, content = " ") }
         assertThrows(IllegalArgumentException::class.java) { note(SalesTimelineNoteType.RECORD, stages = "A" to "B") }
         assertThrows(IllegalArgumentException::class.java) { note(SalesTimelineNoteType.STAGE_CHANGE, content = null) }
-        assertNull(note(SalesTimelineNoteType.STAGE_CHANGE, content = null, stages = "DISCOVERED" to "CONTACTED").content)
+        assertNull(note(SalesTimelineNoteType.STAGE_CHANGE, content = null, stages = "시작 전" to "컨택").content)
+    }
+
+    @Test
+    fun `메모 채널 옵션 식별자는 양수여야 한다`() {
+        // given
+        val note = note(SalesTimelineNoteType.RECORD, channelOptionIds = setOf(PHONE))
+
+        // when & then
+        assertThrows(IllegalArgumentException::class.java) { note(SalesTimelineNoteType.RECORD, channelOptionIds = setOf(0L)) }
+        assertThrows(IllegalArgumentException::class.java) { note.replace(LocalDate.of(2025, 11, 25), setOf(EMAIL, -1L), "메일") }
+        assertEquals(setOf(PHONE), note.channelOptionIds)
     }
 
     @Test
     fun `고치면 날짜·채널·내용을 통째로 바꾸고, 지운 메모는 고칠 수 없으며 삭제 일시는 처음 것을 지킨다`() {
         // given
-        val note = note(SalesTimelineNoteType.RECORD, channels = setOf(SalesTimelineNoteChannel.PHONE))
+        val note = note(SalesTimelineNoteType.RECORD, channelOptionIds = setOf(PHONE))
 
         // when
-        note.replace(LocalDate.of(2025, 11, 25), setOf(SalesTimelineNoteChannel.EMAIL), "메일 보냄")
+        note.replace(LocalDate.of(2025, 11, 25), setOf(EMAIL), "메일 보냄")
         note.delete(FIRST_DELETED_AT)
         note.delete(FIRST_DELETED_AT.plusDays(1))
 
         // then
         assertEquals(LocalDate.of(2025, 11, 25), note.noteDate)
-        assertEquals(setOf(SalesTimelineNoteChannel.EMAIL), note.channels)
+        assertEquals(setOf(EMAIL), note.channelOptionIds)
         assertEquals(FIRST_DELETED_AT, note.deletedAt)
         assertThrows(IllegalStateException::class.java) { note.replace(LocalDate.of(2025, 11, 26), emptySet(), "다시") }
-    }
-
-    @Test
-    fun `고객사로 옮기면 대상만 바뀐다`() {
-        // given
-        val note = note(SalesTimelineNoteType.RECORD)
-
-        // when
-        note.moveTo(SalesTimelineNoteTargetType.CUSTOMER, 9L)
-
-        // then
-        assertEquals(SalesTimelineNoteTargetType.CUSTOMER to 9L, note.targetType to note.targetId)
-        assertEquals("통화", note.content)
     }
 
     private fun note(
         type: SalesTimelineNoteType,
         content: String? = "통화",
         stages: Pair<String, String>? = null,
-        channels: Set<SalesTimelineNoteChannel> = emptySet(),
+        channelOptionIds: Set<Long> = emptySet(),
     ) = SalesTimelineNote(
-        targetType = SalesTimelineNoteTargetType.SALES_LEAD,
         targetId = 1L,
         noteType = type,
         noteDate = LocalDate.of(2025, 11, 20),
-        channels = channels,
+        channelOptionIds = channelOptionIds,
         content = content,
         fromStage = stages?.first,
         toStage = stages?.second,
@@ -67,6 +64,8 @@ class SalesTimelineNoteTest {
     )
 
     private companion object {
+        const val PHONE = 11L
+        const val EMAIL = 12L
         val FIRST_DELETED_AT: LocalDateTime = LocalDateTime.of(2026, 12, 5, 10, 0)
     }
 }

@@ -2,7 +2,7 @@
 
 - 상태: Accepted
 - 결정일: 2026-08-27
-- 최종 변경일: 2026-11-30
+- 최종 변경일: 2026-12-07
 - 적용 범위: `ogonggo-api-user`, `ogonggo-api-admin`
 - 예상 독자: 사용자·관리자 API를 개발하거나 연동하는 팀원
 - 리뷰 상태: 팀 리뷰 필요
@@ -275,15 +275,15 @@ PATCH /api/v1/admin/feature-flags/{key}        관리자 콘솔 켜기·끄기
 ### 영업 리드
 
 ```text
-GET    /api/v1/admin/sales-leads                                   목록
+GET    /api/v1/admin/sales-leads                                   목록(리드·고객사, 구분으로 거름)
+GET    /api/v1/admin/sales-leads/filter-counts                     필터 칩 숫자(가입·진행 중 딜·회원 후보)
 GET    /api/v1/admin/sales-leads/stage-counts                      단계 탭 숫자
-GET    /api/v1/admin/sales-leads/member-candidate-counts           오공고 회원 후보 배너 숫자
-GET    /api/v1/admin/sales-leads/{salesLeadId}                     세일즈 상세(타임라인 메모·광고 계약 포함)
+GET    /api/v1/admin/sales-leads/{salesLeadId}                     세일즈 상세(타임라인 메모·광고 계약·같은 회사 포함)
 POST   /api/v1/admin/sales-leads                                   추가
-PUT    /api/v1/admin/sales-leads/{salesLeadId}                     수정(단계 빼고)
+PUT    /api/v1/admin/sales-leads/{salesLeadId}                     수정(단계·구분 빼고)
 DELETE /api/v1/admin/sales-leads/{salesLeadId}                     삭제
 PATCH  /api/v1/admin/sales-leads/{salesLeadId}/stage               단계 변경(상태변경 메모를 남김)
-POST   /api/v1/admin/sales-leads/{salesLeadId}/customer-conversion 고객사로 보내기
+PATCH  /api/v1/admin/sales-leads/{salesLeadId}/kind                구분 바꾸기(리드 ↔ 고객사, 기록 메모를 남김)
 POST   /api/v1/admin/sales-leads/{salesLeadId}/timeline-notes      타임라인 메모 추가
 PUT    /api/v1/admin/sales-leads/{salesLeadId}/timeline-notes/{noteId}  타임라인 메모 수정
 DELETE /api/v1/admin/sales-leads/{salesLeadId}/timeline-notes/{noteId}  타임라인 메모 삭제
@@ -293,74 +293,69 @@ POST   /api/v1/admin/sales-leads/{salesLeadId}/member-candidate-dismissals  오�
 POST   /api/v1/admin/sales-leads/csv-import                        CSV 업로드(multipart `file`)
 ```
 
-- 결정일: 2026-11-30 (LC-3686) / 리뷰 상태: 팀 리뷰 필요
-- 운영자가 영업 대상 담당자를 관리하는 관리자 콘솔 기능입니다. 리드 하나가 담당자 한 명이며 회사는 글자로만 둡니다. 리드를 고객사로 보낼 수 있습니다(2026-12-05, LC-3704). 처음(LC-3686)에는 고객사와 연관을 두지 않았지만, 세일즈 상세 모달이 리드와 고객사에 같이 쓰이고 리드에서 고객사로 넘어가는 흐름이 정해져 바꿨습니다.
-- 오공고 기업 회원과는 브릿지 테이블 `sales_lead_member_link`로만 잇습니다(2026-12-01 추가). 자동으로 잇지 않고 운영자가 후보를 확인해 연결합니다. 연결은 리드당 하나이며 `PUT .../member-link`가 `{ "userId": 7 }`로 연결하거나 다른 회원으로 바꿉니다. 리드 하나에 연결이 하나뿐인 단일 리소스라 PUT이고, 반복해도 결과가 같습니다. `DELETE`는 연결이 없어도 200입니다. 후보 카드의 "아님"은 그 리드의 후보에서 회원을 빼는 명령이라 `POST .../member-candidate-dismissals`가 200과 리드 상세를 돌려줍니다(3절의 상태 전이 명령). 회원이 없거나 기업 회원이 아니면 회원 상세처럼 404 `USER_NOT_FOUND`입니다. 직접 검색은 새 경로 없이 기업 회원 목록 `GET /api/v1/admin/company-members?keyword=`를 씁니다.
-- 후보는 저장하지 않고 조회할 때 탈퇴하지 않은 기업 회원 전체와 견줘 셉니다. 이메일(로그인·수신 이메일과 같음), 이름·회사(담당자 이름과 법인 표기를 뺀 회사명이 같음), 같은 회사 이메일 도메인(무료 메일 제외)이면 사람 후보, 사업자등록번호(숫자만)만 같으면 회사 후보입니다. 회사 테이블이 없어 회사 후보는 저장하지 않고, 운영자가 그중 담당자를 골라 사람 연결을 합니다. 기업 회원이 적어(2026-12 기준 25명) 메모리에서 견줍니다.
-- 수정은 PUT으로 리드 정보를 통째로 바꿉니다. 수정 폼이 모든 칸을 함께 저장하고 선택지 칸도 비울 수 있어야 해서 3절의 PUT 조건(전체 교체가 실제로 필요할 때)에 해당합니다. 담당 관리자(`managerUserId`)는 관리자 회원이어야 하며 아니면 400 `BAD_REQUEST`(`[managerUserId]`)입니다.
-- 단계는 PUT에서 빼고 `PATCH .../stage`(`{ "stage": "MEETING", "content": "..." }`)로만 바꿉니다(2026-12-05). 단계가 바뀌면 오늘 날짜의 상태변경 메모를 함께 남겨야 해서 필드 교체가 아니라 부수 효과가 있는 명령입니다. 단계 사이 전이 규칙은 없어 어느 단계로든 바꿀 수 있고, 같은 단계로 보내면 메모 없이 200입니다. 응답은 200과 리드 상세입니다.
-- 추가는 회사명·담당자 이름·단계가 필수이고, 수정은 CSV로 만든 회사만 있는 리드를 고칠 수 있게 이름을 비울 수 있습니다. 추가는 같은 연락처의 리드가 있어도 막지 않습니다. 추가할 때의 단계는 상태변경 메모를 남기지 않습니다.
-- 고객사로 보내기(`POST .../customer-conversion`)는 리드 값으로 고객사를 새로 만들고 타임라인 메모와 회원 연결을 그 고객사로 옮깁니다. 201과 새 고객사 상세를 돌려줍니다. 고객사는 컨택 시작 단계에서 출발합니다. 연락처는 채널이 이메일이면 이메일 칸으로, 전화면 전화 칸으로 옮기고, 고객사에 칸이 없는 연락처·웹사이트·사업자등록번호는 메모 끝에 한 줄씩 붙입니다. 같은 사람이 이미 고객사에 있어도 합치지 않습니다. 보낸 리드는 `customer_id`를 갖고 리드 목록·단계 숫자·후보에서 빠지며 리드 경로로는 404 `SALES_LEAD_NOT_FOUND`입니다. CSV 중복 연락처 검사에는 남습니다.
+- 결정일: 2026-11-30 (LC-3686), 리드·고객사 통합 2026-12-07 (LC-3705) / 리뷰 상태: 팀 리뷰 필요
+- 운영자가 영업 대상과 거래 고객사의 담당자를 관리하는 관리자 콘솔 기능입니다. 한 행이 담당자 한 명이며 회사는 글자로만 둡니다. 리드와 고객사는 한 테이블(`sales_lead`)이고 구분(`kind`: `LEAD`·`CUSTOMER`)으로 나눕니다. 2026-12-07 전에는 고객사가 따로 테이블과 API 를 가졌고(LC-3685) 리드를 고객사로 보내면 같은 사람을 고객사에 한 번 더 저장했습니다. 단계를 한 벌로 합치고 칸반을 한 판으로 그리면서 둘을 나눌 이유가 없어져 합쳤습니다. 고객사 id 는 마이그레이션에서 바뀌었습니다(보낸 고객사는 그 리드 id, 나머지는 새 id).
+- 목록은 조건 `kind`, `stageOptionId`, `keyword`, `managerUserId`, `memberStatus`, `joined`, `hasActiveDeal`을 받고, 필터 칩과 단계 탭은 같은 조건 위에서 셉니다. 필터 칩은 칩 자체의 조건(`memberStatus`·`joined`·`hasActiveDeal`)을, 단계 탭은 `stageOptionId`를 받지 않습니다. 가입 여부와 진행 중 딜은 저장하지 않는 계산 값이라 이 조건이 있으면 조건에 맞는 행을 메모리에서 먼저 고른 뒤 SQL로 쪽을 나눕니다. 수백 건 기준으로 충분하다고 보았습니다.
+- 오공고 기업 회원과는 브릿지 테이블 `sales_lead_member_link`로만 잇습니다(2026-12-01 추가). 자동으로 잇지 않고 운영자가 후보를 확인해 연결합니다. 연결은 행마다 하나이며 `PUT .../member-link`가 `{ "userId": 7 }`로 연결하거나 다른 회원으로 바꿉니다. 행 하나에 연결이 하나뿐인 단일 리소스라 PUT이고, 반복해도 결과가 같습니다. `DELETE`는 연결이 없어도 200입니다. 후보 카드의 "아님"은 그 행의 후보에서 회원을 빼는 명령이라 `POST .../member-candidate-dismissals`가 200과 상세를 돌려줍니다(3절의 상태 전이 명령). 회원이 없거나 기업 회원이 아니면 회원 상세처럼 404 `USER_NOT_FOUND`입니다. 직접 검색은 새 경로 없이 기업 회원 목록 `GET /api/v1/admin/company-members?keyword=`를 씁니다. 리드·고객사 모두 같습니다.
+- 후보는 저장하지 않고 조회할 때 탈퇴하지 않은 기업 회원 전체와 견줘 셉니다. 이메일(이메일 칸과 로그인·수신 이메일이 같음), 이름·회사(담당자 이름과 법인 표기를 뺀 회사명이 같음), 같은 회사 이메일 도메인(무료 메일 제외)이면 사람 후보, 사업자등록번호(숫자만)만 같으면 회사 후보입니다. 회사 테이블이 없어 회사 후보는 저장하지 않고, 운영자가 그중 담당자를 골라 사람 연결을 합니다. 기업 회원이 적어(2026-12 기준 25명) 메모리에서 견줍니다.
+- 수정은 PUT으로 정보를 통째로 바꿉니다. 수정 폼이 모든 칸을 함께 저장하고 선택지 칸도 비울 수 있어야 해서 3절의 PUT 조건(전체 교체가 실제로 필요할 때)에 해당합니다. 담당 관리자(`managerUserId`)는 관리자 회원이어야 하며 아니면 400 `BAD_REQUEST`(`[managerUserId]`)입니다.
+- 단계와 구분은 PUT에서 빼고 명령으로만 바꿉니다. 바뀔 때 오늘 날짜의 메모를 함께 남겨야 해서 필드 교체가 아니라 부수 효과가 있는 명령입니다.
+  - 단계 변경 `PATCH .../stage`(`{ "stageOptionId": 3, "content": "..." }`)는 [세일즈 옵션](#세일즈-옵션)의 단계 id 를 받습니다. 없거나 지웠거나 다른 종류의 옵션이면 400 `SALES_OPTION_UNAVAILABLE`입니다. 단계 사이 전이 규칙은 없어 어느 단계로든 바꿀 수 있고, 같은 단계로 보내면 메모 없이 200입니다. 바뀌면 이전·이후 단계의 그때 이름을 글자로 담은 상태변경 메모를 남깁니다. 응답은 200과 상세입니다.
+  - 구분 바꾸기 `PATCH .../kind`(`{ "kind": "CUSTOMER" }`)는 같은 행의 구분만 바꿉니다. 메모·회원 연결·단계는 그대로입니다. 리드에서 고객사로, 고객사에서 리드로 둘 다 됩니다. 같은 구분이면 아무것도 하지 않고, 바뀌면 오늘 날짜의 기록 메모(`고객사로 바꿈`·`리드로 되돌림`)를 남깁니다. 응답은 200과 상세입니다. 리드·고객사 양쪽이 규칙이 같아 4절의 명령을 둘로 나누지 않고 단계 변경과 같은 모양으로 두었습니다. 2026-12-05(LC-3704)에 둔 고객사로 보내기(새 고객사를 만들고 메모·연결을 옮김)를 대신합니다.
+- 추가는 회사명이 필수이고 구분(`kind`)을 비우면 리드, 단계(`stageOptionId`)를 비우면 고정 첫 단계(`시작 전`)입니다. 수정은 CSV로 만든 회사만 있는 행을 고칠 수 있게 이름을 비울 수 있습니다. 추가는 같은 연락처·이메일의 행이 있어도 막지 않습니다. 추가할 때의 단계는 상태변경 메모를 남기지 않습니다.
+- 출처와 연락 수단은 [세일즈 옵션](#세일즈-옵션) id(`sourceOptionId`, `contactChannelOptionId`)로 받고 비울 수 있습니다. 고를 수 없는 옵션이면 400 `SALES_OPTION_UNAVAILABLE`입니다. 이메일(`email`)과 전화(`phone`)는 각 칸에 두고, 그 밖의 연락처(링크드인 등)는 `contact`에 둡니다. 2026-12-07 마이그레이션에서 연락 수단이 이메일·전화인 리드의 `contact`를 각 칸으로 옮겼습니다.
 - 타임라인 메모는 아래 [세일즈 타임라인 메모](#세일즈-타임라인-메모)를 따릅니다.
-- CSV 업로드는 정해진 양식만 받습니다. 한 행이라도 잘못되면 아무것도 넣지 않고 400 `BAD_REQUEST`의 message에 `[file] 3행 연락 채널: ...`처럼 모든 문제를 담습니다(앞 50건, 나머지는 건수만). 가져오기 내역과 되돌리기가 없어 일부만 들어가는 일을 막기 위해서입니다. 연락처가 같은 리드(대소문자 무시)가 이미 있거나 파일 앞 행과 같으면 그 행은 건너뜁니다. 리드 여러 건을 만들지만 하나를 가리킬 식별자가 없어 201이 아니라 200과 `{ createdCount, skippedCount }`로 응답합니다. 양식은 [API 성공 응답의 영업 리드](api-response.md#영업-리드)에 있습니다.
+- CSV 업로드는 정해진 양식만 받습니다. 한 행이라도 잘못되면 아무것도 넣지 않고 400 `BAD_REQUEST`의 message에 `[file] 3행 단계: ...`처럼 모든 문제를 담습니다(앞 50건, 나머지는 건수만). 가져오기 내역과 되돌리기가 없어 일부만 들어가는 일을 막기 위해서입니다. 연락처나 이메일이 같은 행(대소문자 무시)이 이미 있거나 파일 앞 행과 같으면 그 행은 건너뜁니다. 여러 건을 만들지만 하나를 가리킬 식별자가 없어 201이 아니라 200과 `{ createdCount, skippedCount }`로 응답합니다. 양식은 [API 성공 응답의 영업 리드](api-response.md#영업-리드)에 있습니다.
 - 업로드 파일 크기는 관리자 API의 multipart 기본 한도(1MB)를 따르며 넘으면 400 `BAD_REQUEST`입니다. 2,000행을 넣기에 충분하다고 보았습니다.
-
-### 고객사
-
-```text
-GET    /api/v1/admin/customers                                     목록(검색 포함)
-GET    /api/v1/admin/customers/filter-counts                       필터 칩 숫자
-GET    /api/v1/admin/customers/{customerId}                        상세
-POST   /api/v1/admin/customers                                     추가(같은 회사 사람 추가 포함)
-PUT    /api/v1/admin/customers/{customerId}                        수정(고정 메모 포함)
-DELETE /api/v1/admin/customers/{customerId}                        삭제
-PUT    /api/v1/admin/customers/{customerId}/member-link            오공고 회원 연결
-DELETE /api/v1/admin/customers/{customerId}/member-link            오공고 회원 연결 끊기
-PATCH  /api/v1/admin/customers/{customerId}/stage                  단계 변경(상태변경 메모를 남김)
-POST   /api/v1/admin/customers/{customerId}/timeline-notes         타임라인 메모 추가
-PUT    /api/v1/admin/customers/{customerId}/timeline-notes/{noteId}  타임라인 메모 수정
-DELETE /api/v1/admin/customers/{customerId}/timeline-notes/{noteId}  타임라인 메모 삭제
-```
-
-- 결정일: 2026-12-01 (LC-3685) / 리뷰 상태: 팀 리뷰 필요
-- 운영자가 거래하는 고객사 담당자를 관리하는 관리자 콘솔 기능입니다. 한 행이 담당자 한 명이고 회사는 글자로만 둡니다. 목록은 등록 역순만 지원합니다. 영업 리드에서 보낸 고객사도 따로 표시하지 않고 같은 고객사입니다(2026-12-05, LC-3704).
-- 고객사 단계(`CustomerStage`: 컨택 시작·논의 중·계약 대기·비즈니스 진행 중·광고 완료·정산 완료)는 리드 단계와 따로입니다. 새 고객사는 컨택 시작이고, 단계는 PUT이 아니라 `PATCH .../stage`로만 바꾸며 리드와 같이 상태변경 메모를 남깁니다. 전이 규칙은 없습니다.
-- 검색은 새 경로 없이 목록의 `keyword`로, 같은 회사 사람 추가는 회사명을 채운 `POST`로 합니다. 같은 회사 담당자는 상세의 `sameCompanyCustomers`로 줍니다.
-- 수정은 리드와 같은 이유로 PUT으로 통째로 바꿉니다(3절). 담당 관리자(`managerUserId`)는 관리자 회원이어야 하며 아니면 400 `BAD_REQUEST`(`[managerUserId]`)입니다.
-- 삭제는 소프트 삭제이고 이미 삭제한 고객사여도 200입니다. 회원 연결도 함께 지웁니다.
-- 회원 연결은 담당자당 하나라 PUT이고 `{ "userId": 7 }`로 잇거나 바꿉니다. 끊기는 연결이 없어도 200입니다. 회원이 없거나 기업 회원이 아니면 404 `USER_NOT_FOUND`입니다. 리드와 달리 후보 아님은 두지 않습니다.
-- 오공고 가입·진행 중 딜·누적 거래액은 저장하지 않고 조회할 때 셉니다. 회사명은 법인 표기·공백을 빼고 견줘야 해 SQL로 거르지 않고, 삭제되지 않은 고객사를 전부 읽어 메모리에서 거르고 나눕니다. 고객사가 수십~수백 건이라 충분하다고 보았고, 천 건을 넘기면 정규화한 회사명 칼럼을 두는 쪽으로 바꿉니다. 응답 계약은 [API 성공 응답의 고객사](api-response.md#고객사)에 있습니다.
 
 ### 세일즈 타임라인 메모
 
 ```text
-POST   /api/v1/admin/{sales-leads|customers}/{id}/timeline-notes            추가
-PUT    /api/v1/admin/{sales-leads|customers}/{id}/timeline-notes/{noteId}   수정
-DELETE /api/v1/admin/{sales-leads|customers}/{id}/timeline-notes/{noteId}   삭제
+POST   /api/v1/admin/sales-leads/{salesLeadId}/timeline-notes            추가
+PUT    /api/v1/admin/sales-leads/{salesLeadId}/timeline-notes/{noteId}   수정
+DELETE /api/v1/admin/sales-leads/{salesLeadId}/timeline-notes/{noteId}   삭제
 ```
 
-- 결정일: 2026-12-05 (LC-3704) / 리뷰 상태: 팀 리뷰 필요
-- 리드와 고객사의 세일즈 상세 모달이 같이 쓰는 메모입니다. 테이블 하나(`sales_timeline_note`)에 대상 종류와 식별자로 붙이고, 리드를 고객사로 보내면 대상만 바꿉니다. 리드의 컨택 기록(`sales_lead_activity`)과 다음 액션을 대신합니다. 메모가 대상에 속하므로 리드·고객사 아래 컬렉션으로 둡니다.
-- 구분은 기록(`RECORD`)·예정(`SCHEDULED`)·상태변경(`STAGE_CHANGE`)입니다. 상태변경 메모는 단계 변경 API만 만들고 추가 API로 보내면 400(`[type]`)입니다. 기록·예정은 내용이 필수(`[content]`), 예정은 날짜가 필수(`[date]`)이고 기록은 날짜를 비우면 오늘입니다. 채널(`channels`)은 여러 개를 고를 수 있습니다. 작성자는 로그인한 관리자입니다.
+- 결정일: 2026-12-05 (LC-3704), 대상을 리드·고객사 행 하나로 2026-12-07 (LC-3705) / 리뷰 상태: 팀 리뷰 필요
+- 리드·고객사의 세일즈 상세 모달이 쓰는 메모입니다. 테이블 하나(`sales_timeline_note`)에 `target_id`로 리드·고객사 행(`sales_lead.id`)을 가리킵니다. 고객사가 따로 있던 동안의 고객사 메모 경로와 대상 종류 칼럼은 2026-12-07에 없앴습니다. 리드의 컨택 기록(`sales_lead_activity`)과 다음 액션을 대신합니다. 메모가 행에 속하므로 리드 아래 컬렉션으로 둡니다.
+- 구분은 기록(`RECORD`)·예정(`SCHEDULED`)·상태변경(`STAGE_CHANGE`)입니다. 상태변경 메모는 단계 변경 API만 만들고 추가 API로 보내면 400(`[type]`)입니다. 기록·예정은 내용이 필수(`[content]`), 예정은 날짜가 필수(`[date]`)이고 기록은 날짜를 비우면 오늘입니다. 채널은 메모 채널 옵션 id 목록(`channelOptionIds`)으로 여러 개를 고를 수 있고, 고를 수 없는 옵션이면 400 `SALES_OPTION_UNAVAILABLE`입니다. 작성자는 로그인한 관리자입니다.
 - 수정은 폼이 날짜·채널·내용을 함께 저장해 PUT으로 통째로 바꿉니다. 구분은 바꿀 수 없어 다른 구분을 보내면 400(`[type]`)입니다. 상태변경 메모는 내용을 비울 수 있습니다.
-- 삭제는 소프트 삭제이고 반복해도 200입니다. 상태변경 메모를 지워도 단계는 그대로입니다. 다른 대상의 메모나 지운 메모를 고치려 하면 404 `SALES_TIMELINE_NOTE_NOT_FOUND`, 없거나 보낸·지운 리드나 고객사면 그 대상의 404입니다.
+- 삭제는 소프트 삭제이고 반복해도 200입니다. 상태변경 메모를 지워도 단계는 그대로입니다. 다른 행의 메모나 지운 메모를 고치려 하면 404 `SALES_TIMELINE_NOTE_NOT_FOUND`, 없거나 지운 행이면 404 `SALES_LEAD_NOT_FOUND`입니다.
 - 마지막 컨택일은 삭제하지 않은 메모 중 가장 늦은 날짜입니다. 구분을 가리지 않아 앞으로의 예정 날짜일 수도 있습니다(2026-12-05 결정). 다음 예정은 오늘 이후(당일 포함) 가장 이른 예정 메모입니다. 둘 다 저장하지 않고 조회할 때 셉니다.
 
 ### 세일즈 보드
 
 ```text
 GET    /api/v1/admin/sales-board/cards                                  칸반·목록 카드(필터·@ 검색 포함)
-PATCH  /api/v1/admin/sales-board/cards/{targetType}/{targetId}/stage    카드 옮기기
+PATCH  /api/v1/admin/sales-board/cards/{salesLeadId}/stage              카드 옮기기
 GET    /api/v1/admin/sales-board/calendar?from=&to=                     캘린더(예정·상태변경 메모, 광고 기간)
 ```
 
-- 결정일: 2026-12-05 (LC-3684) / 리뷰 상태: 팀 리뷰 필요
-- 리드와 고객사를 한 보드에 모아 보는 관리자 콘솔 화면입니다. 카드 하나가 리드나 고객사 담당자 한 명이고(사용자 결정, 딜 단위 카드는 만들지 않음) 카드는 저장하지 않고 조회할 때 묶습니다. 칸은 고객사 단계 6개(`CustomerStage`)이고 리드는 늘 컨택 시작 칸에 두며 리드 단계는 배지로 줍니다. `targetType`은 타임라인 메모와 같은 `SalesTimelineNoteTargetType`(`SALES_LEAD`·`CUSTOMER`)입니다.
-- 세일즈 추가·상세·수정·삭제·타임라인 메모는 새 경로를 두지 않고 [영업 리드](#영업-리드)·[고객사](#고객사)·[세일즈 타임라인 메모](#세일즈-타임라인-메모) API를 그대로 씁니다. 카드 검색(@ 사람 검색)도 카드 목록의 `keyword`(회사명·이름 부분 일치, 대소문자 무시)입니다.
-- 필터는 `stage`, `targetType`, `source`(화면의 컨택 채널, 리드·고객사 출처 `CustomerSource`), `managerUserId`, `quarter`(`2026-Q4` 모양, 아니면 400 `[quarter]`), `keyword`입니다. 분기는 그 분기에 등록됐거나 그 분기 날짜의 메모가 있는 카드입니다. 리드·고객사·메모·계약을 모두 읽어 메모리에서 거르며 쪽을 나누지 않습니다. 고객사 목록과 같이 수백 건이라 충분하다고 보았습니다.
-- 카드 옮기기는 단계 변경과 같이 상태변경 메모를 남기는 명령이라 `PATCH .../stage`(`{ "stage": "IN_DISCUSSION", "content": "..." }`)입니다. 고객사는 [고객사](#고객사)의 단계 변경과 같고, 같은 칸이면 메모 없이 200입니다. 리드를 컨택 시작이 아닌 칸으로 옮기면 [고객사로 보내기](#영업-리드)를 한 뒤 그 단계로 바꿉니다(사용자 결정). 한 트랜잭션이며 응답은 200과 새 고객사 카드라, 프런트는 응답의 `targetType`·`id`로 카드를 바꿔 끼웁니다. 리드를 컨택 시작 칸에 두면 아무것도 바꾸지 않습니다. 없거나 보낸·지운 리드는 404 `SALES_LEAD_NOT_FOUND`, 고객사는 404 `CUSTOMER_NOT_FOUND`입니다.
+- 결정일: 2026-12-05 (LC-3684), 칸을 단계 옵션으로 2026-12-07 (LC-3705) / 리뷰 상태: 팀 리뷰 필요
+- 리드와 고객사를 한 보드에 모아 보는 관리자 콘솔 화면입니다. 카드 하나가 리드·고객사 행 하나(담당자 한 명)이고(사용자 결정, 딜 단위 카드는 만들지 않음) 카드는 저장하지 않고 조회할 때 묶습니다. 칸은 지우지 않은 단계 옵션 전부이고 옵션 순서대로이며 고정 첫 단계(`시작 전`)가 맨 앞입니다. 카드는 구분과 상관없이 자기 단계 칸에 놓이고 `kind`로 리드·고객사를 가립니다.
+- 세일즈 추가·상세·수정·삭제·타임라인 메모는 새 경로를 두지 않고 [영업 리드](#영업-리드)·[세일즈 타임라인 메모](#세일즈-타임라인-메모) API를 그대로 씁니다. 카드 검색(@ 사람 검색)도 카드 목록의 `keyword`(회사명·이름 부분 일치, 대소문자 무시)입니다.
+- 필터는 `stageOptionId`, `kind`, `sourceOptionId`(화면의 컨택 채널, 출처 옵션 id), `managerUserId`, `quarter`(`2026-Q4` 모양, 아니면 400 `[quarter]`), `keyword`입니다. 분기는 그 분기에 등록됐거나 그 분기 날짜의 메모가 있는 카드입니다. 행·메모·계약을 모두 읽어 메모리에서 거르며 쪽을 나누지 않습니다. 수백 건이라 충분하다고 보았습니다.
+- 카드 옮기기는 단계 변경과 같이 상태변경 메모를 남기는 명령이라 `PATCH .../stage`(`{ "stageOptionId": 3, "content": "..." }`)이고 [영업 리드](#영업-리드)의 단계 변경과 같습니다. 같은 칸이면 메모 없이 200이고, 응답은 200과 옮긴 뒤의 카드입니다. 칸을 옮겨도 구분은 바뀌지 않습니다. 2026-12-05에는 리드를 첫 칸 밖으로 옮기면 고객사로 보냈는데, 고객사로 바꾸기는 상세의 버튼으로만 하기로 해(2026-12-07 사용자 결정) 없앴습니다. 없거나 지운 행은 404 `SALES_LEAD_NOT_FOUND`, 고를 수 없는 단계는 400 `SALES_OPTION_UNAVAILABLE`입니다.
 - 캘린더는 `from`·`to`(당일 포함)가 필수이고 `to`가 `from`보다 앞이거나 62일을 넘으면 400 `[to]`입니다. 월 보기에 앞뒤 주를 붙여도 들어가는 길이입니다. 칸반과 같은 필터를 받습니다.
 - 상단 AI 입력줄(문장으로 메모·예정·단계 이동), 결제 방식·세금계산서·결과 리포트 발송 표시는 이번에 넣지 않았습니다(2026-12-05 사용자 결정, 다음 작업). 예정 메모에 완료 표시도 두지 않아, 오늘보다 앞 날짜의 예정은 기한 지남입니다. 응답 계약은 [API 성공 응답의 세일즈 보드](api-response.md#세일즈-보드)에 있습니다.
+
+### 세일즈 옵션
+
+```text
+GET    /api/v1/admin/sales-options?kind=                 목록(kind 를 빼면 네 종류 모두)
+POST   /api/v1/admin/sales-options                       추가
+PATCH  /api/v1/admin/sales-options/{salesOptionId}       이름 수정
+PUT    /api/v1/admin/sales-options/order                 한 종류의 순서 전체 바꾸기
+DELETE /api/v1/admin/sales-options/{salesOptionId}       삭제
+```
+
+- 결정일: 2026-12-07 (LC-3705) / 리뷰 상태: 팀 리뷰 필요
+- 세일즈의 단계·출처·메모 채널·연락 수단을 운영자가 화면에서 고치는 선택지입니다. 네 종류(`SalesOptionKind`)가 구조가 같아 리소스 하나로 두고 종류는 `kind`로 가립니다. 화면의 설정 모달과 선택 칸이 네 종류를 한 번에 읽어야 해서 목록의 `kind`는 선택입니다.
+- 추가는 `{ "kind": "STAGE", "name": "계약 진행" }`이고 그 종류의 맨 뒤에 붙으며 201과 옵션 하나를 돌려줍니다. 이름 수정은 `{ "name": "..." }`만 받는 PATCH이고 200과 옵션 하나입니다. 이름은 앞뒤 공백을 지운 1~30자이며, 같은 종류의 지우지 않은 옵션과 같으면 409 `SALES_OPTION_NAME_DUPLICATED`입니다. 지운 옵션의 이름은 다시 쓸 수 있습니다.
+- 순서 변경은 `{ "kind": "STAGE", "salesOptionIds": [1, 3, 2] }`로 그 종류의 지우지 않은 옵션 전부를 새 순서대로 받아 순서를 통째로 바꾸므로 PUT이고, 반복해도 결과가 같습니다. 하나라도 빠지거나 남거나 겹치면 400 `SALES_OPTION_ORDER_MISMATCH`입니다. 200과 그 종류의 새 목록을 돌려줍니다.
+- 단계의 `시작 전`은 고정 첫 단계(`fixedFirst`)라 늘 맨 앞입니다. 다른 자리로 보내거나 지우려 하면 400 `SALES_OPTION_FIXED_FIRST`이고 이름은 고칠 수 있습니다. 고정 첫 단계는 시작 값 SQL로만 생기고 API로는 만들 수 없습니다.
+- 삭제는 소프트 삭제이고 이미 지운 옵션이어도 200입니다. 그 옵션을 고른 리드·고객사 행이나 타임라인 메모가 하나라도 있으면 지우지 않고 409 `SALES_OPTION_IN_USE`입니다. 다른 옵션으로 옮겨 주지 않습니다. 쓰는 수는 오류 메시지가 아니라 목록의 `usageCount`로 봅니다([예외 처리 기준](error-handling.md) 3절은 메시지를 바꿀 수 있는 예외를 없는 리소스로 한정합니다). 없는 id 는 404 `SALES_OPTION_NOT_FOUND`이고, 이름 수정과 순서 변경은 지운 옵션도 404입니다.
+- 응답 계약은 [API 성공 응답의 세일즈 옵션](api-response.md#세일즈-옵션)에 있습니다.
 
 ### 광고 문의
 

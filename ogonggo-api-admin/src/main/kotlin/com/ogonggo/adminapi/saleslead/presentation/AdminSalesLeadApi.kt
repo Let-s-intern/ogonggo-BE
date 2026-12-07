@@ -1,21 +1,21 @@
 package com.ogonggo.adminapi.saleslead.presentation
 
 import com.ogonggo.adminapi.config.ADMIN_BEARER_AUTH_SCHEME
-import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerDetailResponse
 import com.ogonggo.adminapi.response.ErrorResponse
 import com.ogonggo.adminapi.response.PageResponse
 import com.ogonggo.adminapi.response.SuccessResponse
+import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadKindRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadMemberRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadStageRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.CreateAdminSalesLeadRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.ReplaceAdminSalesLeadRequest
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadCsvImportResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadDetailResponse
-import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadMemberCandidateCountResponse
+import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadFilterCountResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadStageCountResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadSummaryResponse
+import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
-import com.ogonggo.core.saleslead.domain.SalesLeadStage
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.media.Content
@@ -32,7 +32,19 @@ import jakarta.validation.constraints.Size
 import org.springframework.http.ResponseEntity
 import org.springframework.web.multipart.MultipartFile
 
-private const val SALES_LEAD_NOT_FOUND_DESCRIPTION = "SALES_LEAD_NOT_FOUND: 리드를 찾을 수 없습니다. 삭제했거나 고객사로 보낸 리드도 같습니다."
+private const val SALES_LEAD_NOT_FOUND_DESCRIPTION = "SALES_LEAD_NOT_FOUND: 리드·고객사를 찾을 수 없습니다. 삭제한 행도 같습니다."
+private const val SALES_OPTION_UNAVAILABLE_DESCRIPTION =
+    "SALES_OPTION_UNAVAILABLE: 단계 옵션이 없거나 지웠거나 단계(STAGE)가 아닌 옵션입니다."
+private const val LEAD_FIELD_OPTION_UNAVAILABLE_DESCRIPTION =
+    "SALES_OPTION_UNAVAILABLE: 출처(sourceOptionId)·연락 수단(contactChannelOptionId) 옵션이 없거나 지웠거나 그 종류(SOURCE·CONTACT_CHANNEL)가 아닌 옵션입니다."
+private const val CONDITION_DESCRIPTION = """
+    kind는 구분(LEAD 리드, CUSTOMER 고객사)이고 비우면 둘 다입니다. stageOptionId는 단계 옵션, managerUserId는 담당 관리자입니다.
+    keyword는 회사명·담당자 이름·이메일·연락처에서 대소문자를 가리지 않고 부분 일치로 찾고, 숫자·하이픈·공백·+만인 검색어는 전화번호도 숫자만 견줍니다.
+"""
+private const val COMPUTED_CONDITION_DESCRIPTION = """
+    memberStatus는 오공고 회원 연결 상태(사람 기준), joined는 오공고 가입(회사 기준), hasActiveDeal은 진행 중 딜(신청·협의 중 계약)이 있는지로 거릅니다.
+    세 값은 조회할 때 기업 회원·광고 계약과 견준 값입니다.
+"""
 
 @Tag(name = "관리자 영업 리드")
 @SecurityRequirement(name = ADMIN_BEARER_AUTH_SCHEME)
@@ -40,12 +52,12 @@ interface AdminSalesLeadApi {
 
     @Operation(
         operationId = "listSalesLeads",
-        summary = "리드 목록 조회",
+        summary = "리드·고객사 목록 조회",
         description = """
-            삭제되지 않고 고객사로 보내지 않은 리드를 등록 역순으로 반환합니다. 목록에는 메모와 타임라인을 싣지 않습니다.
-            keyword는 회사명·담당자 이름·연락처에서 대소문자를 가리지 않고 부분 일치로 찾습니다.
+            삭제되지 않은 리드·고객사를 등록 역순으로 반환합니다. 한 항목이 담당자 한 명입니다. 목록에는 메모와 타임라인을 싣지 않습니다.
+            $CONDITION_DESCRIPTION
+            $COMPUTED_CONDITION_DESCRIPTION
             lastContactedDate는 타임라인 메모 중 가장 늦은 날짜이고, nextScheduledNote는 오늘 이후 가장 이른 예정 메모입니다.
-            memberStatus는 오공고 회원 연결 상태이고, 같은 이름의 필터로 배너를 눌렀을 때 후보가 있는 리드만 볼 수 있습니다.
         """,
     )
     @ApiResponses(
@@ -61,25 +73,57 @@ interface AdminSalesLeadApi {
     fun getSalesLeads(
         @Min(1) page: Int,
         @Min(1) @Max(100) size: Int,
-        stage: SalesLeadStage?,
+        kind: SalesLeadKind?,
+        @Positive stageOptionId: Long?,
         @Size(max = 100) keyword: String?,
+        @Positive managerUserId: Long?,
         memberStatus: SalesLeadMemberStatus?,
+        joined: Boolean?,
+        hasActiveDeal: Boolean?,
     ): ResponseEntity<SuccessResponse<PageResponse<AdminSalesLeadSummaryResponse>>>
 
-    @Operation(operationId = "getSalesLeadStageCounts", summary = "리드 단계별 수 조회", description = "목록의 단계 탭에 보일 숫자입니다.")
-    fun getStageCounts(): ResponseEntity<SuccessResponse<AdminSalesLeadStageCountResponse>>
+    @Operation(
+        operationId = "getSalesLeadFilterCounts",
+        summary = "리드·고객사 필터 칩 숫자 조회",
+        description = """
+            전체·오공고 가입·미가입·진행 중 딜 있음·회원 후보·회사 후보 칩의 숫자입니다.
+            목록과 같은 kind·stageOptionId·keyword·managerUserId를 받고, 칩 자체의 조건(memberStatus·joined·hasActiveDeal)은 받지 않습니다.
+            $CONDITION_DESCRIPTION
+        """,
+    )
+    fun getFilterCounts(
+        kind: SalesLeadKind?,
+        @Positive stageOptionId: Long?,
+        @Size(max = 100) keyword: String?,
+        @Positive managerUserId: Long?,
+    ): ResponseEntity<SuccessResponse<AdminSalesLeadFilterCountResponse>>
 
     @Operation(
-        operationId = "getSalesLeadMemberCandidateCounts",
-        summary = "오공고 회원 후보 수 조회",
-        description = "보드 상단 배너 숫자입니다. 연결하지 않은 리드 중 사람 후보가 있는 리드 수와, 회사 후보만 있는 리드 수입니다.",
+        operationId = "getSalesLeadStageCounts",
+        summary = "리드·고객사 단계별 수 조회",
+        description = """
+            목록의 단계 탭에 보일 숫자입니다. 목록과 같은 조건에서 단계 조건만 빼고 셉니다.
+            counts는 지우지 않은 단계 옵션 전부를 옵션 순서대로 담고 행이 없는 단계는 0입니다.
+            $CONDITION_DESCRIPTION
+            $COMPUTED_CONDITION_DESCRIPTION
+        """,
     )
-    fun getMemberCandidateCounts(): ResponseEntity<SuccessResponse<AdminSalesLeadMemberCandidateCountResponse>>
+    fun getStageCounts(
+        kind: SalesLeadKind?,
+        @Size(max = 100) keyword: String?,
+        @Positive managerUserId: Long?,
+        memberStatus: SalesLeadMemberStatus?,
+        joined: Boolean?,
+        hasActiveDeal: Boolean?,
+    ): ResponseEntity<SuccessResponse<AdminSalesLeadStageCountResponse>>
 
     @Operation(
         operationId = "getSalesLead",
-        summary = "리드 상세 조회",
-        description = "세일즈 상세 모달입니다. 메모, 타임라인 메모(날짜가 늦은 순), 광고 계약, 오공고 회원 연결·후보를 함께 반환합니다.",
+        summary = "리드·고객사 상세 조회",
+        description = """
+            세일즈 상세 모달입니다. 구분과 상관없이 같은 모양입니다. 목록 항목의 칸과 메모, 타임라인 메모(날짜가 늦은 순),
+            광고 계약 전부와 진행 중 딜, 같은 회사 담당자, 오공고 회원 연결·후보를 함께 반환합니다.
+        """,
     )
     @ApiResponses(
         value = [
@@ -97,15 +141,19 @@ interface AdminSalesLeadApi {
 
     @Operation(
         operationId = "createSalesLead",
-        summary = "리드 추가",
-        description = "등록한 리드 전체를 반환합니다. 같은 연락처의 리드가 있어도 막지 않습니다.",
+        summary = "리드·고객사 추가",
+        description = """
+            등록한 행의 상세를 반환합니다. kind를 보내지 않으면 리드(LEAD), stageOptionId를 보내지 않으면 고정 첫 단계(시작 전)입니다.
+            추가할 때의 단계는 상태변경 메모를 남기지 않습니다. 같은 연락처·이메일의 행이 있어도 막지 않습니다.
+        """,
     )
     @ApiResponses(
         value = [
             ApiResponse(responseCode = "201", description = "등록 성공", useReturnTypeSchema = true),
             ApiResponse(
                 responseCode = "400",
-                description = "BAD_REQUEST: 회사명·담당자 이름·단계가 없거나 길이를 넘었거나 담당자가 관리자 회원이 아닙니다.",
+                description = "BAD_REQUEST: 회사명·담당자 이름이 없거나 길이를 넘었거나 이메일 형식이 아니거나 담당자가 관리자 회원이 아닙니다. " +
+                    SALES_OPTION_UNAVAILABLE_DESCRIPTION + " " + LEAD_FIELD_OPTION_UNAVAILABLE_DESCRIPTION,
                 content = [Content(schema = Schema(implementation = ErrorResponse::class))],
             ),
         ],
@@ -116,10 +164,10 @@ interface AdminSalesLeadApi {
 
     @Operation(
         operationId = "replaceSalesLead",
-        summary = "리드 수정",
+        summary = "리드·고객사 수정",
         description = """
-            리드 정보를 통째로 바꾸고 수정된 리드 전체를 반환합니다. 보내지 않거나 비운 선택 값은 지웁니다.
-            단계는 바꾸지 않습니다. 단계는 PATCH /sales-leads/{salesLeadId}/stage로 바꿉니다.
+            정보를 통째로 바꾸고 수정된 상세를 반환합니다. 보내지 않거나 비운 선택 값은 지웁니다.
+            구분과 단계는 바꾸지 않습니다. 구분은 PATCH /sales-leads/{salesLeadId}/kind, 단계는 PATCH /sales-leads/{salesLeadId}/stage로 바꿉니다.
         """,
     )
     @ApiResponses(
@@ -127,7 +175,8 @@ interface AdminSalesLeadApi {
             ApiResponse(responseCode = "200", description = "수정 성공", useReturnTypeSchema = true),
             ApiResponse(
                 responseCode = "400",
-                description = "BAD_REQUEST: 회사명이 없거나 길이를 넘었거나 담당자가 관리자 회원이 아닙니다.",
+                description = "BAD_REQUEST: 회사명이 없거나 길이를 넘었거나 이메일 형식이 아니거나 담당자가 관리자 회원이 아닙니다. " +
+                    LEAD_FIELD_OPTION_UNAVAILABLE_DESCRIPTION,
                 content = [Content(schema = Schema(implementation = ErrorResponse::class))],
             ),
             ApiResponse(
@@ -144,8 +193,8 @@ interface AdminSalesLeadApi {
 
     @Operation(
         operationId = "deleteSalesLead",
-        summary = "리드 삭제",
-        description = "소프트 삭제합니다. 이미 삭제한 리드를 다시 삭제해도 성공합니다.",
+        summary = "리드·고객사 삭제",
+        description = "소프트 삭제합니다. 이미 삭제한 행을 다시 삭제해도 성공합니다.",
     )
     @ApiResponses(
         value = [
@@ -163,11 +212,11 @@ interface AdminSalesLeadApi {
 
     @Operation(
         operationId = "changeSalesLeadStage",
-        summary = "리드 단계 변경",
+        summary = "리드·고객사 단계 변경",
         description = """
-            단계를 바꾸고 오늘 날짜의 상태변경 메모(STAGE_CHANGE, 이전·이후 단계)를 타임라인에 남깁니다. 작성자는 로그인한 관리자입니다.
-            content는 그 메모에 남길 한 줄이며 비워도 됩니다. 단계 사이에 정해진 순서는 없습니다.
-            이미 그 단계면 아무것도 바꾸지 않고 메모도 남기지 않습니다. 리드 상세를 반환합니다.
+            단계 옵션으로 바꾸고 오늘 날짜의 상태변경 메모(STAGE_CHANGE)를 타임라인에 남깁니다. 메모의 이전·이후 단계는 그때 옵션 이름 글자입니다.
+            작성자는 로그인한 관리자이고, content는 그 메모에 남길 한 줄이며 비워도 됩니다. 단계 사이에 정해진 순서는 없고 구분은 바뀌지 않습니다.
+            이미 그 단계면 아무것도 바꾸지 않고 메모도 남기지 않습니다. 상세를 반환합니다.
         """,
     )
     @ApiResponses(
@@ -175,7 +224,7 @@ interface AdminSalesLeadApi {
             ApiResponse(responseCode = "200", description = "변경 성공", useReturnTypeSchema = true),
             ApiResponse(
                 responseCode = "400",
-                description = "BAD_REQUEST: 단계가 없거나 내용이 길이를 넘었습니다.",
+                description = "BAD_REQUEST: 단계 옵션 식별자가 없거나 내용이 길이를 넘었습니다. " + SALES_OPTION_UNAVAILABLE_DESCRIPTION,
                 content = [Content(schema = Schema(implementation = ErrorResponse::class))],
             ),
             ApiResponse(
@@ -192,19 +241,22 @@ interface AdminSalesLeadApi {
     ): ResponseEntity<SuccessResponse<AdminSalesLeadDetailResponse>>
 
     @Operation(
-        operationId = "convertSalesLeadToCustomer",
-        summary = "리드를 고객사로 보내기",
+        operationId = "changeSalesLeadKind",
+        summary = "리드·고객사 구분 바꾸기",
         description = """
-            리드로 고객사를 새로 만들고, 만든 고객사 상세를 반환합니다. 고객사 단계는 컨택 시작(CONTACT_STARTED)입니다.
-            회사명·이름·직함·출처·카테고리·담당자·메모를 옮기고, 연락 채널이 이메일·전화면 연락처를 이메일·전화 칸으로 옮깁니다.
-            그 밖의 연락처와 웹사이트·사업자등록번호는 고객사 메모 끝에 한 줄씩 붙입니다.
-            타임라인 메모와 연결한 오공고 회원도 고객사로 옮깁니다. 보낸 리드는 리드 목록·조회에서 빠지고 다시 보낼 수 없습니다(404).
-            같은 사람이 이미 고객사에 있어도 합치지 않습니다.
+            구분을 바꿉니다. 리드를 고객사로, 고객사를 리드로 둘 다 바꿀 수 있습니다. 같은 행이라 id·단계·타임라인 메모·회원 연결은 그대로입니다.
+            바뀌면 오늘 날짜의 기록(RECORD) 메모 한 줄을 남깁니다(고객사로 바꾸면 '고객사로 바꿈', 리드로 바꾸면 '리드로 되돌림'). 작성자는 로그인한 관리자입니다.
+            이미 그 구분이면 아무것도 바꾸지 않고 메모도 남기지 않습니다. 상세를 반환합니다.
         """,
     )
     @ApiResponses(
         value = [
-            ApiResponse(responseCode = "201", description = "보내기 성공", useReturnTypeSchema = true),
+            ApiResponse(responseCode = "200", description = "변경 성공", useReturnTypeSchema = true),
+            ApiResponse(
+                responseCode = "400",
+                description = "BAD_REQUEST: 구분이 없거나 LEAD·CUSTOMER가 아닙니다.",
+                content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+            ),
             ApiResponse(
                 responseCode = "404",
                 description = SALES_LEAD_NOT_FOUND_DESCRIPTION,
@@ -212,16 +264,18 @@ interface AdminSalesLeadApi {
             ),
         ],
     )
-    fun convertToCustomer(
+    fun changeKind(
+        @Parameter(hidden = true) adminUserId: Long,
         @Positive salesLeadId: Long,
-    ): ResponseEntity<SuccessResponse<AdminCustomerDetailResponse>>
+        @Valid request: AdminSalesLeadKindRequest,
+    ): ResponseEntity<SuccessResponse<AdminSalesLeadDetailResponse>>
 
     @Operation(
         operationId = "linkSalesLeadMember",
         summary = "오공고 회원 연결",
         description = """
-            후보 카드에서 고르거나 기업 회원 목록(GET /api/v1/admin/company-members)에서 직접 찾은 회원과 리드를 잇습니다.
-            다른 회원과 이어져 있으면 바꿉니다. 후보 아님으로 둔 회원도 연결할 수 있습니다. 연결한 리드 상세를 반환합니다.
+            후보 카드에서 고르거나 기업 회원 목록(GET /api/v1/admin/company-members)에서 직접 찾은 회원과 리드·고객사를 잇습니다.
+            다른 회원과 이어져 있으면 바꿉니다. 후보 아님으로 둔 회원도 연결할 수 있습니다. 연결한 상세를 반환합니다.
         """,
     )
     @ApiResponses(
@@ -229,7 +283,7 @@ interface AdminSalesLeadApi {
             ApiResponse(responseCode = "200", description = "연결 성공", useReturnTypeSchema = true),
             ApiResponse(
                 responseCode = "404",
-                description = "SALES_LEAD_NOT_FOUND 또는 USER_NOT_FOUND: 리드가 없거나 회원이 없거나 기업 회원이 아닙니다.",
+                description = "SALES_LEAD_NOT_FOUND 또는 USER_NOT_FOUND: 리드·고객사가 없거나 회원이 없거나 기업 회원이 아닙니다.",
                 content = [Content(schema = Schema(implementation = ErrorResponse::class))],
             ),
         ],
@@ -262,8 +316,8 @@ interface AdminSalesLeadApi {
         operationId = "dismissSalesLeadMemberCandidate",
         summary = "오공고 회원 후보 아님",
         description = """
-            후보 카드의 "아님"입니다. 이 리드의 후보와 배너 숫자에서 회원을 뺍니다. 연결한 회원이면 연결도 끊깁니다.
-            반복해도 같은 결과입니다. 리드 상세를 반환합니다.
+            후보 카드의 "아님"입니다. 이 행의 후보와 필터 칩 숫자에서 회원을 뺍니다. 연결한 회원이면 연결도 끊깁니다.
+            반복해도 같은 결과입니다. 상세를 반환합니다.
         """,
     )
     @ApiResponses(
@@ -271,7 +325,7 @@ interface AdminSalesLeadApi {
             ApiResponse(responseCode = "200", description = "처리 성공", useReturnTypeSchema = true),
             ApiResponse(
                 responseCode = "404",
-                description = "SALES_LEAD_NOT_FOUND 또는 USER_NOT_FOUND: 리드가 없거나 회원이 없거나 기업 회원이 아닙니다.",
+                description = "SALES_LEAD_NOT_FOUND 또는 USER_NOT_FOUND: 리드·고객사가 없거나 회원이 없거나 기업 회원이 아닙니다.",
                 content = [Content(schema = Schema(implementation = ErrorResponse::class))],
             ),
         ],
@@ -285,14 +339,16 @@ interface AdminSalesLeadApi {
         operationId = "importSalesLeadCsv",
         summary = "리드 CSV 업로드",
         description = """
-            정해진 양식의 CSV로 리드를 한꺼번에 넣습니다. 한 행이 리드 한 명입니다.
-            열(순서 자유, 회사명만 필수): 회사명, 이름, 직함, 연락 채널, 연락처, 출처, 카테고리, 웹사이트, 사업자등록번호, 단계, 다음 액션일, 다음 액션, 메모, 컨택일, 컨택 기록.
-            선택지 열은 enum의 desc(화면 라벨) 또는 name을 받습니다. 단계를 비우면 발굴입니다.
+            정해진 양식의 CSV로 리드·고객사를 한꺼번에 넣습니다. 한 행이 담당자 한 명입니다.
+            열(순서 자유, 회사명만 필수, 없는 열은 빈 값): 회사명, 이름, 직함, 연락 채널, 연락처, 이메일, 전화, 출처, 카테고리, 웹사이트, 사업자등록번호, 구분, 단계, 다음 액션일, 다음 액션, 메모, 컨택일, 컨택 기록.
+            카테고리·구분 열은 enum의 desc(화면 라벨) 또는 name을 받습니다. 구분을 비우면 리드입니다.
+            단계·출처·연락 채널 열은 그 종류(STAGE·SOURCE·CONTACT_CHANNEL)의 지우지 않은 옵션 이름과 같아야 합니다(앞뒤 공백 무시). 예전 enum 이름(COLD_EMAIL 등)은 받지 않습니다.
+            단계를 비우면 고정 첫 단계(시작 전)이고, 출처·연락 채널을 비우면 없는 값입니다.
             날짜는 2025-11-14, 2025.11.14, 2025/11/14를 받습니다. 컨택 기록이 있으면 기록 메모를 만들고, 컨택일이 비면 올린 날로 둡니다.
             다음 액션일이 있으면 예정 메모를 만들고(내용이 없으면 '다음 액션'), 날짜 없이 다음 액션만 있으면 메모 끝에 붙입니다. 메모 작성자는 올린 관리자입니다.
             UTF-8(BOM 포함)과 엑셀 기본 저장(EUC-KR)을 읽습니다. 행은 2,000개까지입니다.
             한 행이라도 잘못되면 아무것도 넣지 않고 400으로 모든 문제(헤더를 1행으로 센 행 번호와 열)를 message에 담습니다.
-            연락처가 같은 리드(대소문자 무시)가 이미 있거나 파일 앞 행과 같으면 그 행은 건너뜁니다.
+            연락처나 이메일이 같은 행(구분 무관, 대소문자 무시)이 이미 있거나 파일 앞 행과 같으면 그 행은 건너뛰고 skippedCount에 셉니다.
         """,
     )
     @ApiResponses(
@@ -307,6 +363,6 @@ interface AdminSalesLeadApi {
     )
     fun importCsv(
         @Parameter(hidden = true) adminUserId: Long,
-        @Parameter(description = "리드 CSV 파일", required = true) file: MultipartFile,
+        @Parameter(description = "리드·고객사 CSV 파일", required = true) file: MultipartFile,
     ): ResponseEntity<SuccessResponse<AdminSalesLeadCsvImportResponse>>
 }

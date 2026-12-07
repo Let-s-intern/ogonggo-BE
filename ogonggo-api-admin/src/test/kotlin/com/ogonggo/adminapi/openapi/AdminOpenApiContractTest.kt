@@ -105,7 +105,7 @@ class AdminOpenApiContractTest @Autowired constructor(
             "/paths/~1api~1v1~1admin~1sales-leads/get",
             "/paths/~1api~1v1~1admin~1sales-leads/post",
             "/paths/~1api~1v1~1admin~1sales-leads~1stage-counts/get",
-            "/paths/~1api~1v1~1admin~1sales-leads~1member-candidate-counts/get",
+            "/paths/~1api~1v1~1admin~1sales-leads~1filter-counts/get",
             "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1member-link/put",
             "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1member-link/delete",
             "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1member-candidate-dismissals/post",
@@ -113,26 +113,19 @@ class AdminOpenApiContractTest @Autowired constructor(
             "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}/put",
             "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}/delete",
             "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1stage/patch",
-            "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1customer-conversion/post",
+            "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1kind/patch",
             "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1timeline-notes/post",
             "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1timeline-notes~1{noteId}/put",
             "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1timeline-notes~1{noteId}/delete",
             "/paths/~1api~1v1~1admin~1sales-leads~1csv-import/post",
-            "/paths/~1api~1v1~1admin~1customers/get",
-            "/paths/~1api~1v1~1admin~1customers/post",
-            "/paths/~1api~1v1~1admin~1customers~1filter-counts/get",
-            "/paths/~1api~1v1~1admin~1customers~1{customerId}/get",
-            "/paths/~1api~1v1~1admin~1customers~1{customerId}/put",
-            "/paths/~1api~1v1~1admin~1customers~1{customerId}/delete",
-            "/paths/~1api~1v1~1admin~1customers~1{customerId}~1member-link/put",
-            "/paths/~1api~1v1~1admin~1customers~1{customerId}~1member-link/delete",
-            "/paths/~1api~1v1~1admin~1customers~1{customerId}~1stage/patch",
-            "/paths/~1api~1v1~1admin~1customers~1{customerId}~1timeline-notes/post",
-            "/paths/~1api~1v1~1admin~1customers~1{customerId}~1timeline-notes~1{noteId}/put",
-            "/paths/~1api~1v1~1admin~1customers~1{customerId}~1timeline-notes~1{noteId}/delete",
             "/paths/~1api~1v1~1admin~1sales-board~1cards/get",
-            "/paths/~1api~1v1~1admin~1sales-board~1cards~1{targetType}~1{targetId}~1stage/patch",
+            "/paths/~1api~1v1~1admin~1sales-board~1cards~1{salesLeadId}~1stage/patch",
             "/paths/~1api~1v1~1admin~1sales-board~1calendar/get",
+            "/paths/~1api~1v1~1admin~1sales-options/get",
+            "/paths/~1api~1v1~1admin~1sales-options/post",
+            "/paths/~1api~1v1~1admin~1sales-options~1{salesOptionId}/patch",
+            "/paths/~1api~1v1~1admin~1sales-options~1{salesOptionId}/delete",
+            "/paths/~1api~1v1~1admin~1sales-options~1order/put",
             "/paths/~1api~1v1~1admin~1ec2-instances/get",
             "/paths/~1api~1v1~1admin~1ec2-instances~1{instance}~1start/post",
             "/paths/~1api~1v1~1admin~1ec2-instances~1{instance}~1stop/post",
@@ -175,6 +168,69 @@ class AdminOpenApiContractTest @Autowired constructor(
         assertEquals("file", multipart.at("/required/0").asText())
         val result = document.at("/components/schemas/AdminSalesLeadCsvImportResponse/properties")
         assertEquals(setOf("createdCount", "skippedCount"), result.fieldNames().asSequence().toSet())
+    }
+
+    @Test
+    fun `세일즈 옵션 API는 작업 이름과 쓰는 수가 담긴 항목과 옵션 오류를 명세한다`() {
+        val document = openApiDocument()
+
+        mapOf(
+            "/paths/~1api~1v1~1admin~1sales-options/get" to "listSalesOptions",
+            "/paths/~1api~1v1~1admin~1sales-options/post" to "createSalesOption",
+            "/paths/~1api~1v1~1admin~1sales-options~1{salesOptionId}/patch" to "updateSalesOption",
+            "/paths/~1api~1v1~1admin~1sales-options~1order/put" to "replaceSalesOptionOrder",
+            "/paths/~1api~1v1~1admin~1sales-options~1{salesOptionId}/delete" to "deleteSalesOption",
+        ).forEach { (pointer, operationId) ->
+            assertEquals(operationId, document.at("$pointer/operationId").asText(), pointer)
+        }
+        val item = document.at("/components/schemas/AdminSalesOptionResponse/properties")
+        assertEquals(
+            setOf("id", "kind", "name", "sortOrder", "fixedFirst", "usageCount"),
+            item.fieldNames().asSequence().toSet(),
+        )
+        assertTrue(document.at("/paths/~1api~1v1~1admin~1sales-options/post/responses/201/content/application~1json/schema").isObject)
+        assertTrue(
+            document.at("/paths/~1api~1v1~1admin~1sales-options/post/responses/409/description").asText()
+                .startsWith("SALES_OPTION_NAME_DUPLICATED"),
+        )
+        assertTrue(
+            document.at("/paths/~1api~1v1~1admin~1sales-options~1order/put/responses/400/description").asText()
+                .contains("SALES_OPTION_ORDER_MISMATCH"),
+        )
+        val delete = document.at("/paths/~1api~1v1~1admin~1sales-options~1{salesOptionId}/delete/responses")
+        assertTrue(delete.at("/409/description").asText().startsWith("SALES_OPTION_IN_USE"))
+        assertTrue(delete.at("/400/description").asText().startsWith("SALES_OPTION_FIXED_FIRST"))
+        assertTrue(delete.at("/404/description").asText().startsWith("SALES_OPTION_NOT_FOUND"))
+    }
+
+    @Test
+    fun `리드·고객사와 메모와 보드는 단계·출처·연락 수단·메모 채널을 옵션 id로 받고 id·이름으로 준다`() {
+        val document = openApiDocument()
+        val schemas = document.at("/components/schemas")
+        fun properties(schema: String) = schemas.at("/$schema/properties").fieldNames().asSequence().toSet()
+
+        // 요청은 옵션 id를 받는다
+        assertTrue(properties("CreateAdminSalesLeadRequest").containsAll(setOf("kind", "stageOptionId", "sourceOptionId", "contactChannelOptionId", "email", "phone")))
+        assertTrue(properties("ReplaceAdminSalesLeadRequest").containsAll(setOf("sourceOptionId", "contactChannelOptionId", "email", "phone")))
+        assertTrue(properties("ReplaceAdminSalesLeadRequest").none { it in setOf("kind", "stageOptionId", "source", "contactChannel") })
+        assertEquals(setOf("stageOptionId", "content"), properties("AdminSalesLeadStageRequest"))
+        assertEquals(setOf("kind"), properties("AdminSalesLeadKindRequest"))
+        assertEquals(setOf("stageOptionId", "content"), properties("AdminSalesBoardStageRequest"))
+        assertTrue("channelOptionIds" in properties("AdminSalesTimelineNoteRequest"))
+
+        // 응답은 옵션을 id·이름으로 준다
+        assertEquals(setOf("id", "name"), properties("AdminSalesOptionRefResponse"))
+        val summary = schemas.at("/AdminSalesLeadSummaryResponse/properties")
+        listOf("stage", "source", "contactChannel").forEach { field ->
+            assertTrue(summary.at("/$field/\$ref").asText().endsWith("/AdminSalesOptionRefResponse"), field)
+        }
+        assertEquals("array", schemas.at("/AdminSalesTimelineNoteResponse/properties/channels/type").asText())
+        assertTrue(properties("AdminSalesBoardCardResponse").containsAll(setOf("kind", "id", "stage", "source")))
+        assertTrue(properties("AdminSalesBoardCardResponse").none { it in setOf("targetType", "leadStage") })
+        val boardParameters = document.at("/paths/~1api~1v1~1admin~1sales-board~1cards/get/parameters").map { it.at("/name").asText() }
+        assertTrue(boardParameters.containsAll(listOf("kind", "stageOptionId", "sourceOptionId")))
+        assertEquals("changeSalesLeadKind", document.at("/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1kind/patch/operationId").asText())
+        assertEquals("getSalesLeadFilterCounts", document.at("/paths/~1api~1v1~1admin~1sales-leads~1filter-counts/get/operationId").asText())
     }
 
     @Test

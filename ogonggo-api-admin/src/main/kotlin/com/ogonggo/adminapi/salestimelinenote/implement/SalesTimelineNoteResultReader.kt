@@ -1,7 +1,7 @@
 package com.ogonggo.adminapi.salestimelinenote.implement
 
+import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionNames
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesTimelineNoteResult
-import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteTargetType
 import com.ogonggo.core.salestimelinenote.implement.SalesTimelineNoteReader
 import com.ogonggo.core.user.implement.UserProfileReader
 import org.springframework.stereotype.Component
@@ -13,11 +13,11 @@ class SalesTimelineNoteResultReader(
     private val userProfileReader: UserProfileReader,
 ) {
 
-    /** 날짜가 늦은 순, 같은 날은 나중에 쓴 것부터다. */
-    fun readAll(targetType: SalesTimelineNoteTargetType, targetId: Long): List<AdminSalesTimelineNoteResult> {
-        val notes = salesTimelineNoteReader.readAll(targetType, targetId)
+    /** 날짜가 늦은 순, 같은 날은 나중에 쓴 것부터다. 채널 이름은 호출한 쪽이 그 요청에서 읽은 옵션 표로 찾는다. */
+    fun readAll(salesLeadId: Long, optionNames: AdminSalesOptionNames): List<AdminSalesTimelineNoteResult> {
+        val notes = salesTimelineNoteReader.readAll(salesLeadId)
         val authorNames = readAdminNames(notes.mapNotNull { it.authorUserId })
-        return notes.map { AdminSalesTimelineNoteResult.from(it, authorNames) }
+        return notes.map { AdminSalesTimelineNoteResult.from(it, authorNames, optionNames) }
     }
 
     /** 관리자 이름. 프로필 이름이 없으면 닉네임이다. 프로필이 없으면 맵에 없다. */

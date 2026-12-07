@@ -1,17 +1,15 @@
 package com.ogonggo.adminapi.salesboard.business
 
+import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionRefResult
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
-import com.ogonggo.core.customer.domain.CustomerCategory
-import com.ogonggo.core.customer.domain.CustomerSource
-import com.ogonggo.core.customer.domain.CustomerStage
-import com.ogonggo.core.saleslead.domain.SalesLeadStage
-import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteTargetType
+import com.ogonggo.core.saleslead.domain.SalesLeadCategory
+import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-/** 칸반·목록 공용 카드 목록. 칸은 고객사 단계 6개를 정의 순서로 모두 준다. */
+/** 칸반·목록 공용 카드 목록. 칸은 지우지 않은 단계 옵션 전부를 옵션 순서로 준다. */
 data class AdminSalesBoardResult(
     val total: Int,
     val columns: List<AdminSalesBoardColumnResult>,
@@ -20,23 +18,25 @@ data class AdminSalesBoardResult(
 
 /** 칸 머리의 건수와 금액 합(원). 금액은 카드 대표 계약 금액의 합이다. */
 data class AdminSalesBoardColumnResult(
-    val stage: CustomerStage,
+    val stageOptionId: Long,
+    val name: String,
+    /** 고정 첫 단계(시작 전)면 true. 늘 맨 앞 칸이다. */
+    val fixedFirst: Boolean,
     val count: Int,
     val amount: Long,
 )
 
 data class AdminSalesBoardCardResult(
-    val targetType: SalesTimelineNoteTargetType,
+    val kind: SalesLeadKind,
     val id: Long,
     val companyName: String,
     val name: String?,
     val title: String?,
-    /** 칸. 리드는 늘 컨택 시작이다. */
-    val stage: CustomerStage,
-    /** 리드 단계. 고객사면 null이다. */
-    val leadStage: SalesLeadStage?,
-    val source: CustomerSource?,
-    val category: CustomerCategory?,
+    /** 칸. 리드·고객사 모두 자기 단계 옵션이다. */
+    val stage: AdminSalesOptionRefResult,
+    /** 출처 옵션. 고르지 않았으면 null이다. */
+    val source: AdminSalesOptionRefResult?,
+    val category: SalesLeadCategory?,
     val manager: AdminSalesBoardManagerResult?,
     val memberLinked: Boolean,
     /** 최근 상황. 타임라인 맨 위(날짜가 가장 늦은) 메모다. */
@@ -47,17 +47,11 @@ data class AdminSalesBoardCardResult(
     val lastContactedDate: LocalDate?,
     /** 다음 예정. 오늘 이후 가장 이른 예정, 없으면 가장 늦은 지난 예정(기한 지남)이다. */
     val scheduledNote: AdminSalesBoardScheduledNoteResult?,
-    /** 지금 칸에 들어온 날. 그 단계로 바꾼 상태변경 메모 날짜, 없으면 등록일이다. */
+    /** 지금 칸에 들어온 날. 바뀐 단계 이름이 지금 단계 이름과 같은 마지막 상태변경 메모 날짜, 없으면 등록일이다. */
     val stageEnteredDate: LocalDate,
     /** 대표 계약. 반려를 뺀 가장 최근 계약이다. */
     val contract: AdminSalesBoardContractResult?,
     val registeredAt: LocalDateTime,
-)
-
-/** 카드를 가리키는 값. 리드를 다른 칸으로 옮기면 새 고객사를 가리킨다. */
-data class AdminSalesBoardCardKey(
-    val targetType: SalesTimelineNoteTargetType,
-    val id: Long,
 )
 
 data class AdminSalesBoardManagerResult(
@@ -104,11 +98,11 @@ data class AdminSalesBoardCalendarResult(
 )
 
 data class AdminSalesBoardCardRefResult(
-    val targetType: SalesTimelineNoteTargetType,
     val id: Long,
+    val kind: SalesLeadKind,
     val companyName: String,
     val name: String?,
-    val stage: CustomerStage,
+    val stage: AdminSalesOptionRefResult,
 )
 
 data class AdminSalesBoardCalendarNoteResult(

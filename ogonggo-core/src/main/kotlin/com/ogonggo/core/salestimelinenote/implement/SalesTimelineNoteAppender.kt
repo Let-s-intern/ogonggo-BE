@@ -18,11 +18,10 @@ class SalesTimelineNoteAppender internal constructor(
 }
 
 private fun SalesTimelineNoteAppendDto.toNote(): SalesTimelineNote = SalesTimelineNote(
-    targetType = targetType,
     targetId = targetId,
     noteType = noteType,
     noteDate = noteDate,
-    channels = channels,
+    channelOptionIds = channelOptionIds,
     content = content,
     fromStage = fromStage,
     toStage = toStage,

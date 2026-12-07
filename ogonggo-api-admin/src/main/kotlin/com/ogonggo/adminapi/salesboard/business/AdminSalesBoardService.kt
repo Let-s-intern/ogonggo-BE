@@ -1,16 +1,15 @@
 package com.ogonggo.adminapi.salesboard.business
 
-import com.ogonggo.adminapi.customer.implement.CustomerStageManager
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
-import com.ogonggo.adminapi.saleslead.implement.SalesLeadConversionManager
+import com.ogonggo.adminapi.saleslead.implement.SalesLeadStageManager
 import com.ogonggo.adminapi.salesboard.implement.SalesBoardCardReader
 import com.ogonggo.adminapi.salesboard.implement.dto.SalesBoardCardDto
+import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionNames
 import com.ogonggo.adminapi.salestimelinenote.business.requiredId
 import com.ogonggo.adminapi.salestimelinenote.implement.SalesTimelineNoteResultReader
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
-import com.ogonggo.core.customer.domain.CustomerStage
-import com.ogonggo.core.saleslead.implement.SalesLeadReader
-import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteTargetType
+import com.ogonggo.core.salesoption.domain.SalesOptionKind
+import com.ogonggo.core.salesoption.implement.SalesOptionReader
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
 import java.time.Clock
 import java.time.LocalDate
@@ -19,15 +18,15 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /**
- * 세일즈 보드(칸반·목록·캘린더, 2026-12-05, LC-3684). 카드 하나가 리드나 고객사 담당자 한 명이고 칸은 고객사 단계다.
- * 카드는 저장하지 않고 리드·고객사·타임라인 메모·광고 계약을 읽어 조회할 때 묶는다.
+ * 세일즈 보드(칸반·목록·캘린더, 2026-12-05, LC-3684). 카드 하나가 리드나 고객사 담당자 한 명이다.
+ * 칸은 단계 옵션이고 리드·고객사 모두 자기 단계 칸에 놓인다(2026-12-07, LC-3705). 칸을 옮겨도 구분은 바뀌지 않는다.
+ * 카드는 저장하지 않고 리드·고객사 행·타임라인 메모·광고 계약을 읽어 조회할 때 묶는다.
  */
 @Service
 class AdminSalesBoardService(
     private val salesBoardCardReader: SalesBoardCardReader,
-    private val salesLeadReader: SalesLeadReader,
-    private val salesLeadConversionManager: SalesLeadConversionManager,
-    private val customerStageManager: CustomerStageManager,
+    private val salesLeadStageManager: SalesLeadStageManager,
+    private val salesOptionReader: SalesOptionReader,
     private val salesTimelineNoteResultReader: SalesTimelineNoteResultReader,
     private val clock: Clock,
 ) {
@@ -36,18 +35,23 @@ class AdminSalesBoardService(
     fun getBoard(condition: AdminSalesBoardSearchCondition): AdminSalesBoardResult {
         val today = LocalDate.now(clock)
         val cards = cardsOf(condition)
+        val options = salesOptionReader.readAll()
+        val optionNames = AdminSalesOptionNames(options)
         val managerNames = salesTimelineNoteResultReader.readAdminNames(cards.mapNotNull { it.managerUserId })
-        val results = cards.map { cardResultOf(it, managerNames, today) }
+        val results = cards.map { cardResultOf(it, optionNames, managerNames, today) }
             .sortedWith(
                 compareByDescending<AdminSalesBoardCardResult, LocalDate?>(nullsFirst()) { it.lastContactedDate }
                     .thenByDescending { it.registeredAt },
             )
         return AdminSalesBoardResult(
             total = results.size,
-            columns = CustomerStage.entries.map { stage ->
-                val inColumn = results.filter { it.stage == stage }
+            columns = options.filter { it.kind == SalesOptionKind.STAGE }.map { option ->
+                val stageOptionId = checkNotNull(option.id)
+                val inColumn = results.filter { it.stage.id == stageOptionId }
                 AdminSalesBoardColumnResult(
-                    stage = stage,
+                    stageOptionId = stageOptionId,
+                    name = option.name,
+                    fixedFirst = option.fixedFirst,
                     count = inColumn.size,
                     amount = inColumn.sumOf { (it.contract?.amount ?: 0).toLong() },
                 )
@@ -57,36 +61,23 @@ class AdminSalesBoardService(
     }
 
     /** 카드 한 장. 칸을 옮긴 뒤 다시 읽을 때 쓴다. */
-    fun getCard(targetType: SalesTimelineNoteTargetType, targetId: Long): AdminSalesBoardCardResult {
-        val card = salesBoardCardReader.read(targetType, targetId)
-        return cardResultOf(card, salesTimelineNoteResultReader.readAdminNames(listOfNotNull(card.managerUserId)), LocalDate.now(clock))
+    fun getCard(salesLeadId: Long): AdminSalesBoardCardResult {
+        val card = salesBoardCardReader.read(salesLeadId)
+        return cardResultOf(
+            card,
+            readOptionNames(),
+            salesTimelineNoteResultReader.readAdminNames(listOfNotNull(card.managerUserId)),
+            LocalDate.now(clock),
+        )
     }
 
     /**
-     * 카드를 칸으로 옮기고 옮긴 뒤의 카드를 가리키는 값을 돌려준다.
-     * 고객사는 단계를 바꾸고 상태변경 메모를 남긴다. 같은 칸이면 아무것도 하지 않는다.
-     * 리드는 컨택 시작 칸이면 그대로 두고, 다른 칸이면 고객사로 보낸 뒤 그 단계로 바꾼다(사용자 결정). 이때 돌려주는 값은 새 고객사다.
+     * 카드를 단계 옵션 칸으로 옮기고 상태변경 메모를 남긴다. 리드·고객사 모두 같고 구분은 바뀌지 않는다.
+     * 같은 칸이면 아무것도 하지 않는다. 없거나 지웠거나 단계가 아닌 옵션이면 400 `SALES_OPTION_UNAVAILABLE`이다.
      */
     @Transactional
-    fun moveCard(
-        targetType: SalesTimelineNoteTargetType,
-        targetId: Long,
-        adminUserId: Long,
-        stage: CustomerStage,
-        content: String?,
-    ): AdminSalesBoardCardKey = when (targetType) {
-        SalesTimelineNoteTargetType.CUSTOMER -> {
-            customerStageManager.change(targetId, adminUserId, stage, content)
-            AdminSalesBoardCardKey(SalesTimelineNoteTargetType.CUSTOMER, targetId)
-        }
-        SalesTimelineNoteTargetType.SALES_LEAD -> if (stage == CustomerStage.INITIAL) {
-            salesLeadReader.read(targetId)
-            AdminSalesBoardCardKey(SalesTimelineNoteTargetType.SALES_LEAD, targetId)
-        } else {
-            val customerId = salesLeadConversionManager.convert(targetId)
-            customerStageManager.change(customerId, adminUserId, stage, content)
-            AdminSalesBoardCardKey(SalesTimelineNoteTargetType.CUSTOMER, customerId)
-        }
+    fun moveCard(salesLeadId: Long, adminUserId: Long, stageOptionId: Long, content: String?) {
+        salesLeadStageManager.change(salesLeadId, adminUserId, stageOptionId, content)
     }
 
     /** [from]부터 [to]까지(당일 포함)의 예정·상태변경 메모와 광고 기간. 칸반과 같은 필터를 건다. 기간은 62일까지다. */
@@ -97,6 +88,7 @@ class AdminSalesBoardService(
         }
         val today = LocalDate.now(clock)
         val cards = cardsOf(condition)
+        val optionNames = readOptionNames()
         val notes = cards.flatMap { card ->
             card.notes
                 .filter { it.noteType in CALENDAR_NOTE_TYPES && !it.noteDate.isBefore(from) && !it.noteDate.isAfter(to) }
@@ -109,7 +101,7 @@ class AdminSalesBoardService(
                         fromStage = note.fromStage,
                         toStage = note.toStage,
                         overdue = note.noteType == SalesTimelineNoteType.SCHEDULED && note.noteDate.isBefore(today),
-                        card = refOf(card),
+                        card = refOf(card, optionNames),
                     )
                 }
         }.sortedWith(compareBy<AdminSalesBoardCalendarNoteResult> { it.date }.thenBy { it.id })
@@ -127,7 +119,7 @@ class AdminSalesBoardService(
                         contractStatus = contract.status,
                         startDate = start,
                         endDate = end,
-                        card = refOf(card),
+                        card = refOf(card, optionNames),
                     )
                 }
             }
@@ -138,9 +130,9 @@ class AdminSalesBoardService(
     private fun cardsOf(condition: AdminSalesBoardSearchCondition): List<SalesBoardCardDto> {
         val keyword = condition.keyword?.trim()?.takeIf { it.isNotEmpty() }
         return salesBoardCardReader.readAll()
-            .filter { condition.stage == null || it.stage == condition.stage }
-            .filter { condition.targetType == null || it.targetType == condition.targetType }
-            .filter { condition.source == null || it.source == condition.source }
+            .filter { condition.stageOptionId == null || it.stageOptionId == condition.stageOptionId }
+            .filter { condition.kind == null || it.kind == condition.kind }
+            .filter { condition.sourceOptionId == null || it.sourceOptionId == condition.sourceOptionId }
             .filter { condition.managerUserId == null || it.managerUserId == condition.managerUserId }
             .filter { card ->
                 keyword == null || listOfNotNull(card.companyName, card.name).any { it.contains(keyword, ignoreCase = true) }
@@ -151,23 +143,28 @@ class AdminSalesBoardService(
             }
     }
 
-    private fun cardResultOf(card: SalesBoardCardDto, managerNames: Map<Long, String?>, today: LocalDate): AdminSalesBoardCardResult {
+    private fun cardResultOf(
+        card: SalesBoardCardDto,
+        optionNames: AdminSalesOptionNames,
+        managerNames: Map<Long, String?>,
+        today: LocalDate,
+    ): AdminSalesBoardCardResult {
+        val stage = optionNames.ref(SalesOptionKind.STAGE, card.stageOptionId)
         val scheduled = card.notes.filter { it.noteType == SalesTimelineNoteType.SCHEDULED }
         val upcoming = scheduled.filter { !it.noteDate.isBefore(today) }.minWithOrNull(compareBy({ it.noteDate }, { it.id }))
         val scheduledNote = upcoming ?: scheduled.firstOrNull()
         val stageEnteredDate = card.notes
-            .firstOrNull { it.noteType == SalesTimelineNoteType.STAGE_CHANGE && card.leadStage == null && it.toStage == card.stage.name }
+            .firstOrNull { it.noteType == SalesTimelineNoteType.STAGE_CHANGE && it.toStage == stage.name }
             ?.noteDate
             ?: card.registeredAt.toLocalDate()
         return AdminSalesBoardCardResult(
-            targetType = card.targetType,
-            id = card.targetId,
+            kind = card.kind,
+            id = card.salesLeadId,
             companyName = card.companyName,
             name = card.name,
             title = card.title,
-            stage = card.stage,
-            leadStage = card.leadStage,
-            source = card.source,
+            stage = stage,
+            source = optionNames.refOrNull(SalesOptionKind.SOURCE, card.sourceOptionId),
             category = card.category,
             manager = card.managerUserId?.let { AdminSalesBoardManagerResult(it, managerNames[it]) },
             memberLinked = card.memberLinked,
@@ -200,13 +197,15 @@ class AdminSalesBoardService(
         )
     }
 
-    private fun refOf(card: SalesBoardCardDto) = AdminSalesBoardCardRefResult(
-        targetType = card.targetType,
-        id = card.targetId,
+    private fun refOf(card: SalesBoardCardDto, optionNames: AdminSalesOptionNames) = AdminSalesBoardCardRefResult(
+        id = card.salesLeadId,
+        kind = card.kind,
         companyName = card.companyName,
         name = card.name,
-        stage = card.stage,
+        stage = optionNames.ref(SalesOptionKind.STAGE, card.stageOptionId),
     )
+
+    private fun readOptionNames(): AdminSalesOptionNames = AdminSalesOptionNames(salesOptionReader.readAll())
 
     private companion object {
         const val MAX_CALENDAR_DAYS = 62L

@@ -1,18 +1,20 @@
 package com.ogonggo.adminapi.saleslead.business
 
+import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionNames
+import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionRefResult
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesScheduledNoteResult
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesTimelineNoteResult
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
-import com.ogonggo.core.customer.implement.dto.CustomerContractDto
 import com.ogonggo.core.saleslead.domain.SalesLead
 import com.ogonggo.core.saleslead.domain.SalesLeadCategory
-import com.ogonggo.core.saleslead.domain.SalesLeadContactChannel
+import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
-import com.ogonggo.core.saleslead.domain.SalesLeadSource
-import com.ogonggo.core.saleslead.domain.SalesLeadStage
+import com.ogonggo.core.saleslead.implement.dto.SalesLeadContractDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadMemberCandidateDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadMemberDto
+import com.ogonggo.core.saleslead.implement.dto.SalesLeadOverviewDto
+import com.ogonggo.core.salesoption.domain.SalesOptionKind
 import com.ogonggo.core.user.domain.UserStatus
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -25,55 +27,78 @@ data class AdminSalesLeadPageResult(
     val totalPages: Int,
 )
 
-/** 목록 항목. 메모와 타임라인은 상세에만 싣는다. */
+/** 목록 항목. 메모·타임라인·계약 목록·회원 후보·같은 회사 담당자는 상세에만 싣는다. */
 data class AdminSalesLeadSummary(
     val id: Long,
+    val kind: SalesLeadKind,
     val companyName: String,
     val name: String?,
     val title: String?,
-    val contactChannel: SalesLeadContactChannel?,
+    /** 연락 수단 옵션. 고르지 않았으면 null이다. */
+    val contactChannel: AdminSalesOptionRefResult?,
     val contact: String?,
-    val source: SalesLeadSource?,
+    val email: String?,
+    val phone: String?,
+    /** 출처 옵션. 고르지 않았으면 null이다. */
+    val source: AdminSalesOptionRefResult?,
     val category: SalesLeadCategory?,
     val websiteUrl: String?,
     val businessNumber: String?,
-    val stage: SalesLeadStage,
+    val stage: AdminSalesOptionRefResult,
     val manager: AdminSalesLeadManagerResult?,
+    /** 오공고 회원 연결 상태. 사람 기준이다. */
+    val memberStatus: SalesLeadMemberStatus,
+    /** 연결 회원이 있거나 회사명이 같은 기업 회원이 있으면 true. 회사 기준이다. */
+    val joined: Boolean,
+    /** 진행 중 딜 중 가장 최근 계약. 없으면 null이다. */
+    val latestActiveDeal: AdminSalesLeadContractResult?,
+    val activeDealCount: Int,
+    /** 이 사람의 승인 계약 결제 금액 합(원). */
+    val totalPaymentAmount: Long,
     /** 타임라인 메모 중 가장 늦은 날짜. 메모가 없으면 null이다. */
     val lastContactedDate: LocalDate?,
     /** 오늘 이후(당일 포함) 가장 이른 예정 메모. 없으면 null이다. */
     val nextScheduledNote: AdminSalesScheduledNoteResult?,
-    /** 오공고 회원 연결 상태. 목록의 "오공고 가입" 칸이다. */
-    val memberStatus: SalesLeadMemberStatus,
     val registeredAt: LocalDateTime,
     val updatedAt: LocalDateTime,
 ) {
     companion object {
         internal fun from(
-            salesLead: SalesLead,
+            overview: SalesLeadOverviewDto,
+            optionNames: AdminSalesOptionNames,
             managerNames: Map<Long, String?>,
+            memberStatus: SalesLeadMemberStatus,
             lastContactedDate: LocalDate?,
             nextScheduledNote: AdminSalesScheduledNoteResult?,
-            memberStatus: SalesLeadMemberStatus,
-        ): AdminSalesLeadSummary = AdminSalesLeadSummary(
-            id = salesLead.requiredId(),
-            companyName = salesLead.companyName,
-            name = salesLead.name,
-            title = salesLead.title,
-            contactChannel = salesLead.contactChannel,
-            contact = salesLead.contact,
-            source = salesLead.source,
-            category = salesLead.category,
-            websiteUrl = salesLead.websiteUrl,
-            businessNumber = salesLead.businessNumber,
-            stage = salesLead.stage,
-            manager = salesLead.managerUserId?.let { AdminSalesLeadManagerResult(it, managerNames[it]) },
-            lastContactedDate = lastContactedDate,
-            nextScheduledNote = nextScheduledNote,
-            memberStatus = memberStatus,
-            registeredAt = salesLead.createdAt,
-            updatedAt = salesLead.updatedAt,
-        )
+        ): AdminSalesLeadSummary {
+            val salesLead = overview.salesLead
+            return AdminSalesLeadSummary(
+                id = salesLead.requiredId(),
+                kind = salesLead.kind,
+                companyName = salesLead.companyName,
+                name = salesLead.name,
+                title = salesLead.title,
+                contactChannel = optionNames.refOrNull(SalesOptionKind.CONTACT_CHANNEL, salesLead.contactChannelOptionId),
+                contact = salesLead.contact,
+                email = salesLead.email,
+                phone = salesLead.phone,
+                source = optionNames.refOrNull(SalesOptionKind.SOURCE, salesLead.sourceOptionId),
+                category = salesLead.category,
+                websiteUrl = salesLead.websiteUrl,
+                businessNumber = salesLead.businessNumber,
+                stage = optionNames.ref(SalesOptionKind.STAGE, salesLead.stageOptionId),
+                manager = salesLead.managerUserId?.let { AdminSalesLeadManagerResult(it, managerNames[it]) },
+                memberStatus = memberStatus,
+                joined = overview.joined,
+                latestActiveDeal = overview.activeDeals.firstOrNull()?.let(AdminSalesLeadContractResult::from),
+                activeDealCount = overview.activeDeals.size,
+                totalPaymentAmount = overview.totalPaymentAmount,
+                lastContactedDate = lastContactedDate,
+                nextScheduledNote = nextScheduledNote,
+                registeredAt = salesLead.createdAt,
+                updatedAt = salesLead.updatedAt,
+            )
+        }
     }
 }
 
@@ -83,19 +108,18 @@ data class AdminSalesLeadManagerResult(
     val name: String?,
 )
 
-/**
- * 리드 상세(세일즈 상세 모달). 고객사 상세와 칸 이름을 맞췄다.
- * 이메일·전화는 연락 채널이 이메일·전화일 때 연락처를 옮겨 담는다.
- */
+/** 리드·고객사 상세(세일즈 상세 모달). 구분과 상관없이 같은 모양이다. */
 data class AdminSalesLeadResult(
     val summary: AdminSalesLeadSummary,
-    val email: String?,
-    val phone: String?,
     val memo: String?,
     /** 날짜가 늦은 순이다. */
     val timelineNotes: List<AdminSalesTimelineNoteResult>,
-    /** 이 사람의 광고 계약 전부. 등록 역순이다. */
+    /** 이 사람의 광고 계약 전부(상태 무관). 등록 역순이다. */
     val advertisementContracts: List<AdminSalesLeadContractResult>,
+    /** 진행 중 딜. 등록 역순이다. */
+    val activeDeals: List<AdminSalesLeadContractResult>,
+    /** 회사가 같은 다른 행(구분 무관). 등록 역순이다. */
+    val sameCompanyPeople: List<AdminSalesLeadColleagueResult>,
     /** 연결한 오공고 기업 회원. 없으면 null이다. */
     val linkedMember: AdminSalesLeadMemberResult?,
     /** 사람 후보. 연결이 있으면 비어 있다. */
@@ -113,13 +137,30 @@ data class AdminSalesLeadContractResult(
     val registeredAt: LocalDateTime,
 ) {
     companion object {
-        internal fun from(contract: CustomerContractDto): AdminSalesLeadContractResult = AdminSalesLeadContractResult(
+        internal fun from(contract: SalesLeadContractDto): AdminSalesLeadContractResult = AdminSalesLeadContractResult(
             contractId = contract.contractId,
             recruitmentTitle = contract.recruitmentTitle,
             status = contract.status,
             budgetAmount = contract.budgetAmount,
             paymentAmount = contract.paymentAmount,
             registeredAt = contract.registeredAt,
+        )
+    }
+}
+
+/** 같은 회사의 다른 담당자. 구분을 함께 준다. */
+data class AdminSalesLeadColleagueResult(
+    val id: Long,
+    val kind: SalesLeadKind,
+    val name: String?,
+    val title: String?,
+) {
+    companion object {
+        internal fun from(salesLead: SalesLead): AdminSalesLeadColleagueResult = AdminSalesLeadColleagueResult(
+            id = salesLead.requiredId(),
+            kind = salesLead.kind,
+            name = salesLead.name,
+            title = salesLead.title,
         )
     }
 }
@@ -156,21 +197,31 @@ data class AdminSalesLeadMemberCandidateResult(
     }
 }
 
-/** 보드 상단 배너 숫자. 연결하지 않은 리드 중 후보가 있는 리드 수다. */
-data class AdminSalesLeadMemberCandidateCountResult(
+/** 목록 필터 칩 숫자. 칩 자체의 조건(회원 연결 상태·가입 여부·진행 중 딜)은 빼고 센다. */
+data class AdminSalesLeadFilterCountResult(
+    val total: Int,
+    val joined: Int,
+    val notJoined: Int,
+    val activeDeal: Int,
     val candidate: Int,
     val companyCandidate: Int,
 )
 
 data class AdminSalesLeadStageCountResult(
     val total: Long,
-    /** 모든 단계를 정의 순서대로 담고, 리드가 없는 단계는 0이다. */
-    val counts: Map<SalesLeadStage, Long>,
+    /** 지우지 않은 단계 옵션 전부를 옵션 순서대로 담고, 행이 없는 단계는 0이다. */
+    val counts: List<AdminSalesLeadStageCount>,
+)
+
+data class AdminSalesLeadStageCount(
+    val stageOptionId: Long,
+    val name: String,
+    val count: Long,
 )
 
 data class AdminSalesLeadCsvImportResult(
     val createdCount: Int,
-    /** 같은 연락처의 리드가 이미 있거나 파일 앞 행과 연락처가 같아 건너뛴 행 수. */
+    /** 연락처나 이메일이 같은 행이 이미 있거나 파일 앞 행과 같아 건너뛴 행 수. */
     val skippedCount: Int,
 )
 

@@ -1,117 +1,160 @@
 package com.ogonggo.adminapi.saleslead.presentation.response
 
+import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadColleagueResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadContractResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadCsvImportResult
+import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadFilterCountResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadManagerResult
-import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadMemberCandidateCountResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadMemberCandidateResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadMemberResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadResult
+import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadStageCount
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadStageCountResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadSummary
+import com.ogonggo.adminapi.salesoption.presentation.response.AdminSalesOptionRefResponse
 import com.ogonggo.adminapi.salestimelinenote.presentation.response.AdminSalesScheduledNoteResponse
 import com.ogonggo.adminapi.salestimelinenote.presentation.response.AdminSalesTimelineNoteResponse
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.saleslead.domain.SalesLeadCategory
-import com.ogonggo.core.saleslead.domain.SalesLeadContactChannel
+import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
-import com.ogonggo.core.saleslead.domain.SalesLeadSource
-import com.ogonggo.core.saleslead.domain.SalesLeadStage
-import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteTargetType
 import com.ogonggo.core.user.domain.UserStatus
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.LocalDate
 import java.time.LocalDateTime
 
+private const val KIND_DESCRIPTION = "구분. LEAD 리드, CUSTOMER 고객사. 바꾸려면 PATCH /sales-leads/{salesLeadId}/kind"
+private const val STAGE_DESCRIPTION = "단계 옵션(세일즈 옵션의 STAGE). 바꾸려면 PATCH /sales-leads/{salesLeadId}/stage"
+private const val SOURCE_DESCRIPTION = "출처 옵션(세일즈 옵션의 SOURCE). 고르지 않았으면 null입니다."
+private const val CONTACT_CHANNEL_DESCRIPTION = "연락 수단 옵션(세일즈 옵션의 CONTACT_CHANNEL). 고르지 않았으면 null입니다."
 private const val MEMBER_STATUS_DESCRIPTION =
-    "오공고 회원 연결 상태. 연결이 있으면 LINKED, 없으면 사람 후보(CANDIDATE), 회사 후보(COMPANY_CANDIDATE) 순으로 봅니다. 자동으로 연결하지 않습니다."
+    "오공고 회원 연결 상태(사람 기준). 연결이 있으면 LINKED, 없으면 사람 후보(CANDIDATE), 회사 후보(COMPANY_CANDIDATE) 순으로 봅니다. 자동으로 연결하지 않습니다."
+private const val JOINED_DESCRIPTION =
+    "오공고 가입(회사 기준). 연결한 회원이 있거나, 법인 표기·공백을 뺀 회사명이 같은 기업 회원이 있으면 true입니다. 탈퇴 회원은 보지 않습니다."
+private const val TOTAL_PAYMENT_DESCRIPTION =
+    "누적 거래액(원). 이 사람의 승인(APPROVED) 계약 결제 금액 합입니다. 계약 담당자 이메일이 이 행의 email과 같거나 연결한 회원이 신청한 계약을 이 사람의 계약으로 봅니다."
 private const val LAST_CONTACTED_DESCRIPTION = "마지막 컨택일. 구분(기록·예정·상태변경)을 가리지 않고 타임라인 메모 중 가장 늦은 날짜입니다. 메모가 없으면 null입니다."
 private const val NEXT_SCHEDULED_DESCRIPTION = "다음 예정. 오늘 이후(당일 포함) 가장 이른 예정 메모입니다. 없으면 null입니다."
 
 data class AdminSalesLeadSummaryResponse(
     val id: Long,
+    @Schema(description = KIND_DESCRIPTION)
+    val kind: SalesLeadKind,
     val companyName: String,
-    @Schema(description = "담당자 이름. 회사만 있는 리드면 null입니다.")
+    @Schema(description = "담당자 이름. 회사만 있는 행이면 null입니다.")
     val name: String?,
     val title: String?,
-    val contactChannel: SalesLeadContactChannel?,
-    @Schema(description = "연락처 또는 프로필 URL")
+    @Schema(description = CONTACT_CHANNEL_DESCRIPTION)
+    val contactChannel: AdminSalesOptionRefResponse?,
+    @Schema(description = "링크드인 프로필 URL 같은 그 밖의 연락처. 이메일·전화는 email·phone에 있습니다.")
     val contact: String?,
-    val source: SalesLeadSource?,
+    val email: String?,
+    val phone: String?,
+    @Schema(description = SOURCE_DESCRIPTION)
+    val source: AdminSalesOptionRefResponse?,
     val category: SalesLeadCategory?,
     val websiteUrl: String?,
     val businessNumber: String?,
-    val stage: SalesLeadStage,
+    @Schema(description = STAGE_DESCRIPTION)
+    val stage: AdminSalesOptionRefResponse,
     @Schema(description = "담당 관리자. 없으면 null입니다.")
     val manager: AdminSalesLeadManagerResponse?,
+    @Schema(description = MEMBER_STATUS_DESCRIPTION)
+    val memberStatus: SalesLeadMemberStatus,
+    @Schema(description = JOINED_DESCRIPTION)
+    val joined: Boolean,
+    @Schema(description = "진행 중 딜(신청·협의 중 계약) 중 가장 최근 것. 없으면 null입니다.")
+    val latestActiveDeal: AdminSalesLeadContractResponse?,
+    @Schema(description = "진행 중 딜 수")
+    val activeDealCount: Int,
+    @Schema(description = TOTAL_PAYMENT_DESCRIPTION)
+    val totalPaymentAmount: Long,
     @Schema(description = LAST_CONTACTED_DESCRIPTION)
     val lastContactedDate: LocalDate?,
     @Schema(description = NEXT_SCHEDULED_DESCRIPTION)
     val nextScheduledNote: AdminSalesScheduledNoteResponse?,
-    @Schema(description = MEMBER_STATUS_DESCRIPTION)
-    val memberStatus: SalesLeadMemberStatus,
     val registeredAt: LocalDateTime,
     val updatedAt: LocalDateTime,
 ) {
     companion object {
         internal fun from(result: AdminSalesLeadSummary): AdminSalesLeadSummaryResponse = AdminSalesLeadSummaryResponse(
             id = result.id,
+            kind = result.kind,
             companyName = result.companyName,
             name = result.name,
             title = result.title,
-            contactChannel = result.contactChannel,
+            contactChannel = result.contactChannel?.let(AdminSalesOptionRefResponse::from),
             contact = result.contact,
-            source = result.source,
+            email = result.email,
+            phone = result.phone,
+            source = result.source?.let(AdminSalesOptionRefResponse::from),
             category = result.category,
             websiteUrl = result.websiteUrl,
             businessNumber = result.businessNumber,
-            stage = result.stage,
+            stage = AdminSalesOptionRefResponse.from(result.stage),
             manager = result.manager?.let(AdminSalesLeadManagerResponse::from),
+            memberStatus = result.memberStatus,
+            joined = result.joined,
+            latestActiveDeal = result.latestActiveDeal?.let(AdminSalesLeadContractResponse::from),
+            activeDealCount = result.activeDealCount,
+            totalPaymentAmount = result.totalPaymentAmount,
             lastContactedDate = result.lastContactedDate,
             nextScheduledNote = result.nextScheduledNote?.let(AdminSalesScheduledNoteResponse::from),
-            memberStatus = result.memberStatus,
             registeredAt = result.registeredAt,
             updatedAt = result.updatedAt,
         )
     }
 }
 
-/** 세일즈 상세 모달. 고객사 상세(AdminCustomerDetailResponse)와 같은 이름의 칸은 뜻도 같다. */
+/** 세일즈 상세 모달. 리드·고객사가 같은 모양이고 목록 항목의 칸을 모두 담는다. */
 data class AdminSalesLeadDetailResponse(
-    @Schema(description = "모달 대상. 리드는 늘 SALES_LEAD입니다.")
-    val targetType: SalesTimelineNoteTargetType,
     val id: Long,
+    @Schema(description = KIND_DESCRIPTION)
+    val kind: SalesLeadKind,
     val companyName: String,
-    @Schema(description = "담당자 이름. 회사만 있는 리드면 null입니다.")
+    @Schema(description = "담당자 이름. 회사만 있는 행이면 null입니다.")
     val name: String?,
     val title: String?,
-    val contactChannel: SalesLeadContactChannel?,
-    @Schema(description = "연락처 또는 프로필 URL")
+    @Schema(description = CONTACT_CHANNEL_DESCRIPTION)
+    val contactChannel: AdminSalesOptionRefResponse?,
+    @Schema(description = "링크드인 프로필 URL 같은 그 밖의 연락처. 이메일·전화는 email·phone에 있습니다.")
     val contact: String?,
-    @Schema(description = "연락 채널이 이메일일 때의 연락처. 아니면 null입니다.")
     val email: String?,
-    @Schema(description = "연락 채널이 전화일 때의 연락처. 아니면 null입니다.")
     val phone: String?,
-    val source: SalesLeadSource?,
+    @Schema(description = SOURCE_DESCRIPTION)
+    val source: AdminSalesOptionRefResponse?,
     val category: SalesLeadCategory?,
     val websiteUrl: String?,
     val businessNumber: String?,
-    @Schema(description = "리드 단계. 바꾸려면 PATCH /sales-leads/{salesLeadId}/stage")
-    val stage: SalesLeadStage,
+    @Schema(description = STAGE_DESCRIPTION)
+    val stage: AdminSalesOptionRefResponse,
     @Schema(description = "담당 관리자. 없으면 null입니다.")
     val manager: AdminSalesLeadManagerResponse?,
+    @Schema(description = MEMBER_STATUS_DESCRIPTION)
+    val memberStatus: SalesLeadMemberStatus,
+    @Schema(description = JOINED_DESCRIPTION)
+    val joined: Boolean,
+    @Schema(description = "진행 중 딜(신청·협의 중 계약) 중 가장 최근 것. 없으면 null입니다.")
+    val latestActiveDeal: AdminSalesLeadContractResponse?,
+    @Schema(description = "진행 중 딜 수")
+    val activeDealCount: Int,
+    @Schema(description = TOTAL_PAYMENT_DESCRIPTION)
+    val totalPaymentAmount: Long,
     @Schema(description = LAST_CONTACTED_DESCRIPTION)
     val lastContactedDate: LocalDate?,
     @Schema(description = NEXT_SCHEDULED_DESCRIPTION)
     val nextScheduledNote: AdminSalesScheduledNoteResponse?,
+    @Schema(description = "고정 메모")
     val memo: String?,
     @Schema(description = "타임라인 메모. 날짜가 늦은 순, 같은 날은 나중에 쓴 것부터입니다.")
     val timelineNotes: List<AdminSalesTimelineNoteResponse>,
-    @Schema(description = "이 사람의 광고 계약 전부. 연락처가 이메일이면 계약 담당자 이메일이 같은 계약과, 연결한 회원이 신청한 계약입니다. 등록 역순입니다.")
+    @Schema(description = "이 사람의 광고 계약 전부(상태 무관). 계약 담당자 이메일이 이 행의 email과 같은 계약과, 연결한 회원이 신청한 계약입니다. 등록 역순입니다.")
     val advertisementContracts: List<AdminSalesLeadContractResponse>,
-    @Schema(description = MEMBER_STATUS_DESCRIPTION)
-    val memberStatus: SalesLeadMemberStatus,
+    @Schema(description = "진행 중 딜(신청·협의 중 계약). 등록 역순입니다.")
+    val activeDeals: List<AdminSalesLeadContractResponse>,
+    @Schema(description = "법인 표기·공백을 뺀 회사명이 같은 다른 리드·고객사 담당자. 등록 역순입니다.")
+    val sameCompanyPeople: List<AdminSalesLeadColleagueResponse>,
     @Schema(description = "연결한 오공고 기업 회원. 없으면 null입니다.")
     val linkedMember: AdminSalesLeadMemberResponse?,
     @Schema(description = "사람 후보 카드. 이메일·이름과 회사·이메일 도메인 중 하나가 맞는 회원입니다. 연결이 있으면 비어 있습니다.")
@@ -125,27 +168,33 @@ data class AdminSalesLeadDetailResponse(
         internal fun from(result: AdminSalesLeadResult): AdminSalesLeadDetailResponse {
             val summary = result.summary
             return AdminSalesLeadDetailResponse(
-                targetType = SalesTimelineNoteTargetType.SALES_LEAD,
                 id = summary.id,
+                kind = summary.kind,
                 companyName = summary.companyName,
                 name = summary.name,
                 title = summary.title,
-                contactChannel = summary.contactChannel,
+                contactChannel = summary.contactChannel?.let(AdminSalesOptionRefResponse::from),
                 contact = summary.contact,
-                email = result.email,
-                phone = result.phone,
-                source = summary.source,
+                email = summary.email,
+                phone = summary.phone,
+                source = summary.source?.let(AdminSalesOptionRefResponse::from),
                 category = summary.category,
                 websiteUrl = summary.websiteUrl,
                 businessNumber = summary.businessNumber,
-                stage = summary.stage,
+                stage = AdminSalesOptionRefResponse.from(summary.stage),
                 manager = summary.manager?.let(AdminSalesLeadManagerResponse::from),
+                memberStatus = summary.memberStatus,
+                joined = summary.joined,
+                latestActiveDeal = summary.latestActiveDeal?.let(AdminSalesLeadContractResponse::from),
+                activeDealCount = summary.activeDealCount,
+                totalPaymentAmount = summary.totalPaymentAmount,
                 lastContactedDate = summary.lastContactedDate,
                 nextScheduledNote = summary.nextScheduledNote?.let(AdminSalesScheduledNoteResponse::from),
                 memo = result.memo,
                 timelineNotes = result.timelineNotes.map(AdminSalesTimelineNoteResponse::from),
                 advertisementContracts = result.advertisementContracts.map(AdminSalesLeadContractResponse::from),
-                memberStatus = summary.memberStatus,
+                activeDeals = result.activeDeals.map(AdminSalesLeadContractResponse::from),
+                sameCompanyPeople = result.sameCompanyPeople.map(AdminSalesLeadColleagueResponse::from),
                 linkedMember = result.linkedMember?.let(AdminSalesLeadMemberResponse::from),
                 memberCandidates = result.memberCandidates.map(AdminSalesLeadMemberCandidateResponse::from),
                 companyCandidates = result.companyCandidates.map(AdminSalesLeadMemberCandidateResponse::from),
@@ -168,6 +217,7 @@ data class AdminSalesLeadManagerResponse(
 }
 
 data class AdminSalesLeadContractResponse(
+    @Schema(description = "광고 계약 식별자")
     val contractId: Long,
     @Schema(description = "공고명")
     val recruitmentTitle: String,
@@ -190,22 +240,74 @@ data class AdminSalesLeadContractResponse(
     }
 }
 
+data class AdminSalesLeadColleagueResponse(
+    val id: Long,
+    @Schema(description = "구분. LEAD 리드, CUSTOMER 고객사")
+    val kind: SalesLeadKind,
+    val name: String?,
+    val title: String?,
+) {
+    companion object {
+        internal fun from(result: AdminSalesLeadColleagueResult): AdminSalesLeadColleagueResponse =
+            AdminSalesLeadColleagueResponse(id = result.id, kind = result.kind, name = result.name, title = result.title)
+    }
+}
+
+data class AdminSalesLeadFilterCountResponse(
+    @Schema(description = "구분·단계·검색어·담당자 조건에 맞는 행 수")
+    val total: Int,
+    @Schema(description = "그중 오공고 가입(회사 기준)")
+    val joined: Int,
+    @Schema(description = "그중 미가입")
+    val notJoined: Int,
+    @Schema(description = "그중 진행 중 딜이 있는 행")
+    val activeDeal: Int,
+    @Schema(description = "그중 회원을 연결하지 않았고 사람 후보가 있는 행")
+    val candidate: Int,
+    @Schema(description = "그중 회원을 연결하지 않았고 사람 후보 없이 회사 후보만 있는 행")
+    val companyCandidate: Int,
+) {
+    companion object {
+        internal fun from(result: AdminSalesLeadFilterCountResult): AdminSalesLeadFilterCountResponse = AdminSalesLeadFilterCountResponse(
+            total = result.total,
+            joined = result.joined,
+            notJoined = result.notJoined,
+            activeDeal = result.activeDeal,
+            candidate = result.candidate,
+            companyCandidate = result.companyCandidate,
+        )
+    }
+}
+
 data class AdminSalesLeadStageCountResponse(
-    @Schema(description = "삭제되지 않은 리드 전체 수")
+    @Schema(description = "조건에 맞는 행 전체 수(단계 조건 제외)")
     val total: Long,
-    @Schema(description = "단계별 리드 수. 모든 단계를 정의 순서대로 담고, 리드가 없는 단계는 0입니다.")
-    val counts: Map<SalesLeadStage, Long>,
+    @Schema(description = "단계별 수. 지우지 않은 단계 옵션 전부를 옵션 순서대로 담고, 행이 없는 단계는 0입니다.")
+    val counts: List<AdminSalesLeadStageCountItemResponse>,
 ) {
     companion object {
         internal fun from(result: AdminSalesLeadStageCountResult): AdminSalesLeadStageCountResponse =
-            AdminSalesLeadStageCountResponse(total = result.total, counts = result.counts)
+            AdminSalesLeadStageCountResponse(total = result.total, counts = result.counts.map(AdminSalesLeadStageCountItemResponse::from))
+    }
+}
+
+data class AdminSalesLeadStageCountItemResponse(
+    @Schema(description = "단계 옵션 식별자(sales_option.id)")
+    val stageOptionId: Long,
+    @Schema(description = "단계 옵션 이름")
+    val name: String,
+    val count: Long,
+) {
+    companion object {
+        internal fun from(result: AdminSalesLeadStageCount): AdminSalesLeadStageCountItemResponse =
+            AdminSalesLeadStageCountItemResponse(stageOptionId = result.stageOptionId, name = result.name, count = result.count)
     }
 }
 
 data class AdminSalesLeadCsvImportResponse(
-    @Schema(description = "새로 만든 리드 수")
+    @Schema(description = "새로 만든 행 수")
     val createdCount: Int,
-    @Schema(description = "같은 연락처의 리드가 이미 있거나 파일 앞 행과 연락처가 같아 건너뛴 행 수")
+    @Schema(description = "연락처나 이메일이 같은 행이 이미 있거나 파일 앞 행과 같아 건너뛴 행 수")
     val skippedCount: Int,
 ) {
     companion object {
@@ -246,17 +348,5 @@ data class AdminSalesLeadMemberCandidateResponse(
                 member = AdminSalesLeadMemberResponse.from(result.member),
                 reasons = result.reasons,
             )
-    }
-}
-
-data class AdminSalesLeadMemberCandidateCountResponse(
-    @Schema(description = "연결하지 않은 리드 중 사람 후보가 있는 리드 수")
-    val candidate: Int,
-    @Schema(description = "연결하지 않은 리드 중 사람 후보 없이 회사 후보만 있는 리드 수")
-    val companyCandidate: Int,
-) {
-    companion object {
-        internal fun from(result: AdminSalesLeadMemberCandidateCountResult): AdminSalesLeadMemberCandidateCountResponse =
-            AdminSalesLeadMemberCandidateCountResponse(candidate = result.candidate, companyCandidate = result.companyCandidate)
     }
 }

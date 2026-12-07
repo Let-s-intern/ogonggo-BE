@@ -1,23 +1,22 @@
 package com.ogonggo.adminapi.saleslead.presentation
 
-import com.ogonggo.adminapi.customer.business.AdminCustomerService
-import com.ogonggo.adminapi.customer.presentation.response.AdminCustomerDetailResponse
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
 import com.ogonggo.adminapi.response.PageResponse
 import com.ogonggo.adminapi.response.SuccessResponse
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadService
+import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadKindRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadMemberRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadStageRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.CreateAdminSalesLeadRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.ReplaceAdminSalesLeadRequest
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadCsvImportResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadDetailResponse
-import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadMemberCandidateCountResponse
+import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadFilterCountResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadStageCountResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadSummaryResponse
+import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadManagementSearchCondition
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
-import com.ogonggo.core.saleslead.domain.SalesLeadStage
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -40,22 +39,29 @@ import org.springframework.web.multipart.MultipartFile
 @RequestMapping("/api/v1/admin/sales-leads")
 class AdminSalesLeadController(
     private val adminSalesLeadService: AdminSalesLeadService,
-    private val adminCustomerService: AdminCustomerService,
 ) : AdminSalesLeadApi {
 
     @GetMapping
     override fun getSalesLeads(
         @RequestParam(name = "page", defaultValue = "1") page: Int,
         @RequestParam(name = "size", defaultValue = "20") size: Int,
-        @RequestParam(name = "stage", required = false) stage: SalesLeadStage?,
+        @RequestParam(name = "kind", required = false) kind: SalesLeadKind?,
+        @RequestParam(name = "stageOptionId", required = false) stageOptionId: Long?,
         @RequestParam(name = "keyword", required = false) keyword: String?,
+        @RequestParam(name = "managerUserId", required = false) managerUserId: Long?,
         @RequestParam(name = "memberStatus", required = false) memberStatus: SalesLeadMemberStatus?,
+        @RequestParam(name = "joined", required = false) joined: Boolean?,
+        @RequestParam(name = "hasActiveDeal", required = false) hasActiveDeal: Boolean?,
     ): ResponseEntity<SuccessResponse<PageResponse<AdminSalesLeadSummaryResponse>>> {
         val result = adminSalesLeadService.getSalesLeads(
             condition = SalesLeadManagementSearchCondition(
-                stage = stage,
+                kind = kind,
+                stageOptionId = stageOptionId,
                 keyword = keyword?.takeIf { it.isNotBlank() },
+                managerUserId = managerUserId,
                 memberStatus = memberStatus,
+                joined = joined,
+                hasActiveDeal = hasActiveDeal,
             ),
             page = page - 1,
             size = size,
@@ -71,13 +77,41 @@ class AdminSalesLeadController(
         )
     }
 
-    @GetMapping("/stage-counts")
-    override fun getStageCounts(): ResponseEntity<SuccessResponse<AdminSalesLeadStageCountResponse>> =
-        SuccessResponse.ok(AdminSalesLeadStageCountResponse.from(adminSalesLeadService.getStageCounts()))
+    @GetMapping("/filter-counts")
+    override fun getFilterCounts(
+        @RequestParam(name = "kind", required = false) kind: SalesLeadKind?,
+        @RequestParam(name = "stageOptionId", required = false) stageOptionId: Long?,
+        @RequestParam(name = "keyword", required = false) keyword: String?,
+        @RequestParam(name = "managerUserId", required = false) managerUserId: Long?,
+    ): ResponseEntity<SuccessResponse<AdminSalesLeadFilterCountResponse>> {
+        val condition = SalesLeadManagementSearchCondition(
+            kind = kind,
+            stageOptionId = stageOptionId,
+            keyword = keyword?.takeIf { it.isNotBlank() },
+            managerUserId = managerUserId,
+        )
+        return SuccessResponse.ok(AdminSalesLeadFilterCountResponse.from(adminSalesLeadService.getFilterCounts(condition)))
+    }
 
-    @GetMapping("/member-candidate-counts")
-    override fun getMemberCandidateCounts(): ResponseEntity<SuccessResponse<AdminSalesLeadMemberCandidateCountResponse>> =
-        SuccessResponse.ok(AdminSalesLeadMemberCandidateCountResponse.from(adminSalesLeadService.getMemberCandidateCounts()))
+    @GetMapping("/stage-counts")
+    override fun getStageCounts(
+        @RequestParam(name = "kind", required = false) kind: SalesLeadKind?,
+        @RequestParam(name = "keyword", required = false) keyword: String?,
+        @RequestParam(name = "managerUserId", required = false) managerUserId: Long?,
+        @RequestParam(name = "memberStatus", required = false) memberStatus: SalesLeadMemberStatus?,
+        @RequestParam(name = "joined", required = false) joined: Boolean?,
+        @RequestParam(name = "hasActiveDeal", required = false) hasActiveDeal: Boolean?,
+    ): ResponseEntity<SuccessResponse<AdminSalesLeadStageCountResponse>> {
+        val condition = SalesLeadManagementSearchCondition(
+            kind = kind,
+            keyword = keyword?.takeIf { it.isNotBlank() },
+            managerUserId = managerUserId,
+            memberStatus = memberStatus,
+            joined = joined,
+            hasActiveDeal = hasActiveDeal,
+        )
+        return SuccessResponse.ok(AdminSalesLeadStageCountResponse.from(adminSalesLeadService.getStageCounts(condition)))
+    }
 
     @GetMapping("/{salesLeadId}")
     override fun getSalesLead(
@@ -85,16 +119,16 @@ class AdminSalesLeadController(
     ): ResponseEntity<SuccessResponse<AdminSalesLeadDetailResponse>> =
         SuccessResponse.ok(AdminSalesLeadDetailResponse.from(adminSalesLeadService.getSalesLead(salesLeadId)))
 
-    /** 등록이 커밋된 뒤의 리드를 다시 읽어 응답한다. */
+    /** 등록이 커밋된 뒤의 행을 다시 읽어 응답한다. */
     @PostMapping
     override fun createSalesLead(
         @RequestBody request: CreateAdminSalesLeadRequest,
     ): ResponseEntity<SuccessResponse<AdminSalesLeadDetailResponse>> {
-        val salesLeadId = adminSalesLeadService.createSalesLead(request.toFields(), request.stage)
+        val salesLeadId = adminSalesLeadService.createSalesLead(request.toFields(), request.kindOrDefault(), request.stageOptionId)
         return SuccessResponse.created(AdminSalesLeadDetailResponse.from(adminSalesLeadService.getSalesLead(salesLeadId)))
     }
 
-    /** 수정이 커밋된 뒤의 리드를 다시 읽어 응답한다. */
+    /** 수정이 커밋된 뒤의 행을 다시 읽어 응답한다. */
     @PutMapping("/{salesLeadId}")
     override fun replaceSalesLead(
         @PathVariable("salesLeadId") salesLeadId: Long,
@@ -112,27 +146,29 @@ class AdminSalesLeadController(
         return SuccessResponse.ok()
     }
 
-    /** 단계 변경이 커밋된 뒤의 리드를 다시 읽어 응답한다. */
+    /** 단계 변경이 커밋된 뒤의 행을 다시 읽어 응답한다. */
     @PatchMapping("/{salesLeadId}/stage")
     override fun changeStage(
         @AuthenticationPrincipal adminUserId: Long,
         @PathVariable("salesLeadId") salesLeadId: Long,
         @RequestBody request: AdminSalesLeadStageRequest,
     ): ResponseEntity<SuccessResponse<AdminSalesLeadDetailResponse>> {
-        adminSalesLeadService.changeStage(salesLeadId, adminUserId, request.stage, request.contentOrNull())
+        adminSalesLeadService.changeStage(salesLeadId, adminUserId, request.requiredStageOptionId(), request.contentOrNull())
         return SuccessResponse.ok(AdminSalesLeadDetailResponse.from(adminSalesLeadService.getSalesLead(salesLeadId)))
     }
 
-    /** 보내기가 커밋된 뒤 새 고객사를 다시 읽어 응답한다. 새 고객사가 생기므로 201이다. */
-    @PostMapping("/{salesLeadId}/customer-conversion")
-    override fun convertToCustomer(
+    /** 구분 바꾸기가 커밋된 뒤의 행을 다시 읽어 응답한다. 같은 행이라 새 식별자가 없어 200이다. */
+    @PatchMapping("/{salesLeadId}/kind")
+    override fun changeKind(
+        @AuthenticationPrincipal adminUserId: Long,
         @PathVariable("salesLeadId") salesLeadId: Long,
-    ): ResponseEntity<SuccessResponse<AdminCustomerDetailResponse>> {
-        val customerId = adminSalesLeadService.convertToCustomer(salesLeadId)
-        return SuccessResponse.created(AdminCustomerDetailResponse.from(adminCustomerService.getCustomer(customerId)))
+        @RequestBody request: AdminSalesLeadKindRequest,
+    ): ResponseEntity<SuccessResponse<AdminSalesLeadDetailResponse>> {
+        adminSalesLeadService.changeKind(salesLeadId, adminUserId, request.requiredKind())
+        return SuccessResponse.ok(AdminSalesLeadDetailResponse.from(adminSalesLeadService.getSalesLead(salesLeadId)))
     }
 
-    /** 연결이 커밋된 뒤의 리드를 다시 읽어 응답한다. */
+    /** 연결이 커밋된 뒤의 행을 다시 읽어 응답한다. */
     @PutMapping("/{salesLeadId}/member-link")
     override fun linkMember(
         @PathVariable("salesLeadId") salesLeadId: Long,
@@ -150,7 +186,7 @@ class AdminSalesLeadController(
         return SuccessResponse.ok()
     }
 
-    /** 후보 아님은 하나를 가리킬 새 식별자가 없는 상태 전이 명령이라 201이 아니라 200으로 리드 상세를 돌려준다. */
+    /** 후보 아님은 하나를 가리킬 새 식별자가 없는 상태 전이 명령이라 201이 아니라 200으로 상세를 돌려준다. */
     @PostMapping("/{salesLeadId}/member-candidate-dismissals")
     override fun dismissMemberCandidate(
         @PathVariable("salesLeadId") salesLeadId: Long,
@@ -160,7 +196,7 @@ class AdminSalesLeadController(
         return SuccessResponse.ok(AdminSalesLeadDetailResponse.from(adminSalesLeadService.getSalesLead(salesLeadId)))
     }
 
-    /** 리드 여러 건을 만들지만 하나를 가리킬 식별자가 없어 201이 아니라 200으로 건수를 돌려준다. */
+    /** 여러 건을 만들지만 하나를 가리킬 식별자가 없어 201이 아니라 200으로 건수를 돌려준다. */
     @PostMapping("/csv-import", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
     override fun importCsv(
         @AuthenticationPrincipal adminUserId: Long,
