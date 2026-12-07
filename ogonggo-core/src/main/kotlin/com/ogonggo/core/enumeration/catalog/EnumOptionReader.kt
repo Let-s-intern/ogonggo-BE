@@ -97,6 +97,7 @@ import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
 import com.ogonggo.core.saleslead.domain.SalesLeadSource
 import com.ogonggo.core.saleslead.domain.SalesLeadStage
+import com.ogonggo.core.salesoption.domain.SalesOptionKind
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteChannel
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteTargetType
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
@@ -221,6 +222,8 @@ class EnumOptionReader {
             enumOptionsOf<SalesLeadMemberStatus>(),
             enumOptionsOf<SalesLeadMemberLinkStatus>(),
             enumOptionsOf<SalesLeadMemberMatchReason>(),
+            // 세일즈 옵션
+            enumOptionsOf<SalesOptionKind>(),
             // 고객사
             enumOptionsOf<CustomerSource>(),
             enumOptionsOf<CustomerCategory>(),
