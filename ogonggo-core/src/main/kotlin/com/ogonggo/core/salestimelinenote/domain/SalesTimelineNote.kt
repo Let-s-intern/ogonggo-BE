@@ -24,6 +24,8 @@ import org.hibernate.annotations.BatchSize
  * 리드와 고객사는 한 테이블(`sales_lead`)의 행이고 메모는 그 행을 [targetId]로 가리킨다(2026-12-07, LC-3705).
  * 구분을 바꿔도 같은 행이라 타임라인이 그대로 이어진다. 세일즈 대시보드 캘린더는 이 테이블을 날짜로 읽는다.
  *
+ * 채널은 세일즈 옵션(`sales_option`)의 메모 채널 옵션을 [channelOptionIds]로 가리킨다. 한 메모에 여러 개다.
+ *
  * 상태변경 메모는 단계를 바꿀 때 서버가 만들며, 이전·이후 단계는 그때 단계 옵션의 이름 글자로 남긴다.
  * 옵션 이름을 바꿔도 옛 메모는 그대로다.
  */
@@ -43,7 +45,7 @@ class SalesTimelineNote internal constructor(
     val noteType: SalesTimelineNoteType, /* 기록·예정·상태변경. 바꿀 수 없다 */
 
     noteDate: LocalDate,
-    channels: Set<SalesTimelineNoteChannel>,
+    channelOptionIds: Set<Long>,
     content: String?,
 
     @Column(name = "from_stage", length = 30)
@@ -72,9 +74,8 @@ class SalesTimelineNote internal constructor(
     @ElementCollection(fetch = FetchType.EAGER)
     @BatchSize(size = 100)
     @CollectionTable(name = "sales_timeline_note_channel", joinColumns = [JoinColumn(name = "note_id")])
-    @Enumerated(EnumType.STRING)
-    @Column(name = "channel", nullable = false, length = 20)
-    var channels: MutableSet<SalesTimelineNoteChannel> = channels.toMutableSet() /* 연락 채널. 여러 개 */
+    @Column(name = "channel_option_id", nullable = false)
+    var channelOptionIds: MutableSet<Long> = channelOptionIds.toMutableSet() /* 메모 채널 옵션(sales_option.id). 여러 개 */
         get() = field.toMutableSet()
         protected set
 
@@ -88,17 +89,19 @@ class SalesTimelineNote internal constructor(
 
     init {
         require(targetId > 0) { "대상 식별자는 양수여야 합니다." }
+        requireChannelOptionIds(channelOptionIds)
         val isStageChange = noteType == SalesTimelineNoteType.STAGE_CHANGE
         require(isStageChange == (fromStage != null && toStage != null)) { "상태변경 메모만 이전·이후 단계를 가집니다." }
         requireContent(noteType, content)
     }
 
     /** 날짜·채널·내용을 통째로 바꾼다. 구분은 바꾸지 않는다. */
-    fun replace(noteDate: LocalDate, channels: Set<SalesTimelineNoteChannel>, content: String?) {
+    fun replace(noteDate: LocalDate, channelOptionIds: Set<Long>, content: String?) {
         check(deletedAt == null) { "삭제된 타임라인 메모는 수정할 수 없습니다." }
+        requireChannelOptionIds(channelOptionIds)
         requireContent(noteType, content)
         this.noteDate = noteDate
-        this.channels = channels.toMutableSet()
+        this.channelOptionIds = channelOptionIds.toMutableSet()
         this.content = content
     }
 
@@ -113,6 +116,10 @@ class SalesTimelineNote internal constructor(
         /** 기록·예정은 내용이 있어야 한다. 상태변경은 단계가 곧 내용이라 비워도 된다. */
         fun isContentRequired(noteType: SalesTimelineNoteType): Boolean = noteType != SalesTimelineNoteType.STAGE_CHANGE
     }
+}
+
+private fun requireChannelOptionIds(channelOptionIds: Set<Long>) {
+    require(channelOptionIds.all { it > 0 }) { "메모 채널 옵션 식별자는 양수여야 합니다." }
 }
 
 private fun requireContent(noteType: SalesTimelineNoteType, content: String?) {

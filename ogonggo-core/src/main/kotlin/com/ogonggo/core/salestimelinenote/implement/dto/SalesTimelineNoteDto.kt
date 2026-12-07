@@ -1,6 +1,5 @@
 package com.ogonggo.core.salestimelinenote.implement.dto
 
-import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteChannel
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
 import java.time.LocalDate
 
@@ -12,7 +11,8 @@ data class SalesTimelineNoteAppendDto(
     val targetId: Long,
     val noteType: SalesTimelineNoteType,
     val noteDate: LocalDate,
-    val channels: Set<SalesTimelineNoteChannel>,
+    /** 메모 채널 옵션(sales_option.id). */
+    val channelOptionIds: Set<Long>,
     val content: String?,
     val authorUserId: Long?,
     val fromStage: String? = null,
@@ -22,6 +22,7 @@ data class SalesTimelineNoteAppendDto(
 /** 메모 수정 폼 값이다. 구분은 바꾸지 않는다. */
 data class SalesTimelineNoteUpdateDto(
     val noteDate: LocalDate,
-    val channels: Set<SalesTimelineNoteChannel>,
+    /** 메모 채널 옵션(sales_option.id). */
+    val channelOptionIds: Set<Long>,
     val content: String?,
 )

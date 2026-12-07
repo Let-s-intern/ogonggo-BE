@@ -12,7 +12,7 @@ class SalesTimelineNoteManager internal constructor(
 ) {
 
     fun replace(note: SalesTimelineNote, dto: SalesTimelineNoteUpdateDto) {
-        note.replace(dto.noteDate, dto.channels, dto.content)
+        note.replace(dto.noteDate, dto.channelOptionIds, dto.content)
         salesTimelineNoteRepository.save(note)
     }
 

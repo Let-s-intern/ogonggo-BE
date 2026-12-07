@@ -346,6 +346,29 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
     }
 
     @Test
+    fun `출처와 연락 수단은 옵션 식별자로 저장하고 전체 교체에서 넘기지 않으면 지운다`() {
+        // given
+        val source = option(SalesOptionKind.SOURCE, "콜드콜")
+        val contactChannel = option(SalesOptionKind.CONTACT_CHANNEL, "이메일")
+        val lead = salesLeadAppender.append(
+            fields("클래스101").copy(sourceOptionId = source, contactChannelOptionId = contactChannel),
+            SalesLeadKind.LEAD,
+        )
+        flush()
+        val saved = salesLeadReader.read(lead.requireId())
+        val savedOptions = saved.sourceOptionId to saved.contactChannelOptionId
+
+        // when
+        salesLeadManager.replace(saved, fields("클래스101"))
+        flush()
+
+        // then
+        assertEquals(source to contactChannel, savedOptions)
+        val replaced = salesLeadReader.read(lead.requireId())
+        assertEquals(null to null, replaced.sourceOptionId to replaced.contactChannelOptionId)
+    }
+
+    @Test
     fun `이미 있는 연락처는 대소문자를 가리지 않고 찾고 삭제한 리드는 보지 않는다`() {
         // given
         append("클래스101", contact = "Hanul@Class101.net")
@@ -400,11 +423,11 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
         companyName = companyName,
         name = name,
         title = null,
-        contactChannel = null,
+        contactChannelOptionId = null,
         contact = contact,
         email = null,
         phone = null,
-        source = null,
+        sourceOptionId = null,
         category = null,
         websiteUrl = null,
         businessNumber = null,
@@ -474,6 +497,9 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
 
     private fun stage(name: String, sortOrder: Int, fixedFirst: Boolean = false): Long =
         checkNotNull(salesOptionRepository.save(SalesOption(SalesOptionKind.STAGE, name, sortOrder, fixedFirst)).id)
+
+    private fun option(kind: SalesOptionKind, name: String): Long =
+        checkNotNull(salesOptionRepository.save(SalesOption(kind, name, 0, fixedFirst = false)).id)
 
     private fun SalesLead.requireId(): Long = checkNotNull(id)
 

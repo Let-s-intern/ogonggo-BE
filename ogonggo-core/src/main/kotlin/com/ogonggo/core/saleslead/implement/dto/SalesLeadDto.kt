@@ -4,12 +4,10 @@ import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.saleslead.domain.SalesLead
 import com.ogonggo.core.saleslead.domain.SalesLeadCategory
-import com.ogonggo.core.saleslead.domain.SalesLeadContactChannel
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchTarget
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
-import com.ogonggo.core.saleslead.domain.SalesLeadSource
 import com.ogonggo.core.user.domain.UserStatus
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -19,11 +17,13 @@ data class SalesLeadFieldsDto(
     val companyName: String,
     val name: String?,
     val title: String?,
-    val contactChannel: SalesLeadContactChannel?,
+    /** 연락 수단 옵션(sales_option.id). */
+    val contactChannelOptionId: Long?,
     val contact: String?,
     val email: String?,
     val phone: String?,
-    val source: SalesLeadSource?,
+    /** 출처 옵션(sales_option.id). */
+    val sourceOptionId: Long?,
     val category: SalesLeadCategory?,
     val websiteUrl: String?,
     val businessNumber: String?,

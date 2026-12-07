@@ -11,6 +11,9 @@ import com.ogonggo.core.salesoption.domain.SalesOption
 import com.ogonggo.core.salesoption.domain.SalesOptionKind
 import com.ogonggo.core.salesoption.error.SalesOptionErrorCode
 import com.ogonggo.core.salesoption.persistence.SalesOptionJpaRepository
+import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNote
+import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
+import com.ogonggo.core.salestimelinenote.persistence.SalesTimelineNoteJpaRepository
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -19,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.ContextConfiguration
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 @DataJpaTest
@@ -34,6 +38,7 @@ internal class SalesOptionPersistenceTest @Autowired constructor(
     private val salesOptionManager: SalesOptionManager,
     private val salesOptionRepository: SalesOptionJpaRepository,
     private val salesLeadRepository: SalesLeadJpaRepository,
+    private val salesTimelineNoteRepository: SalesTimelineNoteJpaRepository,
 ) {
 
     @Test
@@ -284,17 +289,87 @@ internal class SalesOptionPersistenceTest @Autowired constructor(
         assertEquals(mapOf(notStarted to 1L, contacted to 2L, unused to 0L), counts)
     }
 
-    private fun saveLead(stageOptionId: Long, kind: SalesLeadKind, deleted: Boolean = false): SalesLead =
+    @Test
+    fun `지우지 않은 행이 쓰는 출처는 지울 수 없고 지운 행만 쓰는 출처는 지울 수 있다`() {
+        // given
+        val stage = fixedFirstStage().requireId()
+        val (used, deletedOnly) = appendSources("콜드콜", "리서치")
+        saveLead(stage, SalesLeadKind.CUSTOMER, sourceOptionId = used.requireId())
+        saveLead(stage, SalesLeadKind.LEAD, deleted = true, sourceOptionId = deletedOnly.requireId())
+
+        // when
+        val exception = assertThrows(ConflictException::class.java) { salesOptionManager.delete(used, NOW) }
+        salesOptionManager.delete(deletedOnly, NOW)
+
+        // then
+        assertEquals(SalesOptionErrorCode.SALES_OPTION_IN_USE, exception.errorCode)
+        assertEquals(listOf(used.id), salesOptionReader.readAll(SalesOptionKind.SOURCE).map { it.id })
+    }
+
+    @Test
+    fun `지우지 않은 행이 쓰는 연락 수단은 지울 수 없다`() {
+        // given
+        val email = salesOptionAppender.append(SalesOptionKind.CONTACT_CHANNEL, "이메일")
+        saveLead(fixedFirstStage().requireId(), SalesLeadKind.LEAD, contactChannelOptionId = email.requireId())
+
+        // when
+        val exception = assertThrows(ConflictException::class.java) { salesOptionManager.delete(email, NOW) }
+
+        // then
+        assertEquals(SalesOptionErrorCode.SALES_OPTION_IN_USE, exception.errorCode)
+        assertEquals(mapOf(email.requireId() to 1L), salesOptionReader.countUsages(SalesOptionKind.CONTACT_CHANNEL, listOf(email.requireId())))
+    }
+
+    @Test
+    fun `지우지 않은 메모가 쓰는 메모 채널은 지울 수 없다`() {
+        // given
+        val call = salesOptionAppender.append(SalesOptionKind.NOTE_CHANNEL, "통화")
+        val mail = salesOptionAppender.append(SalesOptionKind.NOTE_CHANNEL, "이메일")
+        saveNote(setOf(call.requireId(), mail.requireId()))
+        saveNote(setOf(call.requireId()))
+
+        // when
+        val exception = assertThrows(ConflictException::class.java) { salesOptionManager.delete(call, NOW) }
+
+        // then
+        assertEquals(SalesOptionErrorCode.SALES_OPTION_IN_USE, exception.errorCode)
+        assertEquals(
+            mapOf(call.requireId() to 2L, mail.requireId() to 1L),
+            salesOptionReader.countUsages(SalesOptionKind.NOTE_CHANNEL, listOf(call.requireId(), mail.requireId())),
+        )
+    }
+
+    @Test
+    fun `지운 메모만 쓰는 메모 채널은 지울 수 있다`() {
+        // given
+        val message = salesOptionAppender.append(SalesOptionKind.NOTE_CHANNEL, "문자·메신저")
+        saveNote(setOf(message.requireId()), deleted = true)
+
+        // when
+        salesOptionManager.delete(message, NOW)
+
+        // then
+        assertNotNull(salesOptionRepository.findById(message.requireId()).get().deletedAt)
+        assertEquals(emptyList<SalesOption>(), salesOptionReader.readAll(SalesOptionKind.NOTE_CHANNEL))
+    }
+
+    private fun saveLead(
+        stageOptionId: Long,
+        kind: SalesLeadKind,
+        deleted: Boolean = false,
+        sourceOptionId: Long? = null,
+        contactChannelOptionId: Long? = null,
+    ): SalesLead =
         salesLeadRepository.save(
             SalesLead(
                 companyName = "클래스101",
                 name = null,
                 title = null,
-                contactChannel = null,
+                contactChannelOptionId = contactChannelOptionId,
                 contact = null,
                 email = null,
                 phone = null,
-                source = null,
+                sourceOptionId = sourceOptionId,
                 category = null,
                 websiteUrl = null,
                 businessNumber = null,
@@ -302,6 +377,20 @@ internal class SalesOptionPersistenceTest @Autowired constructor(
                 stageOptionId = stageOptionId,
                 managerUserId = null,
                 memo = null,
+            ).apply { if (deleted) delete(NOW) },
+        )
+
+    private fun saveNote(channelOptionIds: Set<Long>, deleted: Boolean = false): SalesTimelineNote =
+        salesTimelineNoteRepository.save(
+            SalesTimelineNote(
+                targetId = 1L,
+                noteType = SalesTimelineNoteType.RECORD,
+                noteDate = LocalDate.of(2026, 12, 7),
+                channelOptionIds = channelOptionIds,
+                content = "통화",
+                fromStage = null,
+                toStage = null,
+                authorUserId = null,
             ).apply { if (deleted) delete(NOW) },
         )
 

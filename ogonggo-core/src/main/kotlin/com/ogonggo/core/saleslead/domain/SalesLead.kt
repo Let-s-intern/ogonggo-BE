@@ -16,7 +16,7 @@ import java.time.LocalDateTime
  * 운영자가 관리자 콘솔에서 관리하는 영업 리드와 고객사다. 한 행이 담당자 한 명이며, 담당자를 아직 모르면 회사명만 둔다.
  *
  * 리드와 고객사가 이 테이블 하나이고 [kind]로 나눈다(2026-12-07, LC-3705). 구분은 양쪽으로 바꿀 수 있고, 바꿔도 단계는 그대로다.
- * 단계는 세일즈 옵션(`sales_option`)의 단계 옵션을 [stageOptionId]로 가리킨다.
+ * 단계·출처·연락 수단은 세일즈 옵션(`sales_option`)을 [stageOptionId]·[sourceOptionId]·[contactChannelOptionId]로 가리킨다.
  *
  * 이메일과 전화는 각 칸([email], [phone])에 둔다. [contact] 칸은 링크드인·기타 연락처를 둔다.
  *
@@ -36,11 +36,11 @@ class SalesLead internal constructor(
     companyName: String,
     name: String?,
     title: String?,
-    contactChannel: SalesLeadContactChannel?,
+    contactChannelOptionId: Long?,
     contact: String?,
     email: String?,
     phone: String?,
-    source: SalesLeadSource?,
+    sourceOptionId: Long?,
     category: SalesLeadCategory?,
     websiteUrl: String?,
     businessNumber: String?,
@@ -67,9 +67,8 @@ class SalesLead internal constructor(
     var title: String? = title /* 직함 */
         protected set
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "contact_channel", length = 20)
-    var contactChannel: SalesLeadContactChannel? = contactChannel /* 연락 채널 */
+    @Column(name = "contact_channel_option_id")
+    var contactChannelOptionId: Long? = contactChannelOptionId /* 연락 수단 옵션(sales_option.id) */
         protected set
 
     @Column(name = "contact", length = MAX_CONTACT_LENGTH)
@@ -84,9 +83,8 @@ class SalesLead internal constructor(
     var phone: String? = phone /* 담당자 전화번호. 받은 표기 그대로 */
         protected set
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "source", length = 30)
-    var source: SalesLeadSource? = source /* 출처 */
+    @Column(name = "source_option_id")
+    var sourceOptionId: Long? = sourceOptionId /* 출처 옵션(sales_option.id) */
         protected set
 
     @Enumerated(EnumType.STRING)
@@ -125,6 +123,7 @@ class SalesLead internal constructor(
 
     init {
         validate(companyName, name, title, contact, email, phone, websiteUrl, businessNumber, managerUserId)
+        requireOptionIds(sourceOptionId, contactChannelOptionId)
         requireStageOptionId(stageOptionId)
     }
 
@@ -133,11 +132,11 @@ class SalesLead internal constructor(
         companyName: String,
         name: String?,
         title: String?,
-        contactChannel: SalesLeadContactChannel?,
+        contactChannelOptionId: Long?,
         contact: String?,
         email: String?,
         phone: String?,
-        source: SalesLeadSource?,
+        sourceOptionId: Long?,
         category: SalesLeadCategory?,
         websiteUrl: String?,
         businessNumber: String?,
@@ -146,14 +145,15 @@ class SalesLead internal constructor(
     ) {
         checkEditable()
         validate(companyName, name, title, contact, email, phone, websiteUrl, businessNumber, managerUserId)
+        requireOptionIds(sourceOptionId, contactChannelOptionId)
         this.companyName = companyName
         this.name = name
         this.title = title
-        this.contactChannel = contactChannel
+        this.contactChannelOptionId = contactChannelOptionId
         this.contact = contact
         this.email = email
         this.phone = phone
-        this.source = source
+        this.sourceOptionId = sourceOptionId
         this.category = category
         this.websiteUrl = websiteUrl
         this.businessNumber = businessNumber
@@ -223,6 +223,11 @@ private fun validate(
     requireOptional(websiteUrl, SalesLead.MAX_WEBSITE_URL_LENGTH, "웹사이트")
     requireOptional(businessNumber, SalesLead.MAX_BUSINESS_NUMBER_LENGTH, "사업자등록번호")
     require(managerUserId == null || managerUserId > 0) { "담당 관리자 식별자는 양수여야 합니다." }
+}
+
+private fun requireOptionIds(sourceOptionId: Long?, contactChannelOptionId: Long?) {
+    require(sourceOptionId == null || sourceOptionId > 0) { "출처 옵션 식별자는 양수여야 합니다." }
+    require(contactChannelOptionId == null || contactChannelOptionId > 0) { "연락 수단 옵션 식별자는 양수여야 합니다." }
 }
 
 private fun requireStageOptionId(stageOptionId: Long) {

@@ -7,6 +7,7 @@ import com.ogonggo.core.salesoption.implement.SalesOptionManager
 import com.ogonggo.core.salesoption.implement.SalesOptionReader
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
 import com.ogonggo.core.salestimelinenote.implement.dto.SalesTimelineNoteAppendDto
+import com.ogonggo.core.salestimelinenote.implement.dto.SalesTimelineNoteUpdateDto
 import com.ogonggo.core.salestimelinenote.persistence.SalesTimelineNoteQueryRepository
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -22,6 +23,7 @@ import java.time.LocalDate
 @Import(
     SalesTimelineNoteAppender::class,
     SalesTimelineNoteReader::class,
+    SalesTimelineNoteManager::class,
     SalesTimelineNoteQueryRepository::class,
     SalesOptionReader::class,
     SalesOptionAppender::class,
@@ -30,6 +32,7 @@ import java.time.LocalDate
 internal class SalesTimelineNotePersistenceTest @Autowired constructor(
     private val salesTimelineNoteAppender: SalesTimelineNoteAppender,
     private val salesTimelineNoteReader: SalesTimelineNoteReader,
+    private val salesTimelineNoteManager: SalesTimelineNoteManager,
     private val salesOptionAppender: SalesOptionAppender,
     private val salesOptionManager: SalesOptionManager,
     private val entityManager: TestEntityManager,
@@ -45,7 +48,7 @@ internal class SalesTimelineNotePersistenceTest @Autowired constructor(
                 targetId = LEAD_ID,
                 noteType = SalesTimelineNoteType.STAGE_CHANGE,
                 noteDate = LocalDate.of(2026, 12, 7),
-                channels = emptySet(),
+                channelOptionIds = emptySet(),
                 content = null,
                 authorUserId = 7L,
                 fromStage = contacted.name,
@@ -64,7 +67,38 @@ internal class SalesTimelineNotePersistenceTest @Autowired constructor(
         assertEquals("컨택" to "미팅·제안", found.fromStage to found.toStage)
     }
 
+    @Test
+    fun `메모 채널은 옵션 식별자 모음으로 저장하고 고치면 통째로 바뀐다`() {
+        // given
+        val note = salesTimelineNoteAppender.append(
+            SalesTimelineNoteAppendDto(
+                targetId = LEAD_ID,
+                noteType = SalesTimelineNoteType.RECORD,
+                noteDate = LocalDate.of(2026, 12, 7),
+                channelOptionIds = setOf(PHONE, EMAIL),
+                content = "통화 뒤 메일",
+                authorUserId = 7L,
+            ),
+        )
+        entityManager.flush()
+        entityManager.clear()
+        val saved = salesTimelineNoteReader.read(LEAD_ID, checkNotNull(note.id))
+        val savedChannels = saved.channelOptionIds
+
+        // when
+        salesTimelineNoteManager.replace(saved, SalesTimelineNoteUpdateDto(LocalDate.of(2026, 12, 8), setOf(MEETING), "미팅"))
+        entityManager.flush()
+        entityManager.clear()
+
+        // then
+        assertEquals(setOf(PHONE, EMAIL), savedChannels)
+        assertEquals(setOf(MEETING), salesTimelineNoteReader.read(LEAD_ID, checkNotNull(note.id)).channelOptionIds)
+    }
+
     private companion object {
         const val LEAD_ID = 1L
+        const val PHONE = 11L
+        const val EMAIL = 12L
+        const val MEETING = 13L
     }
 }

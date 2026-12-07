@@ -87,14 +87,11 @@ import com.ogonggo.core.usernotification.domain.UserNotificationPushSkipReason
 import com.ogonggo.core.user.domain.UserStatus
 import com.ogonggo.core.notificationbatch.domain.NotificationBatchTargetType
 import com.ogonggo.core.saleslead.domain.SalesLeadCategory
-import com.ogonggo.core.saleslead.domain.SalesLeadContactChannel
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberLinkStatus
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
-import com.ogonggo.core.saleslead.domain.SalesLeadSource
 import com.ogonggo.core.salesoption.domain.SalesOptionKind
-import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteChannel
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
 import org.springframework.stereotype.Component
 
@@ -211,8 +208,6 @@ class EnumOptionReader {
             enumOptionsOf<ContentEventSource>(),
             // 영업 리드
             enumOptionsOf<SalesLeadKind>(),
-            enumOptionsOf<SalesLeadSource>(),
-            enumOptionsOf<SalesLeadContactChannel>(),
             enumOptionsOf<SalesLeadCategory>(),
             enumOptionsOf<SalesLeadMemberStatus>(),
             enumOptionsOf<SalesLeadMemberLinkStatus>(),
@@ -221,7 +216,6 @@ class EnumOptionReader {
             enumOptionsOf<SalesOptionKind>(),
             // 세일즈 타임라인 메모
             enumOptionsOf<SalesTimelineNoteType>(),
-            enumOptionsOf<SalesTimelineNoteChannel>(),
         )
     }
 }

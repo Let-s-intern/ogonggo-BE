@@ -6,6 +6,7 @@ import com.ogonggo.core.salesoption.domain.SalesOption
 import com.ogonggo.core.salesoption.domain.SalesOptionKind
 import com.ogonggo.core.salesoption.error.SalesOptionErrorCode
 import com.ogonggo.core.salesoption.persistence.SalesOptionJpaRepository
+import com.ogonggo.core.salesoption.persistence.SalesOptionUsageCount
 import com.ogonggo.core.salesoption.persistence.SalesOptionUsageRepository
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Component
@@ -48,21 +49,21 @@ class SalesOptionReader internal constructor(
     /**
      * 넘긴 옵션마다 그 옵션을 고른 카드·메모 수. 넘긴 옵션이 모두 맵에 있고 쓰는 곳이 없으면 0이다.
      *
-     * 단계(`STAGE`)는 그 단계인 지우지 않은 리드·고객사 행을 센다. 지운 행은 세지 않는다.
-     * 출처·연락 수단·메모 채널은 아직 옵션 id 를 가리키는 행이 없어 0 이다.
+     * 단계(`STAGE`)·출처(`SOURCE`)·연락 수단(`CONTACT_CHANNEL`)은 그 옵션을 고른 지우지 않은 리드·고객사 행을 센다.
+     * 메모 채널(`NOTE_CHANNEL`)은 그 채널을 고른 지우지 않은 타임라인 메모를 센다. 메모의 행을 지웠어도 메모가 남아 있으면 센다.
      */
     fun countUsages(kind: SalesOptionKind, salesOptionIds: Collection<Long>): Map<Long, Long> {
-        val counts = when (kind) {
-            SalesOptionKind.STAGE -> countStageUsages(salesOptionIds.distinct())
-            SalesOptionKind.SOURCE, SalesOptionKind.CONTACT_CHANNEL, SalesOptionKind.NOTE_CHANNEL -> emptyMap()
+        val count: (Collection<Long>) -> List<SalesOptionUsageCount> = when (kind) {
+            SalesOptionKind.STAGE -> salesOptionUsageRepository::countStageUsages
+            SalesOptionKind.SOURCE -> salesOptionUsageRepository::countSourceUsages
+            SalesOptionKind.CONTACT_CHANNEL -> salesOptionUsageRepository::countContactChannelUsages
+            SalesOptionKind.NOTE_CHANNEL -> salesOptionUsageRepository::countNoteChannelUsages
         }
+        val counts = salesOptionIds.distinct().chunked(CHUNK_SIZE)
+            .flatMap(count)
+            .associate { it.salesOptionId to it.usageCount }
         return salesOptionIds.associateWith { counts[it] ?: 0L }
     }
-
-    private fun countStageUsages(stageOptionIds: List<Long>): Map<Long, Long> =
-        stageOptionIds.chunked(CHUNK_SIZE)
-            .flatMap { salesOptionUsageRepository.countStageUsages(it) }
-            .associate { it.salesOptionId to it.usageCount }
 
     private companion object {
         const val CHUNK_SIZE = 500
