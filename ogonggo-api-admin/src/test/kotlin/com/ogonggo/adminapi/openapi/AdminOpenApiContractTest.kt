@@ -204,6 +204,36 @@ class AdminOpenApiContractTest @Autowired constructor(
     }
 
     @Test
+    fun `리드·고객사와 메모와 보드는 단계·출처·연락 수단·메모 채널을 옵션 id로 받고 id·이름으로 준다`() {
+        val document = openApiDocument()
+        val schemas = document.at("/components/schemas")
+        fun properties(schema: String) = schemas.at("/$schema/properties").fieldNames().asSequence().toSet()
+
+        // 요청은 옵션 id를 받는다
+        assertTrue(properties("CreateAdminSalesLeadRequest").containsAll(setOf("kind", "stageOptionId", "sourceOptionId", "contactChannelOptionId", "email", "phone")))
+        assertTrue(properties("ReplaceAdminSalesLeadRequest").containsAll(setOf("sourceOptionId", "contactChannelOptionId", "email", "phone")))
+        assertTrue(properties("ReplaceAdminSalesLeadRequest").none { it in setOf("kind", "stageOptionId", "source", "contactChannel") })
+        assertEquals(setOf("stageOptionId", "content"), properties("AdminSalesLeadStageRequest"))
+        assertEquals(setOf("kind"), properties("AdminSalesLeadKindRequest"))
+        assertEquals(setOf("stageOptionId", "content"), properties("AdminSalesBoardStageRequest"))
+        assertTrue("channelOptionIds" in properties("AdminSalesTimelineNoteRequest"))
+
+        // 응답은 옵션을 id·이름으로 준다
+        assertEquals(setOf("id", "name"), properties("AdminSalesOptionRefResponse"))
+        val summary = schemas.at("/AdminSalesLeadSummaryResponse/properties")
+        listOf("stage", "source", "contactChannel").forEach { field ->
+            assertTrue(summary.at("/$field/\$ref").asText().endsWith("/AdminSalesOptionRefResponse"), field)
+        }
+        assertEquals("array", schemas.at("/AdminSalesTimelineNoteResponse/properties/channels/type").asText())
+        assertTrue(properties("AdminSalesBoardCardResponse").containsAll(setOf("kind", "id", "stage", "source")))
+        assertTrue(properties("AdminSalesBoardCardResponse").none { it in setOf("targetType", "leadStage") })
+        val boardParameters = document.at("/paths/~1api~1v1~1admin~1sales-board~1cards/get/parameters").map { it.at("/name").asText() }
+        assertTrue(boardParameters.containsAll(listOf("kind", "stageOptionId", "sourceOptionId")))
+        assertEquals("changeSalesLeadKind", document.at("/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1kind/patch/operationId").asText())
+        assertEquals("getSalesLeadFilterCounts", document.at("/paths/~1api~1v1~1admin~1sales-leads~1filter-counts/get/operationId").asText())
+    }
+
+    @Test
     fun `AI 서버 내부 API는 내부 API 키 인증을 요구한다`() {
         val document = openApiDocument()
 

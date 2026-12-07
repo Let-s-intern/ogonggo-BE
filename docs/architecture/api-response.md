@@ -349,14 +349,14 @@ Controller는 외부 `page`에서 1을 빼 API Service에 전달합니다. core�
 관리자 콘솔 리드·고객사(결정일: 2026-11-30, LC-3686, 리드·고객사 통합 2026-12-07, LC-3705 / 리뷰 상태: 팀 리뷰 필요). 경로와 상태 코드는 [REST API 설계의 영업 리드](rest-api-design.md#영업-리드)에 있습니다.
 
 - 목록 `GET /api/v1/admin/sales-leads`는 콘솔 공통 `PageResponse`이고 등록 역순(`id DESC`)이며 `sort`는 받지 않습니다. 필터는 `kind`(`SalesLeadKind`), `stageOptionId`(단계 옵션 id), `managerUserId`, `memberStatus`, `joined`(참·거짓), `hasActiveDeal`(참·거짓)이고, 검색어 `keyword`는 회사명·담당자 이름·이메일·연락처를 대소문자 없이 부분 일치로 보며 숫자·하이픈·공백·`+`만인 검색어는 전화번호도 숫자만 견줍니다.
-- 항목은 `{ id, kind, companyName, name, title, contactChannel, contact, email, phone, source, category, websiteUrl, businessNumber, stage, manager, memberStatus, joined, latestActiveDeal, activeDealCount, totalPaymentAmount, lastContactedDate, nextScheduledNote, registeredAt, updatedAt }`입니다. `stage`는 `{ id, name }`(단계 옵션), `manager`는 `{ userId, name }`(이름은 프로필 이름 또는 닉네임), `lastContactedDate`는 삭제되지 않은 타임라인 메모 중 가장 늦은 날(없으면 `null`), `nextScheduledNote`는 `{ id, date, content }`(오늘 이후 가장 이른 예정 메모, 없으면 `null`)입니다. 메모·타임라인은 싣지 않습니다.
+- 항목은 `{ id, kind, companyName, name, title, contactChannel, contact, email, phone, source, category, websiteUrl, businessNumber, stage, manager, memberStatus, joined, latestActiveDeal, activeDealCount, totalPaymentAmount, lastContactedDate, nextScheduledNote, registeredAt, updatedAt }`입니다. `stage`·`source`(출처)·`contactChannel`(연락 수단)은 세일즈 옵션 `{ id, name }`(출처·연락 수단은 없으면 `null`), `manager`는 `{ userId, name }`(이름은 프로필 이름 또는 닉네임), `lastContactedDate`는 삭제되지 않은 타임라인 메모 중 가장 늦은 날(없으면 `null`), `nextScheduledNote`는 `{ id, date, content }`(오늘 이후 가장 이른 예정 메모, 없으면 `null`)입니다. 메모·타임라인은 싣지 않습니다.
 - `memberStatus`는 화면의 "오공고 회원 연결"입니다. 연결이 있으면 `LINKED`, 없으면 사람 후보가 있을 때 `CANDIDATE`, 회사 후보만 있을 때 `COMPANY_CANDIDATE`, 그 밖은 `NONE`입니다.
 - `joined`(오공고 가입)는 연결한 회원이 있거나, 법인 표기·공백을 뺀 회사명이 같은 기업 회원이 있으면 `true`입니다. 탈퇴 회원은 보지 않습니다. 회사 기준이라 사람 기준인 `memberStatus`와 다릅니다.
 - 딜과 거래액은 사람 기준입니다(2026-12-01 결정). 광고 계약 담당자 이메일이 이메일 칸과 같거나(대소문자 무시) 그 행에 연결한 회원이 신청한 계약을 이 사람의 계약으로 봅니다. 구분과 상관없어 리드라도 이메일이 같으면 계약이 보입니다. 진행 중 딜은 그중 신청(`REQUESTED`)·협의 중(`NEGOTIATING`)이고, 계약은 `{ contractId, recruitmentTitle, status, budgetAmount, paymentAmount, registeredAt }`입니다. `latestActiveDeal`은 가장 최근 진행 중 딜, `totalPaymentAmount`는 승인(`APPROVED`) 계약의 `paymentAmount` 합(원)입니다.
 - 필터 칩 `GET /api/v1/admin/sales-leads/filter-counts`는 `{ "total": 18, "joined": 11, "notJoined": 7, "activeDeal": 6, "candidate": 3, "companyCandidate": 1 }`이고 `kind`·`stageOptionId`·`keyword`·`managerUserId`만 받습니다. 칩 자체의 조건(`memberStatus`·`joined`·`hasActiveDeal`)은 받지 않습니다. `candidate`·`companyCandidate`는 연결하지 않은 행 중 사람 후보가 있는 수와 회사 후보만 있는 수입니다.
 - 단계 탭 숫자 `GET /api/v1/admin/sales-leads/stage-counts`는 `{ "total": 9, "counts": [{ "stageOptionId": 1, "name": "시작 전", "count": 2 }] }` 모양입니다. 목록과 같은 조건 중 `stageOptionId`만 받지 않습니다. `counts`는 지우지 않은 단계 옵션 전부를 옵션 순서대로 담고 행이 없는 단계는 0입니다.
 - 세일즈 상세·추가·수정·단계 변경·구분 바꾸기·회원 연결·후보 아님 응답은 같은 모양이며 목록 항목에 `memo`, `timelineNotes`, `advertisementContracts`(모든 상태의 이 사람 계약, 등록 역순), `activeDeals`(등록 역순), `sameCompanyPeople`, `linkedMember`, `memberCandidates`, `companyCandidates`를 더합니다. `sameCompanyPeople`은 법인 표기·공백을 뺀 회사명이 같은 다른 행 `{ id, kind, name, title }`(구분 무관, 등록 역순)입니다. 회원은 `{ userId, email, status, organizationName, managerName }`이고 후보는 `{ member, reasons }`입니다. `reasons`는 `EMAIL`·`NAME_AND_COMPANY`·`EMAIL_DOMAIN`·`BUSINESS_NUMBER` 중 맞은 근거를 정의 순서로 담습니다. 연결이 있으면 두 후보 목록은 비어 있습니다. 2026-12-07에 응답의 `targetType`을 없앴습니다.
-- 타임라인 메모(`timelineNotes`)는 날짜가 늦은 순(같으면 나중에 쓴 순)이며 `{ id, type, date, channels, content, fromStage, toStage, author, registeredAt, updatedAt }`입니다. `channels`는 enum 정의 순서, `fromStage`·`toStage`는 상태변경 메모만 있고 그때 단계 이름 글자입니다. 2026-12-07 전 메모는 마이그레이션에서 enum 이름을 그때 화면 이름으로 바꿨고, 단계 이름을 바꿔도 옛 메모는 그대로입니다. `author`는 `{ userId, name }`이고 컨택 기록에서 옮긴 메모는 `null`입니다. 메모 추가는 201, 수정은 200과 메모 하나를, 삭제는 200과 `data: null`을 돌려줍니다.
+- 타임라인 메모(`timelineNotes`)는 날짜가 늦은 순(같으면 나중에 쓴 순)이며 `{ id, type, date, channels, content, fromStage, toStage, author, registeredAt, updatedAt }`입니다. `channels`는 메모 채널 옵션 `[{ id, name }]`이고 옵션 순서, `fromStage`·`toStage`는 상태변경 메모만 있고 그때 단계 이름 글자입니다. 2026-12-07 전 메모는 마이그레이션에서 enum 이름을 그때 화면 이름으로 바꿨고, 단계 이름을 바꿔도 옛 메모는 그대로입니다. `author`는 `{ userId, name }`이고 컨택 기록에서 옮긴 메모는 `null`입니다. 메모 추가는 201, 수정은 200과 메모 하나를, 삭제는 200과 `data: null`을 돌려줍니다.
 - 추가는 201, 연결 끊기와 삭제는 200과 `data: null`입니다.
 - 담당자 이름(`name`)은 회사만 있는 행이면 `null`입니다. 이메일은 `email`, 전화는 `phone`, 그 밖의 연락처(링크드인 프로필 URL 등)는 `contact`이고 `contactChannel`이 주로 연락하는 수단입니다.
 
@@ -367,12 +367,12 @@ CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. �
 | 회사명 | `companyName` | 필수, 150자 이하 |
 | 이름 | `name` | 50자 이하 |
 | 직함 | `title` | 50자 이하 |
-| 연락 채널 | `contactChannel` | `SalesLeadContactChannel` |
+| 연락 채널 | `contactChannelOptionId` | 지우지 않은 연락 수단 옵션의 이름과 같아야 함 |
 | 연락처 | `contact` | 255자 이하. 중복 판정에 씀 |
 | 이메일 | `email` | 255자 이하. 중복 판정에 씀 |
 | 전화 | `phone` | 20자 이하 |
 | 구분 | `kind` | `리드`·`고객사`(또는 `LEAD`·`CUSTOMER`), 비우면 리드 |
-| 출처 | `source` | `SalesLeadSource` |
+| 출처 | `sourceOptionId` | 지우지 않은 출처 옵션의 이름과 같아야 함 |
 | 카테고리 | `category` | `SalesLeadCategory` |
 | 웹사이트 | `websiteUrl` | 2048자 이하 |
 | 사업자등록번호 | `businessNumber` | 20자 이하, 받은 그대로 |
@@ -383,7 +383,7 @@ CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. �
 | 컨택일 | 기록 메모의 날짜 | 날짜. 컨택 기록이 있는데 비면 올린 날. 기록이 없으면 버림 |
 | 컨택 기록 | 기록 메모의 내용 | 10,000자 이하. 있으면 기록 메모 하나를 만듦. 작성자는 올린 관리자 |
 
-- `단계` 열은 단계 옵션 이름만 받습니다. 옵션에는 enum 이름이 없어 `CONTACTED` 같은 값은 없는 단계로 행 오류입니다(2026-12-07). 그 밖의 선택지 열은 enum의 `desc`(화면 라벨, 예: `기타`)나 `name`(예: `ETC`)을 받습니다. `이메일`·`전화`·`구분` 열이 없는 옛 양식도 읽습니다.
+- `단계`·`출처`·`연락 채널` 열은 옵션 이름만 받습니다(앞뒤 공백 제외). 옵션에는 enum 이름이 없어 `CONTACTED`, `COLD_EMAIL` 같은 값은 없는 이름으로 행 오류입니다(2026-12-07). 그 밖의 선택지 열(`카테고리`, `구분`)은 enum의 `desc`(화면 라벨, 예: `기타`)나 `name`(예: `ETC`)을 받습니다. `이메일`·`전화`·`구분` 열이 없는 옛 양식도 읽습니다.
 - 연락처나 이메일이 같은 행(대소문자 무시, 구분 무관)이 이미 있거나 파일 앞 행과 같으면 그 행은 건너뛰고 `skippedCount`에 셉니다.
 - 날짜는 `2025-11-14`, `2025.11.14`, `2025/11/14`를 받습니다. 엑셀이 저장하며 구분자를 바꾸는 일이 있어서입니다. 두 자리 연도는 받지 않습니다.
 - 칸의 앞뒤 공백은 지우고 빈 칸은 없는 값입니다. 모든 칸이 빈 행은 건너뜁니다. 리드 행은 2,000개까지입니다.
@@ -396,7 +396,7 @@ CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. �
 관리자 콘솔 세일즈 보드(결정일: 2026-12-05, LC-3684, 칸을 단계 옵션으로 2026-12-07, LC-3705 / 리뷰 상태: 팀 리뷰 필요). 경로와 상태 코드는 [REST API 설계의 세일즈 보드](rest-api-design.md#세일즈-보드)에 있습니다.
 
 - 카드 목록 `GET /api/v1/admin/sales-board/cards`는 `PageResponse`가 아니라 `{ total, columns, cards }`입니다. 칸반이 칸마다 모든 카드를 한 번에 그려야 해서 쪽을 나누지 않습니다. `columns`는 지우지 않은 단계 옵션 전부를 옵션 순서로 담고 `{ stageOptionId, name, fixedFirst, count, amount }`이며 카드가 없는 칸도 0입니다. `fixedFirst`는 고정 첫 단계(`시작 전`)만 `true`이고 늘 맨 앞입니다. `amount`는 그 칸 카드의 `contract.amount` 합(원)입니다. `cards`는 마지막 컨택일이 늦은 순(없으면 뒤), 같으면 등록 역순이며 프런트가 `stage.id`로 칸별로 나눠 그립니다. 목록 보기도 같은 응답을 씁니다.
-- 카드는 `{ kind, id, companyName, name, title, stage, source, category, manager, memberLinked, latestNote, recordCount, lastContactedDate, scheduledNote, stageEnteredDate, contract, registeredAt }`입니다. `kind`는 리드(`LEAD`)·고객사(`CUSTOMER`)이고 `id`는 리드·고객사 행 id 라 상세 API 에 그대로 씁니다. `stage`는 `{ id, name }`, `category`는 `SalesLeadCategory`입니다. `memberLinked`는 오공고 회원 연결이 있는지입니다. 2026-12-07에 `targetType`과 `leadStage`를 없앴습니다.
+- 카드는 `{ kind, id, companyName, name, title, stage, source, category, manager, memberLinked, latestNote, recordCount, lastContactedDate, scheduledNote, stageEnteredDate, contract, registeredAt }`입니다. `kind`는 리드(`LEAD`)·고객사(`CUSTOMER`)이고 `id`는 리드·고객사 행 id 라 상세 API 에 그대로 씁니다. `stage`와 `source`는 세일즈 옵션 `{ id, name }`(출처는 없으면 `null`), `category`는 `SalesLeadCategory`입니다. `memberLinked`는 오공고 회원 연결이 있는지입니다. 2026-12-07에 `targetType`과 `leadStage`를 없앴습니다.
 - `latestNote`(`{ id, type, date, content }`)는 가장 늦은 메모, `recordCount`는 화면의 "컨택 N회"로 기록 메모 수, `lastContactedDate`는 [영업 리드](#영업-리드)와 같은 규칙입니다. `scheduledNote`(`{ id, date, content, overdue }`)는 오늘 이후(당일 포함) 가장 이른 예정이고, 없으면 가장 최근에 지난 예정을 `overdue: true`로 줍니다. 화면의 "팔로업 n일 지남"은 프런트가 날짜로 셉니다. `stageEnteredDate`는 이후 단계(`toStage`)가 지금 단계 이름과 같은 마지막 상태변경 메모의 날짜이고 없으면 등록일입니다. 단계 이름을 바꾸면 옛 메모의 이름과 달라져 등록일로 돌아갑니다.
 - `contract`는 그 사람의 계약([영업 리드](#영업-리드)의 사람 기준) 중 반려가 아닌 가장 최근 계약이고 없으면 `null`입니다. `{ contractId, recruitmentTitle, status, source, amount, amountConfirmed, startDate, endDate, productCount, endedProductCount }`이며 `amount`는 결제 금액, 없으면 예산 금액이고 `amountConfirmed`는 결제 금액인지(화면의 완료·예정)입니다. 기간은 계약 상품 게시 기간 중 가장 이른 시작·가장 늦은 종료, `endedProductCount`는 종료일이 오늘보다 앞인 상품 수(화면의 "광고 항목 n/m 완료")입니다. `source`(`APPLICATION_FORM` 광고 신청·`COMPANY_POSTING` 비즈니스 공고 등록)로 화면의 신청 경로 배지를 그립니다.
 - 카드 옮기기는 200과 옮긴 뒤의 카드 하나입니다. 구분과 `id`는 바뀌지 않습니다.
