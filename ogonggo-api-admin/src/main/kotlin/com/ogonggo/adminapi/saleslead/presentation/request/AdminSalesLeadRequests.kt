@@ -2,15 +2,20 @@ package com.ogonggo.adminapi.saleslead.presentation.request
 
 import com.ogonggo.core.saleslead.domain.SalesLeadCategory
 import com.ogonggo.core.saleslead.domain.SalesLeadContactChannel
+import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadSource
-import com.ogonggo.core.saleslead.domain.SalesLeadStage
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
 import io.swagger.v3.oas.annotations.media.Schema
+import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Positive
 import jakarta.validation.constraints.Size
 
-/** 리드 추가 폼. 회사명·담당자 이름·단계가 필수다. 선택 값의 빈 글자는 없는 값으로 저장한다. */
+/**
+ * 리드·고객사 추가 폼. 회사명·담당자 이름이 필수다. 선택 값의 빈 글자는 없는 값으로 저장한다.
+ * 구분을 보내지 않으면 리드, 단계를 보내지 않으면 고정 첫 단계(시작 전)다.
+ */
 data class CreateAdminSalesLeadRequest(
     @field:NotBlank
     @field:Size(max = 150)
@@ -24,13 +29,24 @@ data class CreateAdminSalesLeadRequest(
     @Schema(description = "연락처 또는 프로필 URL. 무엇인지는 contactChannel로 구분합니다.")
     @field:Size(max = 255)
     val contact: String? = null,
+    @Schema(description = "이메일. 광고 계약의 담당자 이메일과 견줘 이 사람의 계약·딜·거래액을 셉니다.")
+    @field:Email
+    @field:Size(max = 255)
+    val email: String? = null,
+    @Schema(description = "전화번호. 받은 표기 그대로 저장합니다.")
+    @field:Size(max = 20)
+    val phone: String? = null,
     val source: SalesLeadSource? = null,
     val category: SalesLeadCategory? = null,
     @field:Size(max = 2048)
     val websiteUrl: String? = null,
     @field:Size(max = 20)
     val businessNumber: String? = null,
-    val stage: SalesLeadStage,
+    @Schema(description = "구분. 보내지 않으면 LEAD(리드)입니다. 나중에 바꾸려면 PATCH /sales-leads/{salesLeadId}/kind")
+    val kind: SalesLeadKind? = null,
+    @Schema(description = "단계 옵션 식별자(sales_option.id, 종류 STAGE). 보내지 않으면 고정 첫 단계(시작 전)입니다.")
+    @field:Positive
+    val stageOptionId: Long? = null,
     @Schema(description = "담당 관리자 식별자(users.id). 관리자 회원이어야 합니다.")
     @field:Positive
     val managerUserId: Long? = null,
@@ -43,6 +59,8 @@ data class CreateAdminSalesLeadRequest(
         title = title.orNullIfBlank(),
         contactChannel = contactChannel,
         contact = contact.orNullIfBlank(),
+        email = email.orNullIfBlank(),
+        phone = phone.orNullIfBlank(),
         source = source,
         category = category,
         websiteUrl = websiteUrl.orNullIfBlank(),
@@ -50,11 +68,13 @@ data class CreateAdminSalesLeadRequest(
         managerUserId = managerUserId,
         memo = memo.orNullIfBlank(),
     )
+
+    fun kindOrDefault(): SalesLeadKind = kind ?: SalesLeadKind.LEAD
 }
 
 /**
- * 리드 수정 폼. 리드 정보를 통째로 바꾸며 보내지 않거나 비운 선택 값은 지운다. CSV로 만든 회사만 있는 리드를 고칠 수 있게 이름은 선택이다.
- * 단계는 단계 변경 API로 바꾼다.
+ * 리드·고객사 수정 폼. 리드 정보를 통째로 바꾸며 보내지 않거나 비운 선택 값은 지운다. CSV로 만든 회사만 있는 리드를 고칠 수 있게 이름은 선택이다.
+ * 구분과 단계는 받지 않는다. 구분 바꾸기·단계 변경 API로 바꿔 타임라인에 기록을 남긴다.
  */
 data class ReplaceAdminSalesLeadRequest(
     @field:NotBlank
@@ -68,6 +88,13 @@ data class ReplaceAdminSalesLeadRequest(
     @Schema(description = "연락처 또는 프로필 URL. 무엇인지는 contactChannel로 구분합니다.")
     @field:Size(max = 255)
     val contact: String? = null,
+    @Schema(description = "이메일. 광고 계약의 담당자 이메일과 견줘 이 사람의 계약·딜·거래액을 셉니다.")
+    @field:Email
+    @field:Size(max = 255)
+    val email: String? = null,
+    @Schema(description = "전화번호. 받은 표기 그대로 저장합니다.")
+    @field:Size(max = 20)
+    val phone: String? = null,
     val source: SalesLeadSource? = null,
     val category: SalesLeadCategory? = null,
     @field:Size(max = 2048)
@@ -86,6 +113,8 @@ data class ReplaceAdminSalesLeadRequest(
         title = title.orNullIfBlank(),
         contactChannel = contactChannel,
         contact = contact.orNullIfBlank(),
+        email = email.orNullIfBlank(),
+        phone = phone.orNullIfBlank(),
         source = source,
         category = category,
         websiteUrl = websiteUrl.orNullIfBlank(),
@@ -95,14 +124,28 @@ data class ReplaceAdminSalesLeadRequest(
     )
 }
 
-/** 단계 변경. 바뀐 단계와 함께 상태변경 메모에 남길 한 줄을 받는다. */
+/** 단계 변경. 바뀐 단계 옵션과 함께 상태변경 메모에 남길 한 줄을 받는다. */
 data class AdminSalesLeadStageRequest(
-    val stage: SalesLeadStage,
+    @Schema(description = "단계 옵션 식별자(sales_option.id, 종류 STAGE)")
+    @field:NotNull
+    @field:Positive
+    val stageOptionId: Long?,
     @Schema(description = "상태변경 메모에 남길 내용. 비워도 됩니다.")
     @field:Size(max = 10_000)
     val content: String? = null,
 ) {
     fun contentOrNull(): String? = content.orNullIfBlank()
+
+    fun requiredStageOptionId(): Long = checkNotNull(stageOptionId) { "검증을 거친 단계 옵션 식별자가 없습니다." }
+}
+
+/** 구분 바꾸기. 리드↔고객사 양쪽으로 바꿀 수 있다. */
+data class AdminSalesLeadKindRequest(
+    @Schema(description = "바꿀 구분. LEAD 리드, CUSTOMER 고객사")
+    @field:NotNull
+    val kind: SalesLeadKind?,
+) {
+    fun requiredKind(): SalesLeadKind = checkNotNull(kind) { "검증을 거친 구분이 없습니다." }
 }
 
 /** 리드와 잇거나 후보에서 뺄 오공고 기업 회원. */

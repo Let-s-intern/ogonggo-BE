@@ -1,17 +1,14 @@
 package com.ogonggo.adminapi.saleslead.business
 
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
-import com.ogonggo.adminapi.saleslead.implement.SalesLeadConversionManager
 import com.ogonggo.adminapi.saleslead.implement.SalesLeadCsvParser
-import com.ogonggo.adminapi.saleslead.implement.SalesLeadCustomerFields
+import com.ogonggo.adminapi.saleslead.implement.SalesLeadStageManager
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesScheduledNoteResult
 import com.ogonggo.adminapi.salestimelinenote.implement.SalesTimelineNoteResultReader
-import com.ogonggo.core.customer.implement.CustomerReader
 import com.ogonggo.core.error.EntityNotFoundException
 import com.ogonggo.core.saleslead.domain.SalesLead
+import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadManagementSearchCondition
-import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
-import com.ogonggo.core.saleslead.domain.SalesLeadStage
 import com.ogonggo.core.saleslead.implement.SalesLeadAppender
 import com.ogonggo.core.saleslead.implement.SalesLeadManager
 import com.ogonggo.core.saleslead.implement.SalesLeadMemberLinkManager
@@ -20,7 +17,8 @@ import com.ogonggo.core.saleslead.implement.SalesLeadReader
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadImportDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadImportNoteDto
-import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteTargetType
+import com.ogonggo.core.salesoption.domain.SalesOptionKind
+import com.ogonggo.core.salesoption.implement.SalesOptionReader
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
 import com.ogonggo.core.salestimelinenote.implement.SalesTimelineNoteAppender
 import com.ogonggo.core.salestimelinenote.implement.SalesTimelineNoteReader
@@ -34,6 +32,7 @@ import java.time.LocalDateTime
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
+/** 리드와 고객사(sales_lead 한 테이블, 구분 [SalesLeadKind])의 관리자 콘솔 유스케이스다(2026-12-07, LC-3705). */
 @Service
 class AdminSalesLeadService(
     private val salesLeadReader: SalesLeadReader,
@@ -41,30 +40,33 @@ class AdminSalesLeadService(
     private val salesLeadManager: SalesLeadManager,
     private val salesLeadMemberReader: SalesLeadMemberReader,
     private val salesLeadMemberLinkManager: SalesLeadMemberLinkManager,
+    private val salesLeadStageManager: SalesLeadStageManager,
     private val salesLeadCsvParser: SalesLeadCsvParser,
+    private val salesOptionReader: SalesOptionReader,
     private val salesTimelineNoteReader: SalesTimelineNoteReader,
     private val salesTimelineNoteAppender: SalesTimelineNoteAppender,
     private val salesTimelineNoteResultReader: SalesTimelineNoteResultReader,
-    private val customerReader: CustomerReader,
-    private val salesLeadConversionManager: SalesLeadConversionManager,
     private val userReader: UserReader,
     private val clock: Clock,
 ) {
 
     fun getSalesLeads(condition: SalesLeadManagementSearchCondition, page: Int, size: Int): AdminSalesLeadPageResult {
         val result = salesLeadReader.readManagementPage(condition, page, size)
-        val ids = result.salesLeads.map { it.requiredId() }
-        val lastDates = salesTimelineNoteReader.readLastNoteDates(SalesTimelineNoteTargetType.SALES_LEAD, ids)
-        val nextScheduled = salesTimelineNoteReader.readNextScheduled(SalesTimelineNoteTargetType.SALES_LEAD, ids, LocalDate.now(clock))
-        val managerNames = salesTimelineNoteResultReader.readAdminNames(result.salesLeads.mapNotNull { it.managerUserId })
+        val ids = result.items.map { it.salesLead.requiredId() }
+        val lastDates = salesTimelineNoteReader.readLastNoteDates(ids)
+        val nextScheduled = salesTimelineNoteReader.readNextScheduled(ids, LocalDate.now(clock))
+        val stageNames = readStageNames()
+        val managerNames = salesTimelineNoteResultReader.readAdminNames(result.items.mapNotNull { it.salesLead.managerUserId })
         return AdminSalesLeadPageResult(
-            items = result.salesLeads.map {
+            items = result.items.map {
+                val salesLeadId = it.salesLead.requiredId()
                 AdminSalesLeadSummary.from(
-                    salesLead = it,
+                    overview = it,
+                    stageNames = stageNames,
                     managerNames = managerNames,
-                    lastContactedDate = lastDates[it.requiredId()],
-                    nextScheduledNote = nextScheduled[it.requiredId()]?.let(AdminSalesScheduledNoteResult::from),
-                    memberStatus = result.memberStatuses.getValue(it.requiredId()),
+                    memberStatus = result.memberStatuses.getValue(salesLeadId),
+                    lastContactedDate = lastDates[salesLeadId],
+                    nextScheduledNote = nextScheduled[salesLeadId]?.let(AdminSalesScheduledNoteResult::from),
                 )
             },
             page = result.page,
@@ -74,47 +76,55 @@ class AdminSalesLeadService(
         )
     }
 
-    fun getStageCounts(): AdminSalesLeadStageCountResult {
-        val counts = salesLeadReader.countByStage()
-        return AdminSalesLeadStageCountResult(total = counts.values.sum(), counts = counts)
-    }
-
-    /** 세일즈 상세 모달. 타임라인·광고 계약·회원 연결을 함께 싣는다. 고객사로 보낸 리드는 404다. */
-    fun getSalesLead(salesLeadId: Long): AdminSalesLeadResult {
-        val salesLead = salesLeadReader.read(salesLeadId)
-        val memberMatch = salesLeadMemberReader.readMatch(salesLead)
-        val notes = salesTimelineNoteResultReader.readAll(SalesTimelineNoteTargetType.SALES_LEAD, salesLeadId)
-        val nextScheduled = salesTimelineNoteReader.readNextScheduled(
-            SalesTimelineNoteTargetType.SALES_LEAD,
-            listOf(salesLeadId),
-            LocalDate.now(clock),
-        )[salesLeadId]
-        val email = SalesLeadCustomerFields.emailOf(salesLead)
-        val contracts = customerReader.readPersonContracts(email, memberMatch.linkedMember?.userId)
-        return AdminSalesLeadResult(
-            summary = AdminSalesLeadSummary.from(
-                salesLead = salesLead,
-                managerNames = salesTimelineNoteResultReader.readAdminNames(listOfNotNull(salesLead.managerUserId)),
-                lastContactedDate = notes.maxOfOrNull { it.date },
-                nextScheduledNote = nextScheduled?.let(AdminSalesScheduledNoteResult::from),
-                memberStatus = memberMatch.status,
-            ),
-            email = email,
-            phone = SalesLeadCustomerFields.phoneOf(salesLead),
-            memo = salesLead.memo,
-            timelineNotes = notes,
-            advertisementContracts = contracts.map(AdminSalesLeadContractResult::from),
-            linkedMember = memberMatch.linkedMember?.let(AdminSalesLeadMemberResult::from),
-            memberCandidates = memberMatch.candidates.map(AdminSalesLeadMemberCandidateResult::from),
-            companyCandidates = memberMatch.companyCandidates.map(AdminSalesLeadMemberCandidateResult::from),
+    /** 필터 칩 숫자. 구분·단계·검색어·담당자 조건만 걸고 칩 자체의 조건은 빼고 센다. */
+    fun getFilterCounts(condition: SalesLeadManagementSearchCondition): AdminSalesLeadFilterCountResult {
+        val counts = salesLeadReader.countFilters(condition)
+        return AdminSalesLeadFilterCountResult(
+            total = counts.total,
+            joined = counts.joined,
+            notJoined = counts.notJoined,
+            activeDeal = counts.activeDeal,
+            candidate = counts.candidate,
+            companyCandidate = counts.companyCandidate,
         )
     }
 
-    fun getMemberCandidateCounts(): AdminSalesLeadMemberCandidateCountResult {
-        val statuses = salesLeadMemberReader.readAllStatuses().values
-        return AdminSalesLeadMemberCandidateCountResult(
-            candidate = statuses.count { it == SalesLeadMemberStatus.CANDIDATE },
-            companyCandidate = statuses.count { it == SalesLeadMemberStatus.COMPANY_CANDIDATE },
+    /** 단계 탭 숫자. 목록과 같은 조건에서 단계만 빼고 세며, 지우지 않은 단계 옵션 전부를 옵션 순서대로 0으로 채워 준다. */
+    fun getStageCounts(condition: SalesLeadManagementSearchCondition): AdminSalesLeadStageCountResult {
+        val counts = salesLeadReader.countByStage(condition)
+        return AdminSalesLeadStageCountResult(
+            total = counts.values.sum(),
+            counts = salesOptionReader.readAll(SalesOptionKind.STAGE).map { option ->
+                val stageOptionId = checkNotNull(option.id)
+                AdminSalesLeadStageCount(stageOptionId = stageOptionId, name = option.name, count = counts[stageOptionId] ?: 0L)
+            },
+        )
+    }
+
+    /** 세일즈 상세 모달. 구분과 상관없이 타임라인·광고 계약·진행 중 딜·같은 회사 담당자·회원 연결을 함께 싣는다. */
+    fun getSalesLead(salesLeadId: Long): AdminSalesLeadResult {
+        val salesLead = salesLeadReader.read(salesLeadId)
+        val overview = salesLeadReader.readOverviews(listOf(salesLead)).single()
+        val memberMatch = salesLeadMemberReader.readMatch(salesLead)
+        val notes = salesTimelineNoteResultReader.readAll(salesLeadId)
+        val nextScheduled = salesTimelineNoteReader.readNextScheduled(listOf(salesLeadId), LocalDate.now(clock))[salesLeadId]
+        return AdminSalesLeadResult(
+            summary = AdminSalesLeadSummary.from(
+                overview = overview,
+                stageNames = readStageNames(),
+                managerNames = salesTimelineNoteResultReader.readAdminNames(listOfNotNull(salesLead.managerUserId)),
+                memberStatus = memberMatch.status,
+                lastContactedDate = notes.maxOfOrNull { it.date },
+                nextScheduledNote = nextScheduled?.let(AdminSalesScheduledNoteResult::from),
+            ),
+            memo = salesLead.memo,
+            timelineNotes = notes,
+            advertisementContracts = overview.contracts.map(AdminSalesLeadContractResult::from),
+            activeDeals = overview.activeDeals.map(AdminSalesLeadContractResult::from),
+            sameCompanyPeople = salesLeadReader.readSameCompany(salesLead).map(AdminSalesLeadColleagueResult::from),
+            linkedMember = memberMatch.linkedMember?.let(AdminSalesLeadMemberResult::from),
+            memberCandidates = memberMatch.candidates.map(AdminSalesLeadMemberCandidateResult::from),
+            companyCandidates = memberMatch.companyCandidates.map(AdminSalesLeadMemberCandidateResult::from),
         )
     }
 
@@ -132,7 +142,7 @@ class AdminSalesLeadService(
         salesLeadMemberLinkManager.unlink(salesLeadId)
     }
 
-    /** 후보 카드의 "아님". 이 리드의 후보와 배너 숫자에서 회원을 뺀다. */
+    /** 후보 카드의 "아님". 이 행의 후보와 필터 칩 숫자에서 회원을 뺀다. */
     @Transactional
     fun dismissMemberCandidate(salesLeadId: Long, userId: Long) {
         salesLeadReader.readForUpdate(salesLeadId)
@@ -140,13 +150,15 @@ class AdminSalesLeadService(
         salesLeadMemberLinkManager.dismiss(salesLeadId, userId)
     }
 
+    /** 단계를 주지 않으면 고정 첫 단계(시작 전)다. 단계는 지우지 않은 단계 옵션이어야 한다. 추가할 때의 단계는 상태변경 메모를 남기지 않는다. */
     @Transactional
-    fun createSalesLead(fields: SalesLeadFieldsDto, stage: SalesLeadStage): Long {
+    fun createSalesLead(fields: SalesLeadFieldsDto, kind: SalesLeadKind, stageOptionId: Long?): Long {
         validateManager(fields.managerUserId)
-        return salesLeadAppender.append(fields, stage).requiredId()
+        stageOptionId?.let { salesOptionReader.readForSelection(SalesOptionKind.STAGE, it) }
+        return salesLeadAppender.append(fields, kind, stageOptionId).requiredId()
     }
 
-    /** 단계는 바꾸지 않는다. 단계는 [changeStage]로 바꿔 상태변경 메모를 남긴다. */
+    /** 구분과 단계는 바꾸지 않는다. 구분은 [changeKind]로, 단계는 [changeStage]로 바꿔 메모를 남긴다. */
     @Transactional
     fun replaceSalesLead(salesLeadId: Long, fields: SalesLeadFieldsDto) {
         val salesLead = salesLeadReader.readForUpdate(salesLeadId)
@@ -154,34 +166,35 @@ class AdminSalesLeadService(
         salesLeadManager.replace(salesLead, fields)
     }
 
-    /** 단계를 바꾸고 오늘 날짜의 상태변경 메모를 남긴다. 같은 단계면 아무것도 하지 않는다. */
+    /** 단계 옵션으로 바꾸고 오늘 날짜의 상태변경 메모를 남긴다. 같은 단계면 아무것도 하지 않는다. */
     @Transactional
-    fun changeStage(salesLeadId: Long, adminUserId: Long, stage: SalesLeadStage, content: String?) {
-        val salesLead = salesLeadReader.readForUpdate(salesLeadId)
-        if (salesLead.stage == stage) return
-        val previous = salesLeadManager.changeStage(salesLead, stage)
-        salesTimelineNoteAppender.append(
-            SalesTimelineNoteAppendDto(
-                targetType = SalesTimelineNoteTargetType.SALES_LEAD,
-                targetId = salesLeadId,
-                noteType = SalesTimelineNoteType.STAGE_CHANGE,
-                noteDate = LocalDate.now(clock),
-                channels = emptySet(),
-                content = content,
-                authorUserId = adminUserId,
-                fromStage = previous.name,
-                toStage = stage.name,
-            ),
-        )
+    fun changeStage(salesLeadId: Long, adminUserId: Long, stageOptionId: Long, content: String?) {
+        salesLeadStageManager.change(salesLeadId, adminUserId, stageOptionId, content)
     }
 
     /**
-     * 리드를 고객사로 보내고 새 고객사 식별자를 돌려준다(2026-12-05, LC-3704).
-     * 고객사를 새로 만들고 타임라인 메모와 회원 연결을 옮긴다. 리드는 그 뒤로 리드 목록·조회에서 빠진다.
-     * 같은 사람이 이미 고객사에 있어도 합치지 않는다.
+     * 구분(리드·고객사)을 바꾼다. 같은 행이라 단계·메모·회원 연결은 그대로다. 같은 구분이면 아무것도 하지 않는다.
+     * 바뀌면 오늘 날짜의 기록 메모 한 줄을 남긴다(`고객사로 바꿈`, `리드로 되돌림`). 새 메모 종류는 두지 않았다.
      */
     @Transactional
-    fun convertToCustomer(salesLeadId: Long): Long = salesLeadConversionManager.convert(salesLeadId)
+    fun changeKind(salesLeadId: Long, adminUserId: Long, kind: SalesLeadKind) {
+        val salesLead = salesLeadReader.readForUpdate(salesLeadId)
+        if (salesLead.kind == kind) return
+        salesLeadManager.changeKind(salesLead, kind)
+        salesTimelineNoteAppender.append(
+            SalesTimelineNoteAppendDto(
+                targetId = salesLeadId,
+                noteType = SalesTimelineNoteType.RECORD,
+                noteDate = LocalDate.now(clock),
+                channels = emptySet(),
+                content = when (kind) {
+                    SalesLeadKind.CUSTOMER -> KIND_CHANGED_TO_CUSTOMER
+                    SalesLeadKind.LEAD -> KIND_CHANGED_TO_LEAD
+                },
+                authorUserId = adminUserId,
+            ),
+        )
+    }
 
     @Transactional
     fun deleteSalesLead(salesLeadId: Long) {
@@ -189,27 +202,31 @@ class AdminSalesLeadService(
     }
 
     /**
-     * CSV를 읽어 리드를 한꺼번에 넣는다. 한 행이라도 잘못되면 아무것도 넣지 않고 모든 문제를 `[file]` 400으로 알린다.
-     * 연락처가 같은 리드가 이미 있거나 파일 앞 행과 연락처가 같으면 그 행은 건너뛴다(대소문자 무시). 연락처가 없는 행은 그대로 넣는다.
+     * CSV를 읽어 리드·고객사를 한꺼번에 넣는다. 한 행이라도 잘못되면 아무것도 넣지 않고 모든 문제를 `[file]` 400으로 알린다.
+     * 연락처나 이메일이 같은 행(구분 무관, 대소문자 무시)이 이미 있거나 파일 앞 행과 같으면 그 행은 건너뛴다. 둘 다 없는 행은 그대로 넣는다.
      * 행의 컨택 기록은 기록 메모로, 다음 액션은 예정 메모로 넣는다. 작성자는 올린 관리자다.
      */
     @Transactional
     fun importCsv(adminUserId: Long, bytes: ByteArray): AdminSalesLeadCsvImportResult {
-        val parsed = salesLeadCsvParser.parse(bytes)
+        val stageOptionIds = salesOptionReader.readAll(SalesOptionKind.STAGE).associate { it.name to checkNotNull(it.id) }
+        val parsed = salesLeadCsvParser.parse(bytes, stageOptionIds)
         if (parsed.errors.isNotEmpty()) {
             throw InvalidRequestFieldException("file", parsed.errors.summarize())
         }
 
-        val existing = salesLeadReader.readExistingContacts(parsed.rows.mapNotNull { it.fields.contact })
-        val seen = existing.toMutableSet()
-        val toAppend = mutableListOf<SalesLeadImportDto>()
-        parsed.rows.forEach { row ->
+        val seenContacts = salesLeadReader.readExistingContacts(parsed.rows.mapNotNull { it.fields.contact }).toMutableSet()
+        val seenEmails = salesLeadReader.readExistingEmails(parsed.rows.mapNotNull { it.fields.email }).toMutableSet()
+        val toAppend = parsed.rows.filter { row ->
             val contact = row.fields.contact?.lowercase()
-            if (contact == null || seen.add(contact)) {
-                toAppend += row
+            val email = row.fields.email?.lowercase()
+            val duplicated = (contact != null && contact in seenContacts) || (email != null && email in seenEmails)
+            if (!duplicated) {
+                contact?.let(seenContacts::add)
+                email?.let(seenEmails::add)
             }
+            !duplicated
         }
-        val salesLeads = salesLeadAppender.appendAll(toAppend.map { it.fields to it.stage })
+        val salesLeads = salesLeadAppender.appendAll(toAppend)
         val notes = salesLeads.zip(toAppend).flatMap { (salesLead, row) ->
             listOfNotNull(
                 row.record?.toNote(salesLead, SalesTimelineNoteType.RECORD, adminUserId),
@@ -220,9 +237,11 @@ class AdminSalesLeadService(
         return AdminSalesLeadCsvImportResult(createdCount = toAppend.size, skippedCount = parsed.rows.size - toAppend.size)
     }
 
+    private fun readStageNames(): Map<Long, String> =
+        AdminSalesStageResult.namesOf(salesOptionReader.readAll(SalesOptionKind.STAGE))
+
     private fun SalesLeadImportNoteDto.toNote(salesLead: SalesLead, type: SalesTimelineNoteType, adminUserId: Long) =
         SalesTimelineNoteAppendDto(
-            targetType = SalesTimelineNoteTargetType.SALES_LEAD,
             targetId = salesLead.requiredId(),
             noteType = type,
             noteDate = date,
@@ -254,5 +273,7 @@ class AdminSalesLeadService(
     private companion object {
         /** 오류 응답 메시지가 끝없이 길어지지 않게 앞쪽만 담는다. */
         const val MAX_ERRORS_IN_MESSAGE = 50
+        const val KIND_CHANGED_TO_CUSTOMER = "고객사로 바꿈"
+        const val KIND_CHANGED_TO_LEAD = "리드로 되돌림"
     }
 }

@@ -4,11 +4,12 @@ import com.ogonggo.adminapi.auth.business.AdminAuthService
 import com.ogonggo.adminapi.auth.presentation.AdminAuthenticationFilter.Companion.ADMIN_AUTHORITY
 import com.ogonggo.adminapi.config.AdminSecurityConfiguration
 import com.ogonggo.adminapi.error.AdminApiExceptionHandler
-import com.ogonggo.adminapi.customer.business.AdminCustomerService
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadCsvImportResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadService
-import com.ogonggo.core.saleslead.domain.SalesLeadStage
+import com.ogonggo.core.saleslead.domain.SalesLeadKind
+import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
+import org.hamcrest.Matchers.startsWith
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
 import org.springframework.beans.factory.annotation.Autowired
@@ -40,9 +41,6 @@ class AdminSalesLeadControllerTest @Autowired constructor(
 
     @MockBean
     private lateinit var adminSalesLeadService: AdminSalesLeadService
-
-    @MockBean
-    private lateinit var adminCustomerService: AdminCustomerService
 
     @Test
     fun `CSV 업로드는 file 파트의 바이트를 넘기고 건수를 돌려준다`() {
@@ -79,13 +77,12 @@ class AdminSalesLeadControllerTest @Autowired constructor(
     }
 
     @Test
-    fun `리드 추가는 회사명·담당자 이름·단계가 필수이고 수정은 이름을 비울 수 있다`() {
+    fun `리드 추가는 회사명·담당자 이름이 필수이고 수정은 이름을 비울 수 있다`() {
         // given
-        val missingName = """{"companyName": "클래스101", "stage": "DISCOVERED"}"""
-        val missingStage = """{"companyName": "클래스101", "name": "김하늘"}"""
+        val missingName = """{"companyName": "클래스101"}"""
 
         // when & then
-        listOf(missingName, missingStage).forEach { body ->
+        listOf(missingName).forEach { body ->
             mockMvc.perform(admin(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body)))
                 .andExpect(status().isBadRequest)
                 .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
@@ -98,13 +95,50 @@ class AdminSalesLeadControllerTest @Autowired constructor(
     }
 
     @Test
-    fun `단계 변경은 단계가 필수이고 리드 단계가 아닌 값은 400이다`() {
+    fun `추가·수정의 이메일은 이메일 형식, 전화는 20자 이하, 단계 옵션 식별자는 양수여야 하고 구분은 LEAD·CUSTOMER만 받는다`() {
         // given
-        val missingStage = """{"content": "메모"}"""
-        val customerStage = """{"stage": "CONTACT_STARTED"}"""
+        val invalidEmail = """{"companyName": "클래스101", "name": "김하늘", "email": "hanul"}"""
+        val longPhone = """{"companyName": "클래스101", "name": "김하늘", "phone": "${"1".repeat(21)}"}"""
+        val zeroStage = """{"companyName": "클래스101", "name": "김하늘", "stageOptionId": 0}"""
+        val unknownKind = """{"companyName": "클래스101", "name": "김하늘", "kind": "PARTNER"}"""
 
         // when & then
-        listOf(missingStage, customerStage).forEach { body ->
+        listOf(invalidEmail, longPhone, zeroStage, unknownKind).forEach { body ->
+            mockMvc.perform(admin(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body)))
+                .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+        }
+        listOf(invalidEmail, longPhone).forEach { body ->
+            mockMvc.perform(admin(put("$PATH/1").contentType(MediaType.APPLICATION_JSON).content(body)))
+                .andExpect(status().isBadRequest)
+        }
+        mockMvc.perform(admin(post(PATH).contentType(MediaType.APPLICATION_JSON).content(longPhone)))
+            .andExpect(jsonPath("$.message").value(startsWith("[phone] ")))
+        Mockito.verifyNoInteractions(adminSalesLeadService)
+    }
+
+    @Test
+    fun `추가는 구분을 보내지 않으면 리드, 단계를 보내지 않으면 null로 넘긴다`() {
+        // when
+        mockMvc.perform(admin(post(PATH).contentType(MediaType.APPLICATION_JSON).content("""{"companyName": "클래스101", "name": "김하늘"}""")))
+
+        // then
+        Mockito.verify(adminSalesLeadService).createSalesLead(
+            Mockito.any(SalesLeadFieldsDto::class.java) ?: FIELDS,
+            Mockito.eq(SalesLeadKind.LEAD) ?: SalesLeadKind.LEAD,
+            Mockito.isNull(),
+        )
+    }
+
+    @Test
+    fun `단계 변경은 단계 옵션 식별자가 필수이고 양수여야 한다`() {
+        // given
+        val missingStage = """{"content": "메모"}"""
+        val zeroStage = """{"stageOptionId": 0}"""
+        val enumStage = """{"stage": "CONTACTED"}"""
+
+        // when & then
+        listOf(missingStage, zeroStage, enumStage).forEach { body ->
             mockMvc.perform(admin(patch("$PATH/1/stage").contentType(MediaType.APPLICATION_JSON).content(body)))
                 .andExpect(status().isBadRequest)
                 .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
@@ -116,11 +150,25 @@ class AdminSalesLeadControllerTest @Autowired constructor(
     fun `단계 변경은 로그인한 관리자를 작성자로 넘기고 빈 메모는 null로 넘긴다`() {
         // when
         mockMvc.perform(
-            admin(patch("$PATH/3/stage").contentType(MediaType.APPLICATION_JSON).content("""{"stage": "CONTACTED", "content": " "}""")),
+            admin(patch("$PATH/3/stage").contentType(MediaType.APPLICATION_JSON).content("""{"stageOptionId": 12, "content": " "}""")),
         )
 
         // then
-        Mockito.verify(adminSalesLeadService).changeStage(3L, ADMIN_ID, SalesLeadStage.CONTACTED, null)
+        Mockito.verify(adminSalesLeadService).changeStage(3L, ADMIN_ID, 12L, null)
+    }
+
+    @Test
+    fun `구분 바꾸기는 구분이 필수이고 LEAD·CUSTOMER만 받으며 로그인한 관리자를 넘긴다`() {
+        // when & then
+        listOf("{}", """{"kind": null}""", """{"kind": "PARTNER"}""").forEach { body ->
+            mockMvc.perform(admin(patch("$PATH/1/kind").contentType(MediaType.APPLICATION_JSON).content(body)))
+                .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+        }
+        Mockito.verifyNoInteractions(adminSalesLeadService)
+
+        mockMvc.perform(admin(patch("$PATH/3/kind").contentType(MediaType.APPLICATION_JSON).content("""{"kind": "CUSTOMER"}""")))
+        Mockito.verify(adminSalesLeadService).changeKind(3L, ADMIN_ID, SalesLeadKind.CUSTOMER)
     }
 
     @Test
@@ -148,6 +196,21 @@ class AdminSalesLeadControllerTest @Autowired constructor(
         )
 
     private companion object {
+        val FIELDS = SalesLeadFieldsDto(
+            companyName = "클래스101",
+            name = null,
+            title = null,
+            contactChannel = null,
+            contact = null,
+            email = null,
+            phone = null,
+            source = null,
+            category = null,
+            websiteUrl = null,
+            businessNumber = null,
+            managerUserId = null,
+            memo = null,
+        )
         const val PATH = "/api/v1/admin/sales-leads"
         const val CSV_PATH = "$PATH/csv-import"
         const val ADMIN_ID = 7L

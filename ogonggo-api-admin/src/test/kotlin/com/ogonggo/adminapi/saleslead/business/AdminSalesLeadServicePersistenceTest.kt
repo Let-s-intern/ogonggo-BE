@@ -1,20 +1,27 @@
 package com.ogonggo.adminapi.saleslead.business
 
-import com.ogonggo.adminapi.customer.business.AdminCustomerService
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesTimelineNoteCommand
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesTimelineNoteService
-import com.ogonggo.core.customer.domain.CustomerStage
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractCreativeMethod
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractInvoiceMethod
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPromotionTarget
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPurpose
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
+import com.ogonggo.core.advertisementcontract.implement.AdvertisementContractAppender
+import com.ogonggo.core.advertisementcontract.implement.AdvertisementContractManager
+import com.ogonggo.core.advertisementcontract.implement.AdvertisementContractReader
+import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractFormAppendDto
 import com.ogonggo.core.error.EntityNotFoundException
-import com.ogonggo.core.saleslead.domain.SalesLeadContactChannel
+import com.ogonggo.core.error.InvalidValueException
+import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadManagementSearchCondition
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
-import com.ogonggo.core.saleslead.domain.SalesLeadStage
 import com.ogonggo.core.saleslead.error.SalesLeadErrorCode
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
+import com.ogonggo.core.salesoption.error.SalesOptionErrorCode
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteChannel
-import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteTargetType
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
 import com.ogonggo.core.salestimelinenote.error.SalesTimelineNoteErrorCode
 import com.ogonggo.core.user.domain.CompanyBusinessNumberType
@@ -51,13 +58,22 @@ import java.time.LocalDateTime
 class AdminSalesLeadServicePersistenceTest @Autowired constructor(
     private val service: AdminSalesLeadService,
     private val noteService: AdminSalesTimelineNoteService,
-    private val customerService: AdminCustomerService,
     private val userAppender: UserAppender,
     private val userManager: UserManager,
     private val companyProfileAppender: CompanyProfileAppender,
+    private val contractAppender: AdvertisementContractAppender,
+    private val contractReader: AdvertisementContractReader,
+    private val contractManager: AdvertisementContractManager,
     private val jdbcTemplate: JdbcTemplate,
     private val clock: Clock,
 ) {
+
+    /** 광고 계약은 지우지 않으므로 테스트마다 이메일 도메인을 나눠 다른 테스트의 계약을 보지 않는다. */
+    private val domain = "l${System.nanoTime()}.kr"
+
+    private var notStarted: Long = 0
+    private var contacted: Long = 0
+    private var meeting: Long = 0
 
     @BeforeEach
     fun clean() {
@@ -65,41 +81,49 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         jdbcTemplate.update("delete from sales_timeline_note")
         jdbcTemplate.update("delete from sales_lead_member_link")
         jdbcTemplate.update("delete from sales_lead")
-        jdbcTemplate.update("delete from customer_member_link")
-        jdbcTemplate.update("delete from customer")
+        jdbcTemplate.update("delete from sales_option")
         jdbcTemplate.update("delete from company_profiles")
         jdbcTemplate.update("delete from users")
+        notStarted = option("STAGE", "시작 전", 0, fixedFirst = true)
+        contacted = option("STAGE", "컨택", 1)
+        meeting = option("STAGE", "미팅·제안", 2)
     }
 
     @Test
-    fun `CSV는 이미 있는 연락처와 파일 앞 행과 같은 연락처를 건너뛰고, 컨택 기록은 기록 메모로 다음 액션은 예정 메모로 넣는다`() {
+    fun `CSV는 이미 있거나 파일 앞 행과 같은 연락처·이메일을 건너뛰고, 컨택 기록은 기록 메모로 다음 액션은 예정 메모로 넣는다`() {
         // given
         val admin = adminMember()
-        service.createSalesLead(fields("클래스101", contact = "hanul@class101.net"), SalesLeadStage.DISCOVERED)
+        create(fields("클래스101", contact = "hanul@class101.net"))
+        create(fields("리프마케팅", email = "Yujin@Leaf.kr"), kind = SalesLeadKind.CUSTOMER)
         val csv = """
-            회사명,이름,연락처,컨택일,컨택 기록,다음 액션일,다음 액션
-            클래스101,김하늘,HANUL@class101.net,2025-11-20,이미 있는 연락처,,
-            와디즈,이도윤,doyoon@wadiz.com,2025-11-14,소개서 요청함,2099-01-05,
-            와디즈,이도윤,Doyoon@Wadiz.com,2025-11-18,파일 안 중복,,
-            하이퍼앰,,,,,,제안서 보내기
+            회사명,이름,연락처,이메일,구분,단계,컨택일,컨택 기록,다음 액션일,다음 액션
+            클래스101,김하늘,HANUL@class101.net,,,,2025-11-20,이미 있는 연락처,,
+            리프마케팅,최유진,,yujin@leaf.kr,고객사,,,,,
+            와디즈,이도윤,,doyoon@wadiz.com,고객사,미팅·제안,2025-11-14,소개서 요청함,2099-01-05,
+            와디즈,이도윤,,Doyoon@Wadiz.com,,,2025-11-18,파일 안 중복,,
+            하이퍼앰,,,,,,,,,제안서 보내기
         """.trimIndent()
 
         // when
         val result = service.importCsv(admin, csv.toByteArray())
 
         // then
-        assertEquals(AdminSalesLeadCsvImportResult(createdCount = 2, skippedCount = 2), result)
+        assertEquals(AdminSalesLeadCsvImportResult(createdCount = 2, skippedCount = 3), result)
         val leads = service.getSalesLeads(SalesLeadManagementSearchCondition(), 0, 10).items
-        assertEquals(listOf("하이퍼앰", "와디즈", "클래스101"), leads.map { it.companyName })
+        assertEquals(listOf("하이퍼앰", "와디즈", "리프마케팅", "클래스101"), leads.map { it.companyName })
         val wadiz = service.getSalesLead(leads[1].id)
+        assertEquals(SalesLeadKind.CUSTOMER, wadiz.summary.kind)
+        assertEquals(AdminSalesStageResult(meeting, "미팅·제안"), wadiz.summary.stage)
+        assertEquals("doyoon@wadiz.com", wadiz.summary.email)
         assertEquals(
             listOf(SalesTimelineNoteType.SCHEDULED to "다음 액션", SalesTimelineNoteType.RECORD to "소개서 요청함"),
             wadiz.timelineNotes.map { it.type to it.content },
         )
         assertEquals(admin, wadiz.timelineNotes.first().author?.userId)
-        assertEquals(LocalDate.of(2099, 1, 5), wadiz.summary.lastContactedDate)
         assertEquals(LocalDate.of(2099, 1, 5), wadiz.summary.nextScheduledNote?.date)
         val hyperam = service.getSalesLead(leads[0].id)
+        assertEquals(SalesLeadKind.LEAD, hyperam.summary.kind)
+        assertEquals(notStarted, hyperam.summary.stage.id)
         assertTrue(hyperam.timelineNotes.isEmpty())
         assertEquals("다음 액션: 제안서 보내기", hyperam.memo)
     }
@@ -107,7 +131,7 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
     @Test
     fun `CSV에 잘못된 행이 있으면 아무것도 넣지 않고 file 오류로 모든 문제를 알린다`() {
         // given
-        val csv = "회사명,단계\n클래스101,발굴\n와디즈,계약\n,보류\n"
+        val csv = "회사명,단계\n클래스101,컨택\n와디즈,계약\n,보류\n"
 
         // when
         val exception = assertThrows(InvalidRequestFieldException::class.java) { service.importCsv(adminMember(), csv.toByteArray()) }
@@ -116,49 +140,74 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         assertEquals("file", exception.fieldName)
         assertTrue(exception.reason.startsWith("3행 단계: '계약'"), exception.reason)
         assertTrue(exception.reason.contains("4행 회사명: 비어 있습니다."), exception.reason)
-        assertEquals(0, service.getStageCounts().total)
+        assertEquals(0L, service.getStageCounts(SalesLeadManagementSearchCondition()).total)
     }
 
     @Test
-    fun `리드를 통째로 바꾸면 보내지 않은 선택 값은 지워지고 단계는 그대로이며, 담당자는 관리자여야 한다`() {
+    fun `추가는 단계를 주지 않으면 고정 첫 단계이고, 지운 단계·다른 종류 옵션·없는 식별자는 고를 수 없다`() {
+        // given
+        val deleted = option("STAGE", "옛 단계", 3, deleted = true)
+        val source = option("SOURCE", "콜드 메일", 0)
+
+        // when
+        val withoutStage = create(fields("클래스101"))
+        val withStage = create(fields("와디즈"), kind = SalesLeadKind.CUSTOMER, stageOptionId = meeting)
+        val errors = listOf(deleted, source, 999_999L).map { stageOptionId ->
+            assertThrows(InvalidValueException::class.java) { create(fields("하이퍼앰"), stageOptionId = stageOptionId) }.errorCode
+        }
+
+        // then
+        assertEquals(AdminSalesStageResult(notStarted, "시작 전"), service.getSalesLead(withoutStage).summary.stage)
+        val customer = service.getSalesLead(withStage).summary
+        assertEquals(SalesLeadKind.CUSTOMER to meeting, customer.kind to customer.stage.id)
+        assertEquals(List(3) { SalesOptionErrorCode.SALES_OPTION_UNAVAILABLE }, errors)
+        assertEquals(2, service.getSalesLeads(SalesLeadManagementSearchCondition(), 0, 10).totalElements)
+    }
+
+    @Test
+    fun `통째로 바꾸면 보내지 않은 선택 값은 지워지고 구분·단계는 그대로이며, 담당자는 관리자여야 한다`() {
         // given
         val admin = adminMember()
-        val salesLeadId = service.createSalesLead(
-            fields("클래스101", contact = "hanul@class101.net", managerUserId = admin),
-            SalesLeadStage.MEETING,
+        val salesLeadId = create(
+            fields("클래스101", contact = "linkedin.com/in/hanul", email = "hanul@class101.net", managerUserId = admin),
+            kind = SalesLeadKind.CUSTOMER,
+            stageOptionId = meeting,
         )
         val companyMember = companyMember("hanul@class101.net", "클래스101", "김하늘")
 
         // when
-        service.replaceSalesLead(salesLeadId, fields("클래스101"))
+        service.replaceSalesLead(salesLeadId, fields("클래스101", phone = "010-1234-5678"))
         val notAdmin = assertThrows(InvalidRequestFieldException::class.java) {
             service.replaceSalesLead(salesLeadId, fields("클래스101", managerUserId = companyMember))
         }
 
         // then
         val replaced = service.getSalesLead(salesLeadId).summary
-        assertEquals(SalesLeadStage.MEETING, replaced.stage)
+        assertEquals(SalesLeadKind.CUSTOMER to meeting, replaced.kind to replaced.stage.id)
         assertNull(replaced.contact)
+        assertNull(replaced.email)
+        assertEquals("010-1234-5678", replaced.phone)
         assertNull(replaced.manager)
         assertEquals("managerUserId", notAdmin.fieldName)
     }
 
     @Test
-    fun `단계를 바꾸면 오늘 날짜의 상태변경 메모가 남고, 같은 단계로 바꾸면 아무것도 남지 않는다`() {
+    fun `단계를 바꾸면 옵션 이름으로 상태변경 메모가 남고, 같은 단계면 아무것도 남지 않으며 구분은 그대로다`() {
         // given
         val admin = adminMember()
-        val salesLeadId = service.createSalesLead(fields("클래스101"), SalesLeadStage.DISCOVERED)
+        val salesLeadId = create(fields("클래스101"))
 
         // when
-        service.changeStage(salesLeadId, admin, SalesLeadStage.CONTACTED, "첫 메일 보냄")
-        service.changeStage(salesLeadId, admin, SalesLeadStage.CONTACTED, "같은 단계")
+        service.changeStage(salesLeadId, admin, contacted, "첫 메일 보냄")
+        service.changeStage(salesLeadId, admin, contacted, "같은 단계")
 
         // then
         val detail = service.getSalesLead(salesLeadId)
-        assertEquals(SalesLeadStage.CONTACTED, detail.summary.stage)
+        assertEquals(AdminSalesStageResult(contacted, "컨택"), detail.summary.stage)
+        assertEquals(SalesLeadKind.LEAD, detail.summary.kind)
         val note = detail.timelineNotes.single()
         assertEquals(SalesTimelineNoteType.STAGE_CHANGE, note.type)
-        assertEquals("DISCOVERED" to "CONTACTED", note.fromStage to note.toStage)
+        assertEquals("시작 전" to "컨택", note.fromStage to note.toStage)
         assertEquals("첫 메일 보냄", note.content)
         assertEquals(LocalDate.now(clock), note.date)
         assertEquals(admin, note.author?.userId)
@@ -166,10 +215,162 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
     }
 
     @Test
+    fun `없는 단계·지운 단계·다른 종류 옵션으로는 단계를 바꿀 수 없고 아무것도 남지 않는다`() {
+        // given
+        val admin = adminMember()
+        val salesLeadId = create(fields("클래스101"))
+        val deleted = option("STAGE", "옛 단계", 3, deleted = true)
+        val channel = option("NOTE_CHANNEL", "통화", 0)
+
+        // when
+        val errors = listOf(999_999L, deleted, channel).map { stageOptionId ->
+            assertThrows(InvalidValueException::class.java) { service.changeStage(salesLeadId, admin, stageOptionId, null) }.errorCode
+        }
+
+        // then
+        assertEquals(List(3) { SalesOptionErrorCode.SALES_OPTION_UNAVAILABLE }, errors)
+        val detail = service.getSalesLead(salesLeadId)
+        assertEquals(notStarted, detail.summary.stage.id)
+        assertTrue(detail.timelineNotes.isEmpty())
+    }
+
+    @Test
+    fun `구분을 바꾸면 id·단계·메모·회원 연결은 그대로이고 기록 메모가 남으며, 되돌릴 수 있고 같은 구분이면 그대로다`() {
+        // given
+        val admin = adminMember()
+        val hanul = companyMember("hanul@class101.net", "주식회사 클래스101", "김하늘")
+        val salesLeadId = create(fields("클래스101", email = "hanul@class101.net"), stageOptionId = meeting)
+        service.linkMember(salesLeadId, hanul)
+        note(salesLeadId, admin, SalesTimelineNoteType.RECORD, LocalDate.of(2025, 11, 20), "제안서 보냄")
+
+        // when
+        service.changeKind(salesLeadId, admin, SalesLeadKind.CUSTOMER)
+        service.changeKind(salesLeadId, admin, SalesLeadKind.CUSTOMER)
+        val customer = service.getSalesLead(salesLeadId)
+        service.changeKind(salesLeadId, admin, SalesLeadKind.LEAD)
+        val reverted = service.getSalesLead(salesLeadId)
+
+        // then
+        assertEquals(SalesLeadKind.CUSTOMER, customer.summary.kind)
+        assertEquals(salesLeadId to meeting, customer.summary.id to customer.summary.stage.id)
+        assertEquals(hanul, customer.linkedMember?.userId)
+        assertEquals(listOf("고객사로 바꿈", "제안서 보냄"), customer.timelineNotes.map { it.content })
+        val kindNote = customer.timelineNotes.first()
+        assertEquals(SalesTimelineNoteType.RECORD, kindNote.type)
+        assertEquals(LocalDate.now(clock), kindNote.date)
+        assertEquals(admin, kindNote.author?.userId)
+        assertTrue(kindNote.channels.isEmpty())
+
+        assertEquals(SalesLeadKind.LEAD, reverted.summary.kind)
+        assertEquals(listOf("리드로 되돌림", "고객사로 바꿈", "제안서 보냄"), reverted.timelineNotes.map { it.content })
+        assertEquals(hanul, reverted.linkedMember?.userId)
+
+        service.deleteSalesLead(salesLeadId)
+        val deleted = assertThrows(EntityNotFoundException::class.java) { service.changeKind(salesLeadId, admin, SalesLeadKind.CUSTOMER) }
+        assertEquals(SalesLeadErrorCode.SALES_LEAD_NOT_FOUND, deleted.errorCode)
+    }
+
+    @Test
+    fun `목록·필터 칩·단계별 수는 구분 조건을 받고, 단계별 수는 단계 옵션 순서로 0까지 채운다`() {
+        // given
+        val lead = create(fields("클래스101"), stageOptionId = contacted)
+        val customer = create(fields("리프마케팅"), kind = SalesLeadKind.CUSTOMER, stageOptionId = contacted)
+        val otherCustomer = create(fields("와디즈"), kind = SalesLeadKind.CUSTOMER)
+        val customers = SalesLeadManagementSearchCondition(kind = SalesLeadKind.CUSTOMER)
+
+        // when
+        val listed = service.getSalesLeads(customers, 0, 10)
+        val leads = service.getSalesLeads(SalesLeadManagementSearchCondition(kind = SalesLeadKind.LEAD), 0, 10)
+        val counts = service.getFilterCounts(customers)
+        val stageCounts = service.getStageCounts(customers.copy(stageOptionId = meeting))
+
+        // then
+        assertEquals(listOf(otherCustomer, customer), listed.items.map { it.id })
+        assertEquals(listOf(lead), leads.items.map { it.id })
+        assertEquals(2, counts.total)
+        assertEquals(2L, stageCounts.total)
+        assertEquals(
+            listOf(
+                AdminSalesLeadStageCount(notStarted, "시작 전", 1),
+                AdminSalesLeadStageCount(contacted, "컨택", 1),
+                AdminSalesLeadStageCount(meeting, "미팅·제안", 0),
+            ),
+            stageCounts.counts,
+        )
+    }
+
+    @Test
+    fun `가입은 연결 회원이나 법인 표기를 뺀 회사명이 같은 기업 회원으로 보고, 필터 칩과 목록 필터가 같은 기준이다`() {
+        // given
+        companyMember("hanul@$domain", "주식회사 클래스101", "김하늘")
+        val hanul = create(fields("클래스101", name = "김하늘", email = "hanul@$domain"), kind = SalesLeadKind.CUSTOMER)
+        val seojun = create(fields("클래스 101", name = "박서준"), kind = SalesLeadKind.CUSTOMER)
+        val other = create(fields("코멘토", name = "백승아", email = "sa@$domain"))
+        contract("sa@$domain", AdvertisementContractStatus.REQUESTED)
+
+        // when
+        val counts = service.getFilterCounts(SalesLeadManagementSearchCondition())
+        val joined = service.getSalesLeads(SalesLeadManagementSearchCondition(joined = true), 0, 10)
+        val notJoined = service.getSalesLeads(SalesLeadManagementSearchCondition(joined = false), 0, 10)
+        val withDeal = service.getSalesLeads(SalesLeadManagementSearchCondition(hasActiveDeal = true), 0, 10)
+
+        // then: 후보는 이메일(김하늘)과 같은 회사 이메일 도메인(백승아)으로 둘이다.
+        assertEquals(
+            AdminSalesLeadFilterCountResult(total = 3, joined = 2, notJoined = 1, activeDeal = 1, candidate = 2, companyCandidate = 0),
+            counts,
+        )
+        assertEquals(listOf(seojun, hanul), joined.items.map { it.id })
+        assertEquals(2L, joined.totalElements)
+        assertEquals(listOf(other), notJoined.items.map { it.id })
+        assertEquals(listOf(other), withDeal.items.map { it.id })
+    }
+
+    @Test
+    fun `리드라도 이메일이 계약 담당자와 같으면 상세에 계약·진행 중 딜·거래액이 보인다`() {
+        // given
+        val yujin = create(fields("리프마케팅", name = "최유진", email = "Yujin@$domain"))
+        contract("yujin@$domain", AdvertisementContractStatus.APPROVED, paymentAmount = 5_000_000, title = "승인된 광고")
+        contract("YUJIN@$domain", AdvertisementContractStatus.NEGOTIATING, title = "협의 중 광고")
+        contract("other@$domain", AdvertisementContractStatus.APPROVED, paymentAmount = 1_000_000, title = "남의 광고")
+
+        // when
+        val detail = service.getSalesLead(yujin)
+        val item = service.getSalesLeads(SalesLeadManagementSearchCondition(), 0, 10).items.single()
+
+        // then
+        assertEquals(SalesLeadKind.LEAD, detail.summary.kind)
+        assertEquals(setOf("승인된 광고", "협의 중 광고"), detail.advertisementContracts.map { it.recruitmentTitle }.toSet())
+        assertEquals(listOf("협의 중 광고"), detail.activeDeals.map { it.recruitmentTitle })
+        assertEquals(5_000_000L, detail.summary.totalPaymentAmount)
+        assertEquals(1 to "협의 중 광고", item.activeDealCount to item.latestActiveDeal?.recruitmentTitle)
+    }
+
+    @Test
+    fun `상세는 회사가 같은 다른 리드·고객사 담당자를 구분과 함께 등록 역순으로 준다`() {
+        // given
+        val hanul = create(fields("클래스101", name = "김하늘"))
+        val seojun = create(fields("(주)클래스101", name = "박서준", title = "팀장"), kind = SalesLeadKind.CUSTOMER)
+        val jiwoo = create(fields("클래스101 ", name = "한지우"))
+        create(fields("리프마케팅", name = "최유진"))
+
+        // when
+        val detail = service.getSalesLead(hanul)
+
+        // then
+        assertEquals(
+            listOf(
+                AdminSalesLeadColleagueResult(jiwoo, SalesLeadKind.LEAD, "한지우", null),
+                AdminSalesLeadColleagueResult(seojun, SalesLeadKind.CUSTOMER, "박서준", "팀장"),
+            ),
+            detail.sameCompanyPeople,
+        )
+    }
+
+    @Test
     fun `메모는 날짜 내림차순이고, 마지막 컨택일은 구분과 관계없이 가장 늦은 메모 날짜, 다음 예정은 오늘 이후 가장 이른 예정이다`() {
         // given
         val admin = adminMember()
-        val salesLeadId = service.createSalesLead(fields("클래스101"), SalesLeadStage.DISCOVERED)
+        val salesLeadId = create(fields("클래스101"))
         val record = note(salesLeadId, admin, SalesTimelineNoteType.RECORD, LocalDate.of(2025, 11, 14), "메일 발송")
         note(salesLeadId, admin, SalesTimelineNoteType.SCHEDULED, LocalDate.of(2025, 11, 20), "지난 예정")
         note(salesLeadId, admin, SalesTimelineNoteType.SCHEDULED, LocalDate.of(2099, 3, 1), "먼 예정")
@@ -177,7 +378,6 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
 
         // when
         val replaced = noteService.replaceNote(
-            SalesTimelineNoteTargetType.SALES_LEAD,
             salesLeadId,
             record.id,
             AdminSalesTimelineNoteCommand(
@@ -199,10 +399,35 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
     }
 
     @Test
+    fun `고객사 구분 행에도 리드 메모 경로로 메모를 추가·수정·삭제한다`() {
+        // given
+        val admin = adminMember()
+        val customer = create(fields("리프마케팅"), kind = SalesLeadKind.CUSTOMER)
+
+        // when
+        val created = note(customer, admin, SalesTimelineNoteType.SCHEDULED, LocalDate.of(2099, 2, 1), "재계약 미팅")
+        val replaced = noteService.replaceNote(
+            customer,
+            created.id,
+            AdminSalesTimelineNoteCommand(SalesTimelineNoteType.SCHEDULED, LocalDate.of(2099, 2, 3), emptySet(), "재계약 미팅 미룸"),
+        )
+        val afterReplace = service.getSalesLead(customer)
+        noteService.deleteNote(customer, created.id)
+
+        // then
+        assertEquals("재계약 미팅 미룸", replaced.content)
+        assertEquals(listOf("재계약 미팅 미룸"), afterReplace.timelineNotes.map { it.content })
+        assertEquals(LocalDate.of(2099, 2, 3), afterReplace.summary.nextScheduledNote?.date)
+        val deleted = service.getSalesLead(customer)
+        assertEquals(SalesLeadKind.CUSTOMER, deleted.summary.kind)
+        assertTrue(deleted.timelineNotes.isEmpty())
+    }
+
+    @Test
     fun `메모 규칙 - 상태변경은 직접 못 쓰고, 기록·예정은 내용이, 예정은 날짜가 있어야 하며, 구분은 못 바꾼다`() {
         // given
         val admin = adminMember()
-        val salesLeadId = service.createSalesLead(fields("클래스101"), SalesLeadStage.DISCOVERED)
+        val salesLeadId = create(fields("클래스101"))
         val record = note(salesLeadId, admin, SalesTimelineNoteType.RECORD, null, "날짜 없는 기록")
 
         // when
@@ -211,7 +436,6 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         val noDate = invalidNote(salesLeadId, admin, SalesTimelineNoteType.SCHEDULED, null, "예정")
         val changedType = assertThrows(InvalidRequestFieldException::class.java) {
             noteService.replaceNote(
-                SalesTimelineNoteTargetType.SALES_LEAD,
                 salesLeadId,
                 record.id,
                 AdminSalesTimelineNoteCommand(SalesTimelineNoteType.SCHEDULED, LocalDate.of(2099, 1, 1), emptySet(), "예정"),
@@ -224,26 +448,20 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
     }
 
     @Test
-    fun `다른 리드의 메모는 고치거나 지울 수 없고, 지운 메모는 고칠 수 없으며, 삭제는 반복해도 된다`() {
+    fun `다른 행의 메모는 고치거나 지울 수 없고, 지운 메모는 고칠 수 없으며, 삭제는 반복해도 된다`() {
         // given
         val admin = adminMember()
-        val owner = service.createSalesLead(fields("클래스101"), SalesLeadStage.DISCOVERED)
-        val other = service.createSalesLead(fields("와디즈"), SalesLeadStage.DISCOVERED)
+        val owner = create(fields("클래스101"))
+        val other = create(fields("와디즈"), kind = SalesLeadKind.CUSTOMER)
         val record = note(owner, admin, SalesTimelineNoteType.RECORD, LocalDate.of(2025, 11, 20), "통화")
         val command = AdminSalesTimelineNoteCommand(SalesTimelineNoteType.RECORD, LocalDate.of(2025, 11, 21), emptySet(), "수정")
 
         // when
-        val wrongLead = assertThrows(EntityNotFoundException::class.java) {
-            noteService.replaceNote(SalesTimelineNoteTargetType.SALES_LEAD, other, record.id, command)
-        }
-        val wrongLeadDelete = assertThrows(EntityNotFoundException::class.java) {
-            noteService.deleteNote(SalesTimelineNoteTargetType.SALES_LEAD, other, record.id)
-        }
-        noteService.deleteNote(SalesTimelineNoteTargetType.SALES_LEAD, owner, record.id)
-        noteService.deleteNote(SalesTimelineNoteTargetType.SALES_LEAD, owner, record.id)
-        val deleted = assertThrows(EntityNotFoundException::class.java) {
-            noteService.replaceNote(SalesTimelineNoteTargetType.SALES_LEAD, owner, record.id, command)
-        }
+        val wrongLead = assertThrows(EntityNotFoundException::class.java) { noteService.replaceNote(other, record.id, command) }
+        val wrongLeadDelete = assertThrows(EntityNotFoundException::class.java) { noteService.deleteNote(other, record.id) }
+        noteService.deleteNote(owner, record.id)
+        noteService.deleteNote(owner, record.id)
+        val deleted = assertThrows(EntityNotFoundException::class.java) { noteService.replaceNote(owner, record.id, command) }
 
         // then
         assertEquals(SalesTimelineNoteErrorCode.SALES_TIMELINE_NOTE_NOT_FOUND, wrongLead.errorCode)
@@ -255,59 +473,22 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
     }
 
     @Test
-    fun `리드를 고객사로 보내면 값과 메모·회원 연결이 옮겨지고, 고객사는 컨택 시작이며, 리드는 더 찾을 수 없다`() {
+    fun `삭제한 행은 찾을 수 없고 삭제는 반복해도 되며 메모도 쓸 수 없다`() {
         // given
         val admin = adminMember()
-        val hanul = companyMember("hanul@class101.net", "주식회사 클래스101", "김하늘")
-        val salesLeadId = service.createSalesLead(
-            fields(
-                "클래스101",
-                contact = "hanul@class101.net",
-                contactChannel = SalesLeadContactChannel.EMAIL,
-                name = "김하늘",
-                businessNumber = "123-45-67890",
-                managerUserId = admin,
-                memo = "예산 12월",
-            ),
-            SalesLeadStage.MEETING,
-        )
-        service.linkMember(salesLeadId, hanul)
-        note(salesLeadId, admin, SalesTimelineNoteType.RECORD, LocalDate.of(2025, 11, 20), "제안서 보냄")
-
-        // when
-        val customerId = service.convertToCustomer(salesLeadId)
-
-        // then
-        val customer = customerService.getCustomer(customerId)
-        assertEquals("클래스101", customer.summary.companyName)
-        assertEquals("김하늘", customer.summary.name)
-        assertEquals("hanul@class101.net", customer.summary.email)
-        assertEquals(admin, customer.summary.manager?.userId)
-        assertEquals(CustomerStage.CONTACT_STARTED, customer.summary.stage)
-        assertEquals("예산 12월\n사업자등록번호: 123-45-67890", customer.memo)
-        assertEquals(hanul, customer.linkedMember?.userId)
-        assertEquals(listOf("제안서 보냄"), customer.timelineNotes.map { it.content })
-        assertEquals(LocalDate.of(2025, 11, 20), customer.summary.lastContactedDate)
-
-        val missing = assertThrows(EntityNotFoundException::class.java) { service.getSalesLead(salesLeadId) }
-        assertEquals(SalesLeadErrorCode.SALES_LEAD_NOT_FOUND, missing.errorCode)
-        assertThrows(EntityNotFoundException::class.java) { service.convertToCustomer(salesLeadId) }
-        assertTrue(service.getSalesLeads(SalesLeadManagementSearchCondition(), 0, 10).items.isEmpty())
-        assertEquals(0, service.getStageCounts().total)
-    }
-
-    @Test
-    fun `삭제한 리드는 찾을 수 없고 삭제는 반복해도 된다`() {
-        // given
-        val salesLeadId = service.createSalesLead(fields("클래스101"), SalesLeadStage.DISCOVERED)
+        val salesLeadId = create(fields("클래스101"), kind = SalesLeadKind.CUSTOMER)
 
         // when
         service.deleteSalesLead(salesLeadId)
         service.deleteSalesLead(salesLeadId)
         val deleted = assertThrows(EntityNotFoundException::class.java) { service.getSalesLead(salesLeadId) }
+        val noteOnDeleted = assertThrows(EntityNotFoundException::class.java) {
+            note(salesLeadId, admin, SalesTimelineNoteType.RECORD, null, "기록")
+        }
 
         // then
         assertEquals(SalesLeadErrorCode.SALES_LEAD_NOT_FOUND, deleted.errorCode)
+        assertEquals(SalesLeadErrorCode.SALES_LEAD_NOT_FOUND, noteOnDeleted.errorCode)
     }
 
     @Test
@@ -316,14 +497,14 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         val hanul = companyMember("hanul@class101.net", "주식회사 클래스101", "김하늘", businessNumber = "1234567890")
         val withdrawn = companyMember("doyoon@wadiz.com", "와디즈", "이도윤")
         jdbcTemplate.update("update users set status = 'WITHDRAWN' where id = ?", withdrawn)
-        val byEmail = service.createSalesLead(fields("클래스101", contact = "HANUL@class101.net"), SalesLeadStage.DISCOVERED)
-        val byNameAndCompany = service.createSalesLead(fields("(주)클래스101", name = "김하늘"), SalesLeadStage.DISCOVERED)
-        val byBusinessNumber = service.createSalesLead(fields("클래스일공일", businessNumber = "123-45-67890"), SalesLeadStage.DISCOVERED)
-        val none = service.createSalesLead(fields("와디즈", contact = "doyoon@wadiz.com"), SalesLeadStage.DISCOVERED)
+        val byEmail = create(fields("클래스101", email = "HANUL@class101.net"))
+        val byNameAndCompany = create(fields("(주)클래스101", name = "김하늘"), kind = SalesLeadKind.CUSTOMER)
+        val byBusinessNumber = create(fields("클래스일공일", businessNumber = "123-45-67890"))
+        val none = create(fields("와디즈", email = "doyoon@wadiz.com"))
 
         // when
         val statuses = service.getSalesLeads(SalesLeadManagementSearchCondition(), 0, 10).items.associate { it.id to it.memberStatus }
-        val counts = service.getMemberCandidateCounts()
+        val counts = service.getFilterCounts(SalesLeadManagementSearchCondition())
         val filtered = service.getSalesLeads(SalesLeadManagementSearchCondition(memberStatus = SalesLeadMemberStatus.CANDIDATE), 0, 10)
         val detail = service.getSalesLead(byEmail)
         val companyDetail = service.getSalesLead(byBusinessNumber)
@@ -338,7 +519,7 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
             ),
             statuses,
         )
-        assertEquals(AdminSalesLeadMemberCandidateCountResult(candidate = 2, companyCandidate = 1), counts)
+        assertEquals(2 to 1, counts.candidate to counts.companyCandidate)
         assertEquals(listOf(byNameAndCompany, byEmail), filtered.items.map { it.id })
         assertEquals(2, filtered.totalElements)
         assertEquals(listOf(hanul), detail.memberCandidates.map { it.member.userId })
@@ -351,11 +532,11 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
     }
 
     @Test
-    fun `회원을 연결하면 후보를 비우고, 끊으면 다시 후보가 되며, 후보 아님으로 두면 그 리드의 후보에서 빠진다`() {
+    fun `고객사 구분 행도 회원을 연결하면 후보를 비우고, 끊으면 다시 후보가 되며, 후보 아님으로 두면 후보에서 빠진다`() {
         // given
         val hanul = companyMember("hanul@class101.net", "주식회사 클래스101", "김하늘")
         val other = companyMember("ceo@another.com", "다른회사", "박대표")
-        val salesLeadId = service.createSalesLead(fields("클래스101", contact = "hanul@class101.net"), SalesLeadStage.DISCOVERED)
+        val salesLeadId = create(fields("클래스101", email = "hanul@class101.net"), kind = SalesLeadKind.CUSTOMER)
 
         // when & then
         service.linkMember(salesLeadId, other)
@@ -364,7 +545,7 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         assertEquals(SalesLeadMemberStatus.LINKED, linked.summary.memberStatus)
         assertEquals(hanul, linked.linkedMember?.userId)
         assertTrue(linked.memberCandidates.isEmpty())
-        assertEquals(AdminSalesLeadMemberCandidateCountResult(candidate = 0, companyCandidate = 0), service.getMemberCandidateCounts())
+        assertEquals(0, service.getFilterCounts(SalesLeadManagementSearchCondition()).candidate)
 
         service.unlinkMember(salesLeadId)
         service.unlinkMember(salesLeadId)
@@ -383,23 +564,54 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         assertEquals(UserErrorCode.USER_NOT_FOUND, missing.errorCode)
     }
 
+    private fun create(fields: SalesLeadFieldsDto, kind: SalesLeadKind = SalesLeadKind.LEAD, stageOptionId: Long? = null): Long =
+        service.createSalesLead(fields, kind, stageOptionId)
+
     private fun note(salesLeadId: Long, admin: Long, type: SalesTimelineNoteType, date: LocalDate?, content: String) =
-        noteService.createNote(
-            SalesTimelineNoteTargetType.SALES_LEAD,
-            salesLeadId,
-            admin,
-            AdminSalesTimelineNoteCommand(type, date, emptySet(), content),
-        )
+        noteService.createNote(salesLeadId, admin, AdminSalesTimelineNoteCommand(type, date, emptySet(), content))
 
     private fun invalidNote(salesLeadId: Long, admin: Long, type: SalesTimelineNoteType, date: LocalDate?, content: String?): String =
         assertThrows(InvalidRequestFieldException::class.java) {
-            noteService.createNote(
-                SalesTimelineNoteTargetType.SALES_LEAD,
-                salesLeadId,
-                admin,
-                AdminSalesTimelineNoteCommand(type, date, emptySet(), content),
-            )
+            noteService.createNote(salesLeadId, admin, AdminSalesTimelineNoteCommand(type, date, emptySet(), content))
         }.fieldName
+
+    /** 세일즈 옵션은 시작 값 SQL로 들어가므로 테스트도 SQL로 넣는다. 고정 첫 단계는 API로 만들 수 없다. */
+    private fun option(kind: String, name: String, sortOrder: Int, fixedFirst: Boolean = false, deleted: Boolean = false): Long {
+        jdbcTemplate.update(
+            "insert into sales_option (kind, name, sort_order, fixed_first, deleted_at, created_at, updated_at) " +
+                "values (?, ?, ?, ?, ${if (deleted) "current_timestamp" else "null"}, current_timestamp, current_timestamp)",
+            kind,
+            name,
+            sortOrder,
+            fixedFirst,
+        )
+        return checkNotNull(jdbcTemplate.queryForObject("select max(id) from sales_option", Long::class.java))
+    }
+
+    private fun contract(email: String, status: AdvertisementContractStatus, paymentAmount: Int? = null, title: String = "광고") {
+        val contractId = contractAppender.appendFromForm(
+            AdvertisementContractFormAppendDto(
+                userId = null,
+                promotionTarget = AdvertisementContractPromotionTarget.JOB,
+                companyName = "샘플기업",
+                recruitmentTitle = title,
+                recruitmentUrl = "https://example.com/recruit",
+                recruitmentDeadline = LocalDate.of(2026, 12, 31),
+                purpose = AdvertisementContractPurpose.FAST_APPLICANTS,
+                budgetAmount = null,
+                categories = emptySet(),
+                scheduleRequest = null,
+                advertisementRequest = null,
+                managerName = "담당자",
+                email = email,
+                phoneNumber = "010-1234-5678",
+                invoiceMethod = AdvertisementContractInvoiceMethod.TAX_INVOICE,
+                creativeMethod = AdvertisementContractCreativeMethod.REQUEST_PRODUCTION,
+            ),
+        )
+        if (status != AdvertisementContractStatus.REQUESTED) contractManager.changeStatus(contractReader.read(contractId), status)
+        if (paymentAmount != null) contractManager.changePaymentAmount(contractReader.read(contractId), paymentAmount)
+    }
 
     private fun adminMember(): Long {
         val userId = userAppender.append(UserAppendDto(letsCareerUserId = System.nanoTime(), joinedAt = JOINED_AT)).userId
@@ -424,23 +636,26 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
     private fun fields(
         companyName: String,
         contact: String? = null,
-        contactChannel: SalesLeadContactChannel? = null,
+        email: String? = null,
+        phone: String? = null,
         name: String = "담당자",
+        title: String? = null,
         businessNumber: String? = null,
         managerUserId: Long? = null,
-        memo: String? = null,
     ): SalesLeadFieldsDto = SalesLeadFieldsDto(
         companyName = companyName,
         name = name,
-        title = null,
-        contactChannel = contactChannel,
+        title = title,
+        contactChannel = null,
         contact = contact,
+        email = email,
+        phone = phone,
         source = null,
         category = null,
         websiteUrl = null,
         businessNumber = businessNumber,
         managerUserId = managerUserId,
-        memo = memo,
+        memo = null,
     )
 
     private companion object {
