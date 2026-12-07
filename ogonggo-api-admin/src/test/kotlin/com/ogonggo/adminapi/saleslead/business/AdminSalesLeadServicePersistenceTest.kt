@@ -586,11 +586,13 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
     @Test
     fun `가입은 연결 회원이나 법인 표기를 뺀 회사명이 같은 기업 회원으로 보고, 필터 칩과 목록 필터가 같은 기준이다`() {
         // given
-        companyMember("hanul@$domain", "주식회사 클래스101", "김하늘")
+        val hanulMember = companyMember("hanul@$domain", "주식회사 클래스101", "김하늘")
         val hanul = create(fields("클래스101", name = "김하늘", email = "hanul@$domain"), kind = SalesLeadKind.CUSTOMER)
+        service.linkMember(hanul, hanulMember)
+        contract(hanulMember, AdvertisementContractStatus.REQUESTED)
         val seojun = create(fields("클래스 101", name = "박서준"), kind = SalesLeadKind.CUSTOMER)
         val other = create(fields("코멘토", name = "백승아", email = "sa@$domain"))
-        contract("sa@$domain", AdvertisementContractStatus.REQUESTED)
+        contract(null, AdvertisementContractStatus.REQUESTED, email = "sa@$domain")
 
         // when
         val counts = service.getFilterCounts(SalesLeadManagementSearchCondition())
@@ -598,24 +600,26 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         val notJoined = service.getSalesLeads(SalesLeadManagementSearchCondition(joined = false), 0, 10)
         val withDeal = service.getSalesLeads(SalesLeadManagementSearchCondition(hasActiveDeal = true), 0, 10)
 
-        // then: 후보는 이메일(김하늘)과 같은 회사 이메일 도메인(백승아)으로 둘이다.
+        // then: 김하늘은 연결했고 후보는 같은 회사 이메일 도메인(백승아) 하나다. 백승아의 계약은 이메일만 같아 딜이 아니다.
         assertEquals(
-            AdminSalesLeadFilterCountResult(total = 3, joined = 2, notJoined = 1, activeDeal = 1, candidate = 2, companyCandidate = 0),
+            AdminSalesLeadFilterCountResult(total = 3, joined = 2, notJoined = 1, activeDeal = 1, candidate = 1, companyCandidate = 0),
             counts,
         )
         assertEquals(listOf(seojun, hanul), joined.items.map { it.id })
         assertEquals(2L, joined.totalElements)
         assertEquals(listOf(other), notJoined.items.map { it.id })
-        assertEquals(listOf(other), withDeal.items.map { it.id })
+        assertEquals(listOf(hanul), withDeal.items.map { it.id })
     }
 
     @Test
-    fun `리드라도 이메일이 계약 담당자와 같으면 상세에 계약·진행 중 딜·거래액이 보인다`() {
+    fun `리드라도 연결 회원이 신청한 계약은 상세에 계약·진행 중 딜·거래액으로 보이고, 이메일만 같은 계약은 보이지 않는다`() {
         // given
+        val yujinMember = companyMember("yujin@$domain", "리프마케팅", "최유진")
         val yujin = create(fields("리프마케팅", name = "최유진", email = "Yujin@$domain"))
-        contract("yujin@$domain", AdvertisementContractStatus.APPROVED, paymentAmount = 5_000_000, title = "승인된 광고")
-        contract("YUJIN@$domain", AdvertisementContractStatus.NEGOTIATING, title = "협의 중 광고")
-        contract("other@$domain", AdvertisementContractStatus.APPROVED, paymentAmount = 1_000_000, title = "남의 광고")
+        service.linkMember(yujin, yujinMember)
+        contract(yujinMember, AdvertisementContractStatus.APPROVED, paymentAmount = 5_000_000, title = "승인된 광고")
+        contract(yujinMember, AdvertisementContractStatus.NEGOTIATING, title = "협의 중 광고")
+        contract(null, AdvertisementContractStatus.APPROVED, paymentAmount = 1_000_000, title = "이메일만 같은 광고", email = "yujin@$domain")
 
         // when
         val detail = service.getSalesLead(yujin)
@@ -880,10 +884,17 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         return checkNotNull(jdbcTemplate.queryForObject("select max(id) from sales_option", Long::class.java))
     }
 
-    private fun contract(email: String, status: AdvertisementContractStatus, paymentAmount: Int? = null, title: String = "광고") {
+    /** 광고 신청 폼 계약. [userId]가 null이면 비회원 신청이다. */
+    private fun contract(
+        userId: Long?,
+        status: AdvertisementContractStatus,
+        paymentAmount: Int? = null,
+        title: String = "광고",
+        email: String = "manager@$domain",
+    ) {
         val contractId = contractAppender.appendFromForm(
             AdvertisementContractFormAppendDto(
-                userId = null,
+                userId = userId,
                 promotionTarget = AdvertisementContractPromotionTarget.JOB,
                 companyName = "샘플기업",
                 recruitmentTitle = title,

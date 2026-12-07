@@ -27,7 +27,7 @@ data class CreateAdminSalesLeadRequest(
     val name: String,
     @field:Size(max = 50)
     val title: String? = null,
-    @Schema(description = "이메일. 광고 계약의 담당자 이메일과 견줘 이 사람의 계약·딜·거래액을 셉니다.")
+    @Schema(description = "이메일. 오공고 회원 후보를 찾을 때 씁니다. 광고 계약은 이메일이 아니라 연결한 회원으로 붙습니다.")
     @field:Email
     @field:Size(max = 255)
     val email: String? = null,
@@ -91,7 +91,7 @@ data class ReplaceAdminSalesLeadRequest(
     val name: String? = null,
     @field:Size(max = 50)
     val title: String? = null,
-    @Schema(description = "이메일. 광고 계약의 담당자 이메일과 견줘 이 사람의 계약·딜·거래액을 셉니다.")
+    @Schema(description = "이메일. 오공고 회원 후보를 찾을 때 씁니다. 광고 계약은 이메일이 아니라 연결한 회원으로 붙습니다.")
     @field:Email
     @field:Size(max = 255)
     val email: String? = null,

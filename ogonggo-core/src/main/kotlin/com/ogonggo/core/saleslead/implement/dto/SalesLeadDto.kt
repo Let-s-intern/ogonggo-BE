@@ -63,7 +63,6 @@ data class SalesLeadImportDto(
 data class SalesLeadContractDto(
     val contractId: Long,
     val userId: Long?,
-    val email: String?,
     val status: AdvertisementContractStatus,
     /** 계약이 생긴 경로(광고 신청 폼·비즈니스 공고 등). */
     val source: AdvertisementContractSource,
@@ -76,20 +75,11 @@ data class SalesLeadContractDto(
 )
 
 /**
- * 광고 계약을 찾을 사람. 계약 담당자 이메일이 같거나 연결 회원이 신청한 계약이 그 사람의 계약이다.
- * [email]은 행의 이메일 칸([SalesLead.email]) 값이다. 연락처 칸은 넘기지 않는다.
- */
-data class SalesLeadContractOwnerDto(
-    val email: String?,
-    val linkedUserId: Long?,
-)
-
-/**
  * 리드·고객사 한 행과 조회할 때 센 값이다. 구분과 상관없이 같은 규칙으로 센다.
  *
  * - 가입 여부: 연결 회원이 탈퇴하지 않았거나, 정규화한 회사명이 같은 기업 회원(탈퇴 제외)이 있으면 가입이다.
  *   회원 연결 상태([SalesLeadMemberStatus])와는 뜻이 다르다.
- * - 계약: 이메일 칸이 같거나 연결 회원이 신청한 광고 계약 전부. 계약과 진행 중 딜은 등록 역순이다.
+ * - 계약: 연결 회원이 신청한 광고 계약 전부. 연결 회원이 없으면 비어 있다. 계약과 진행 중 딜은 등록 역순이다.
  * - 누적 거래액: 승인한 계약의 결제 금액 합.
  */
 data class SalesLeadOverviewDto(

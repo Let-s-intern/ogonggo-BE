@@ -12,8 +12,6 @@ import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
 import com.ogonggo.core.saleslead.domain.SalesLeadPersonIndex
 import com.ogonggo.core.saleslead.domain.SalesLeadPersonKey
 import com.ogonggo.core.saleslead.error.SalesLeadErrorCode
-import com.ogonggo.core.saleslead.implement.dto.SalesLeadContractDto
-import com.ogonggo.core.saleslead.implement.dto.SalesLeadContractOwnerDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFilterCountDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadMemberDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadOverviewDto
@@ -125,7 +123,7 @@ class SalesLeadReader internal constructor(
 
     /**
      * 넘긴 행마다 센 값을 넘긴 순서대로 준다. 기업 회원 전체·연결·광고 계약을 한 번씩 읽어 견준다.
-     * 계약은 행의 이메일 칸([SalesLead.email])과 연결 회원으로 찾는다.
+     * 계약은 연결 회원이 신청한 것만 찾는다([SalesLeadContractMatcher]).
      */
     fun readOverviews(salesLeads: List<SalesLead>): List<SalesLeadOverviewDto> {
         if (salesLeads.isEmpty()) return emptyList()
@@ -139,32 +137,6 @@ class SalesLeadReader internal constructor(
     /** 삭제되지 않은 행 전부를 같은 사람 규칙([SalesLeadPersonKey])으로 찾는 색인. 여럿 맞으면 가장 먼저 등록된 행을 찾는다. */
     fun readPersonIndex(): SalesLeadPersonIndex<SalesLead> =
         SalesLeadPersonIndex.of(readAllActive().sortedBy { checkNotNull(it.id) }, SalesLeadPersonKey::of)
-
-    /**
-     * 담당자 한 명의 광고 계약을 등록 역순으로 준다. 계약 담당자 이메일이 같거나 계약을 신청한 회원이 연결 회원인 계약이다.
-     * [email]은 행의 이메일 칸([SalesLead.email]) 값을 넘긴다. 연락처 칸은 보지 않는다.
-     * 구분(리드·고객사)과 상관없이 같은 규칙으로 본다. 이메일도 연결도 없으면 비어 있다.
-     */
-    fun readPersonContracts(email: String?, linkedUserId: Long?): List<SalesLeadContractDto> {
-        val normalizedEmail = email?.let(CompanyIdentity::normalizeEmail)
-        return salesLeadContractQueryRepository.findContracts(listOfNotNull(normalizedEmail), listOfNotNull(linkedUserId))
-            .filter { SalesLeadContractMatcher.isOwnContract(normalizedEmail, linkedUserId, it.email, it.userId) }
-    }
-
-    /**
-     * 여러 사람의 광고 계약을 한 번에 읽어 넘긴 순서대로 준다. 사람마다 [readPersonContracts]와 같은 규칙이다.
-     * 이메일은 행의 이메일 칸 값을 넘긴다.
-     */
-    fun readPeopleContracts(owners: List<SalesLeadContractOwnerDto>): List<List<SalesLeadContractDto>> {
-        val normalized = owners.map { SalesLeadContractOwnerDto(it.email?.let(CompanyIdentity::normalizeEmail), it.linkedUserId) }
-        val contracts = salesLeadContractQueryRepository.findContracts(
-            lowercaseEmails = normalized.mapNotNull { it.email }.distinct(),
-            userIds = normalized.mapNotNull { it.linkedUserId }.distinct(),
-        )
-        return normalized.map { owner ->
-            contracts.filter { SalesLeadContractMatcher.isOwnContract(owner.email, owner.linkedUserId, it.email, it.userId) }
-        }
-    }
 
     /** 칼럼 조건에 맞는 행 전부를 읽고 메모리에서 거르는 조건을 걸어 등록 역순으로 준다. */
     private fun readSearched(condition: SalesLeadManagementSearchCondition): List<SalesLead> {
@@ -194,16 +166,11 @@ class SalesLeadReader internal constructor(
             .filter { it.isNotEmpty() }
             .toSet()
         val linkedUserIds = salesLeadMemberReader.readLinkedUserIds(salesLeads.map { checkNotNull(it.id) })
-        val contracts = salesLeadContractQueryRepository.findContracts(
-            lowercaseEmails = salesLeads.mapNotNull { it.email?.let(CompanyIdentity::normalizeEmail) }.distinct(),
-            userIds = linkedUserIds.values.distinct(),
-        )
+        val contracts = salesLeadContractQueryRepository.findContracts(linkedUserIds.values.distinct())
 
         return salesLeads.map { salesLead ->
             val linkedMember = linkedUserIds[salesLead.id]?.let(membersById::get)
-            val own = contracts.filter {
-                SalesLeadContractMatcher.isOwnContract(salesLead.email, linkedMember?.userId, it.email, it.userId)
-            }
+            val own = contracts.filter { SalesLeadContractMatcher.isOwnContract(linkedMember?.userId, it.userId) }
             SalesLeadOverviewDto(
                 salesLead = salesLead,
                 joined = (linkedMember != null && linkedMember.status != UserStatus.WITHDRAWN) ||

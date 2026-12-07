@@ -1,13 +1,12 @@
 package com.ogonggo.core.saleslead.domain
 
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
-import com.ogonggo.core.companyname.domain.CompanyIdentity
 
 /**
- * 리드 담당자와 광고 계약이 같은 사람의 것인지 본다. 이메일 정리는 [CompanyIdentity]를 따른다.
+ * 리드·고객사 행과 광고 계약이 같은 사람의 것인지 본다.
  *
- * - 이 사람의 계약: 계약 담당자 이메일이 리드 [SalesLead.email]과 같거나 계약을 신청한 회원이 이 리드에 연결한 회원이다
- *   (사람 기준, 2026-12-01 결정). 비즈니스 공고 계약은 이메일 없이 회원만 있어서 둘째 조건이 필요하다.
+ * - 이 사람의 계약: 이 행에 연결한 오공고 회원이 신청한 계약(`advertisement_contract.user_id`)이다. 연결 회원이 없으면 계약도 없다.
+ *   계약 담당자 이메일만 같은 계약은 붙이지 않는다(2026-12-07, LC-3708. 그 전에는 이메일이 같아도 붙였다).
  * - 구분(리드·고객사)과 상관없이 모든 행에 같은 규칙을 쓴다(2026-12-07, LC-3705).
  */
 object SalesLeadContractMatcher {
@@ -16,10 +15,6 @@ object SalesLeadContractMatcher {
     val ACTIVE_DEAL_STATUSES: Set<AdvertisementContractStatus> =
         setOf(AdvertisementContractStatus.REQUESTED, AdvertisementContractStatus.NEGOTIATING)
 
-    fun isOwnContract(leadEmail: String?, linkedUserId: Long?, contractEmail: String?, contractUserId: Long?): Boolean {
-        val email = leadEmail?.let(CompanyIdentity::normalizeEmail)
-        val sameEmail = email != null && email == contractEmail?.let(CompanyIdentity::normalizeEmail)
-        val sameMember = linkedUserId != null && linkedUserId == contractUserId
-        return sameEmail || sameMember
-    }
+    fun isOwnContract(linkedUserId: Long?, contractUserId: Long?): Boolean =
+        linkedUserId != null && linkedUserId == contractUserId
 }
