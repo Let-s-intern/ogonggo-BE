@@ -120,6 +120,7 @@ class AdminOpenApiContractTest @Autowired constructor(
             "/paths/~1api~1v1~1admin~1sales-leads~1csv-import/post",
             "/paths/~1api~1v1~1admin~1sales-leads~1unlinked-company-members/get",
             "/paths/~1api~1v1~1admin~1sales-leads~1member-imports/post",
+            "/paths/~1api~1v1~1admin~1sales-leads~1deletions/post",
             "/paths/~1api~1v1~1admin~1sales-board~1cards/get",
             "/paths/~1api~1v1~1admin~1sales-board~1cards~1{salesLeadId}~1stage/patch",
             "/paths/~1api~1v1~1admin~1sales-board~1calendar/get",
@@ -178,7 +179,7 @@ class AdminOpenApiContractTest @Autowired constructor(
     }
 
     @Test
-    fun `리드에 없는 비즈니스 회원 목록은 쪽과 검색어를 받고 비슷한 리드 식별자를 준다`() {
+    fun `리드에 없는 비즈니스 회원 목록·옮기기와 여러 건 삭제의 작업 이름과 요청·응답을 명세한다`() {
         val document = openApiDocument()
 
         val list = document.at("/paths/~1api~1v1~1admin~1sales-leads~1unlinked-company-members/get")
@@ -189,6 +190,13 @@ class AdminOpenApiContractTest @Autowired constructor(
             item.fieldNames().asSequence().toSet().containsAll(
                 setOf("userId", "email", "organizationName", "managerName", "managerTitle", "managerPhone", "notificationEmail", "joinedAt", "similarSalesLeadId"),
             ),
+        )
+        val deletions = document.at("/paths/~1api~1v1~1admin~1sales-leads~1deletions/post")
+        assertEquals("deleteSalesLeads", deletions.at("/operationId").asText())
+        assertEquals(500, document.at("/components/schemas/AdminSalesLeadBulkDeleteRequest/properties/salesLeadIds/maxItems").asInt())
+        assertEquals(
+            setOf("deletedCount", "skippedCount"),
+            document.at("/components/schemas/AdminSalesLeadBulkDeleteResponse/properties").fieldNames().asSequence().toSet(),
         )
         val import = document.at("/paths/~1api~1v1~1admin~1sales-leads~1member-imports/post")
         assertEquals("importCompanyMembersAsSalesLeads", import.at("/operationId").asText())

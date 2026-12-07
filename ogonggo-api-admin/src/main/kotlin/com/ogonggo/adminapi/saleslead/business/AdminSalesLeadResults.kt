@@ -227,6 +227,13 @@ data class AdminSalesLeadStageCount(
     val count: Long,
 )
 
+/** 여러 건 삭제 결과. */
+data class AdminSalesLeadBulkDeleteResult(
+    val deletedCount: Int,
+    /** 없거나 이미 지운 식별자 수. */
+    val skippedCount: Int,
+)
+
 data class AdminSalesLeadCsvImportResult(
     val createdCount: Int,
     /** 같은 사람인 기존 행에 덮어쓴 파일 행 수. */

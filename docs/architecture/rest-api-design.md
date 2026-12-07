@@ -282,6 +282,7 @@ GET    /api/v1/admin/sales-leads/{salesLeadId}                     세일즈 상
 POST   /api/v1/admin/sales-leads                                   추가
 PUT    /api/v1/admin/sales-leads/{salesLeadId}                     수정(단계·구분 빼고)
 DELETE /api/v1/admin/sales-leads/{salesLeadId}                     삭제
+POST   /api/v1/admin/sales-leads/deletions                         여러 건 삭제
 PATCH  /api/v1/admin/sales-leads/{salesLeadId}/stage               단계 변경(상태변경 메모를 남김)
 PATCH  /api/v1/admin/sales-leads/{salesLeadId}/kind                구분 바꾸기(리드 ↔ 고객사, 기록 메모를 남김)
 POST   /api/v1/admin/sales-leads/{salesLeadId}/timeline-notes      타임라인 메모 추가
@@ -312,6 +313,7 @@ POST   /api/v1/admin/sales-leads/member-imports                    비즈니스 
 - 업로드 파일 크기는 관리자 API의 multipart 기본 한도(1MB)를 따르며 넘으면 400 `BAD_REQUEST`입니다. 2,000행을 넣기에 충분하다고 보았습니다.
 - 리드에 없는 비즈니스 회원(결정일: 2026-12-07, LC-3707 / 리뷰 상태: 팀 리뷰 필요). 리드 탭이 지우지 않은 행과 연결되지 않은 탈퇴하지 않은 기업 회원을 보고 골라 리드로 옮깁니다.
   - 목록 `GET .../unlinked-company-members`는 `page`(1부터)·`size`(최대 100)·`keyword`를 받습니다. 리드 화면이 쓰고 응답에 세일즈 값(비슷한 리드)이 섞여 기업 회원 목록(`/api/v1/admin/company-members`)에 조건을 더하지 않고 `sales-leads` 아래에 두었습니다.
+  - 여러 건 삭제 `POST .../deletions`(결정일: 2026-12-07, LC-3707)는 `{ "salesLeadIds": [3, 4] }`(1~500개, 양수)를 한 트랜잭션에서 한 건 삭제와 같은 소프트 삭제로 지우고 200과 `{ deletedCount, skippedCount }`를 돌려줍니다. DELETE 는 본문을 받지 않는 것이 관례라 여러 식별자를 받는 명령으로 POST 를 썼습니다. 없거나 이미 지운 식별자는 건너뛰고(한 건 삭제의 "이미 지운 행도 성공"과 같은 뜻), 같은 식별자는 한 번만 셉니다. 교착을 피하려고 식별자 순으로 잠급니다. 지운 행에 연결한 회원은 리드에 없는 회원으로 돌아갑니다.
   - 옮기기 `POST .../member-imports`는 `{ "userIds": [7, 8] }`(1~500개, 양수, 겹치면 한 번)를 한 트랜잭션에서 처리합니다. 회원과 연결되지 않은 행 중 같은 사람(CSV 가져오기와 같은 규칙)이 있으면 그 행에 잇고, 없으면 회원 값으로 리드를 만들어 잇습니다. 6절에서 보류한 일괄 생성 중 이 기능만 정했습니다. 노출 일괄 변경과 달리 없거나 탈퇴한 회원, 이미 연결된 회원, 기업명이 없는 회원은 거절하지 않고 건너뛰고 수를 돌려줍니다. 화면이 고른 회원 중 일부가 그 사이 연결돼도 나머지를 옮기게 하려는 것입니다. 여러 건을 만들지만 하나를 가리킬 식별자가 없어 201이 아니라 200입니다.
 
 ### 세일즈 타임라인 메모
@@ -759,7 +761,7 @@ POST /api/v1/admin/ec2-instances/{instance}/stop
 다음은 실제 기능과 클라이언트 요구가 생길 때 결정합니다.
 
 - PUT 기반 전체 교체
-- 일괄 생성·삭제와 노출 외 값의 일괄 수정. 관리자 콘솔 노출 일괄 변경([5절](#관리자-콘솔-노출-일괄-변경))과 영업 리드의 회원 옮기기([영업 리드](#영업-리드))만 정했습니다
+- 일괄 생성·삭제와 노출 외 값의 일괄 수정. 관리자 콘솔 노출 일괄 변경([5절](#관리자-콘솔-노출-일괄-변경))과 영업 리드의 회원 옮기기·여러 건 삭제([영업 리드](#영업-리드))만 정했습니다
 - 요청 본문을 사용하는 복잡한 검색
 - 멱등 키의 헤더명, 저장소와 만료 시간
 - 생성 응답의 `Location` 헤더

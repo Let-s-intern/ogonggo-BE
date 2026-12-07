@@ -345,6 +345,43 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
     }
 
     @Test
+    fun `여러 건 삭제는 한 건 삭제와 같게 지우고 연결 회원은 지운 행에만 남으며, 없거나 이미 지운 id와 겹친 id는 건너뛴다`() {
+        // given
+        val single = create(fields("클래스101", name = "김하늘"))
+        val bulk = create(fields("와디즈", name = "이도윤"))
+        val kept = create(fields("리프마케팅", name = "최유진"))
+        val alreadyDeleted = create(fields("셀리맥스", name = "한지우"))
+        val hanul = companyMember("hr@class101.net", "클래스101", "김하늘")
+        val doyoon = companyMember("doyoon@wadiz.com", "와디즈", "이도윤")
+        service.linkMember(single, hanul)
+        service.linkMember(bulk, doyoon)
+        service.deleteSalesLead(alreadyDeleted)
+
+        // when
+        service.deleteSalesLead(single)
+        val result = service.deleteSalesLeads(listOf(bulk, bulk, 999_999L, alreadyDeleted))
+
+        // then
+        assertEquals(AdminSalesLeadBulkDeleteResult(deletedCount = 1, skippedCount = 2), result)
+        assertEquals(listOf(kept), service.getSalesLeads(SalesLeadManagementSearchCondition(), 0, 10).items.map { it.id })
+        listOf(single, bulk).forEach { salesLeadId ->
+            val notFound = assertThrows(EntityNotFoundException::class.java) { service.getSalesLead(salesLeadId) }
+            assertEquals(SalesLeadErrorCode.SALES_LEAD_NOT_FOUND, notFound.errorCode)
+        }
+        assertEquals(listOf(1, 1), listOf(single, bulk).map(::linkCount))
+        assertEquals(
+            0,
+            jdbcTemplate.queryForObject(
+                "select count(*) from sales_lead_member_link k join sales_lead l on l.id = k.sales_lead_id " +
+                    "where k.user_id in (?, ?) and k.status = 'LINKED' and l.deleted_at is null",
+                Int::class.java,
+                hanul,
+                doyoon,
+            ),
+        )
+    }
+
+    @Test
     fun `메모 채널에 없는 id·지운 id·다른 종류 id를 넣거나 바꾸면 고를 수 없는 옵션이다`() {
         // given
         val admin = adminMember()
@@ -867,6 +904,9 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         if (status != AdvertisementContractStatus.REQUESTED) contractManager.changeStatus(contractReader.read(contractId), status)
         if (paymentAmount != null) contractManager.changePaymentAmount(contractReader.read(contractId), paymentAmount)
     }
+
+    private fun linkCount(salesLeadId: Long): Int =
+        checkNotNull(jdbcTemplate.queryForObject("select count(*) from sales_lead_member_link where sales_lead_id = ?", Int::class.java, salesLeadId))
 
     private fun adminMember(): Long {
         val userId = userAppender.append(UserAppendDto(letsCareerUserId = System.nanoTime(), joinedAt = JOINED_AT)).userId

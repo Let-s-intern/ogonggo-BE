@@ -5,11 +5,13 @@ import com.ogonggo.adminapi.response.ErrorResponse
 import com.ogonggo.adminapi.response.PageResponse
 import com.ogonggo.adminapi.response.SuccessResponse
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadCsvDuplicatePolicy
+import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadBulkDeleteRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadKindRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadMemberRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadStageRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.CreateAdminSalesLeadRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.ReplaceAdminSalesLeadRequest
+import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadBulkDeleteResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadCsvImportResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadDetailResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadFilterCountResponse
@@ -215,6 +217,30 @@ interface AdminSalesLeadApi {
     fun deleteSalesLead(
         @Positive salesLeadId: Long,
     ): ResponseEntity<SuccessResponse<Unit>>
+
+    @Operation(
+        operationId = "deleteSalesLeads",
+        summary = "리드·고객사 여러 건 삭제",
+        description = """
+            고른 행을 한 트랜잭션에서 한 건 삭제와 같은 방식(소프트 삭제)으로 지웁니다. 지운 행에 연결한 오공고 회원은 리드에 없는 회원으로 돌아가고,
+            타임라인 메모와 추가 연락수단은 따로 지우지 않지만 행이 목록에서 사라져 보이지 않습니다.
+            없거나 이미 지운 식별자는 거절하지 않고 건너뛰어 skippedCount에 셉니다. 같은 식별자는 한 번만 셉니다.
+            지운 건수만 돌려주므로 목록은 다시 조회합니다.
+        """,
+    )
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "200", description = "삭제 성공", useReturnTypeSchema = true),
+            ApiResponse(
+                responseCode = "400",
+                description = "BAD_REQUEST: salesLeadIds가 비었거나 500개를 넘었거나 양수가 아닌 값이 있습니다.",
+                content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+            ),
+        ],
+    )
+    fun deleteSalesLeads(
+        @Valid request: AdminSalesLeadBulkDeleteRequest,
+    ): ResponseEntity<SuccessResponse<AdminSalesLeadBulkDeleteResponse>>
 
     @Operation(
         operationId = "changeSalesLeadStage",

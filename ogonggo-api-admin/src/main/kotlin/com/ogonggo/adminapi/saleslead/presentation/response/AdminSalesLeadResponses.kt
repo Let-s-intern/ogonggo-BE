@@ -1,5 +1,6 @@
 package com.ogonggo.adminapi.saleslead.presentation.response
 
+import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadBulkDeleteResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadColleagueResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadContactResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadContractResult
@@ -299,6 +300,18 @@ data class AdminSalesLeadStageCountItemResponse(
     companion object {
         internal fun from(result: AdminSalesLeadStageCount): AdminSalesLeadStageCountItemResponse =
             AdminSalesLeadStageCountItemResponse(stageOptionId = result.stageOptionId, name = result.name, count = result.count)
+    }
+}
+
+data class AdminSalesLeadBulkDeleteResponse(
+    @Schema(description = "지운 행 수")
+    val deletedCount: Int,
+    @Schema(description = "없거나 이미 지운 식별자 수. 같은 식별자가 여러 번 와도 한 번만 셉니다.")
+    val skippedCount: Int,
+) {
+    companion object {
+        internal fun from(result: AdminSalesLeadBulkDeleteResult) =
+            AdminSalesLeadBulkDeleteResponse(deletedCount = result.deletedCount, skippedCount = result.skippedCount)
     }
 }
 

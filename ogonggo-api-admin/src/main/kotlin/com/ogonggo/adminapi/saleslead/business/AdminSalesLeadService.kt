@@ -233,6 +233,20 @@ class AdminSalesLeadService(
     }
 
     /**
+     * 여러 행을 한 트랜잭션에서 한 건 삭제([deleteSalesLead])와 같은 방식으로 지운다(2026-12-07, LC-3707).
+     * 없거나 이미 지운 식별자는 건너뛰고 수를 돌려준다. 같은 식별자가 여러 번 와도 한 번만 센다.
+     */
+    @Transactional
+    fun deleteSalesLeads(salesLeadIds: List<Long>): AdminSalesLeadBulkDeleteResult {
+        val ids = salesLeadIds.distinct()
+        val now = LocalDateTime.now(clock)
+        val deleted = salesLeadReader.readAllForDelete(ids)
+            .filter { it.deletedAt == null }
+            .onEach { salesLeadManager.delete(it, now) }
+        return AdminSalesLeadBulkDeleteResult(deletedCount = deleted.size, skippedCount = ids.size - deleted.size)
+    }
+
+    /**
      * CSV를 읽어 리드·고객사를 한꺼번에 넣는다. 한 행이라도 잘못되면 아무것도 넣지 않고 모든 문제를 `[file]` 400으로 알린다.
      * 단계·첫 연락 수단·카테고리·추가 연락수단 열은 그 종류의 지우지 않은 옵션 이름으로 찾는다. 한 행에 추가 연락수단은 한 줄이다.
      * 행의 컨택 기록은 기록 메모로, 다음 액션은 예정 메모로 넣는다. 작성자는 올린 관리자다.

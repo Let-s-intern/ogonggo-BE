@@ -1,5 +1,6 @@
 package com.ogonggo.adminapi.saleslead.presentation.request
 
+import com.ogonggo.adminapi.error.InvalidRequestFieldException
 import com.ogonggo.core.saleslead.domain.SalesLeadContact
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadContactDto
@@ -148,6 +149,21 @@ data class AdminSalesLeadContactRequest(
 ) {
     fun toDto(): SalesLeadContactDto =
         SalesLeadContactDto(checkNotNull(channelOptionId) { "검증을 거친 추가 연락수단 옵션 식별자가 없습니다." }, value.trim())
+}
+
+/** 한 번에 지울 수 있는 행 수. 회원 옮기기와 같게 두었다. 목록 여러 쪽을 골라도 넉넉하고 한 트랜잭션의 잠금이 길어지지 않을 만큼이다. */
+private const val MAX_BULK_DELETE_SALES_LEAD_IDS = 500
+
+/** 여러 건 삭제. 같은 식별자가 여러 번 와도 한 번만 지운다. */
+data class AdminSalesLeadBulkDeleteRequest(
+    @Schema(description = "지울 리드·고객사 식별자(sales_lead.id). 1~500개")
+    @field:Size(min = 1, max = MAX_BULK_DELETE_SALES_LEAD_IDS)
+    val salesLeadIds: List<Long?>,
+) {
+    /** 배열 요소의 제약은 Bean Validation으로 선언할 수 없어 여기서 확인한다. */
+    fun toSalesLeadIds(): List<Long> = salesLeadIds.map { id ->
+        id?.takeIf { it > 0 } ?: throw InvalidRequestFieldException("salesLeadIds", "리드 식별자는 양수여야 합니다.")
+    }
 }
 
 /** 단계 변경. 바뀐 단계 옵션과 함께 상태변경 메모에 남길 한 줄을 받는다. */

@@ -5,6 +5,7 @@ import com.ogonggo.adminapi.auth.presentation.AdminAuthenticationFilter.Companio
 import com.ogonggo.adminapi.config.AdminSecurityConfiguration
 import com.ogonggo.adminapi.error.AdminApiExceptionHandler
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
+import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadBulkDeleteResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadContactResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadCsvDuplicatePolicy
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadCsvImportResult
@@ -211,6 +212,30 @@ class AdminSalesLeadControllerTest @Autowired constructor(
             .andExpect(jsonPath("$.data.additionalContacts[0].channel.name").value("링크드인"))
             .andExpect(jsonPath("$.data.additionalContacts[0].value").value("hanul"))
         assertEquals(listOf(listOf(SalesLeadContactDto(32L, "kakao"), SalesLeadContactDto(31L, "hanul"))), received)
+    }
+
+    @Test
+    fun `여러 건 삭제는 식별자 목록을 넘기고 건수를 돌려주며 1개 이상 500개 이하의 양수여야 한다`() {
+        // given
+        Mockito.`when`(adminSalesLeadService.deleteSalesLeads(listOf(3L, 4L, 3L))).thenReturn(AdminSalesLeadBulkDeleteResult(1, 2))
+        val invalid = listOf(
+            """{"salesLeadIds": []}""",
+            """{"salesLeadIds": [${(1..501).joinToString(",")}]}""",
+            """{"salesLeadIds": [3, -1]}""",
+            """{"salesLeadIds": [3, null]}""",
+        )
+
+        // when & then
+        mockMvc.perform(admin(post("$PATH/deletions").contentType(MediaType.APPLICATION_JSON).content("""{"salesLeadIds": [3, 4, 3]}""")))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.deletedCount").value(1))
+            .andExpect(jsonPath("$.data.skippedCount").value(2))
+        invalid.forEach { body ->
+            mockMvc.perform(admin(post("$PATH/deletions").contentType(MediaType.APPLICATION_JSON).content(body)))
+                .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+        }
+        Mockito.verify(adminSalesLeadService).deleteSalesLeads(listOf(3L, 4L, 3L))
     }
 
     @Test

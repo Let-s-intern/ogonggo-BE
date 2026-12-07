@@ -55,6 +55,13 @@ class SalesLeadReader internal constructor(
         salesLeadRepository.findIncludingDeletedByIdForUpdate(salesLeadId)
             ?: throw EntityNotFoundException(SalesLeadErrorCode.SALES_LEAD_NOT_FOUND)
 
+    /**
+     * 여러 건 삭제용. 넘긴 행을 식별자 순으로 잠가 찾는다. 이미 삭제한 행도 찾고, 처음부터 없던 식별자는 빠진다.
+     * 여러 요청이 같은 행을 잠글 때 교착되지 않게 식별자 순으로 잠근다.
+     */
+    fun readAllForDelete(salesLeadIds: Collection<Long>): List<SalesLead> =
+        salesLeadIds.distinct().sorted().mapNotNull(salesLeadRepository::findIncludingDeletedByIdForUpdate)
+
     /** 삭제되지 않은 행(리드·고객사) 전부를 등록 역순으로 준다. 세일즈 보드가 쪽을 나누지 않고 쓴다. */
     fun readAllActive(): List<SalesLead> = salesLeadRepository.findAllByDeletedAtIsNullOrderByIdDesc()
 

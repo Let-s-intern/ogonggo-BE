@@ -5,11 +5,13 @@ import com.ogonggo.adminapi.response.PageResponse
 import com.ogonggo.adminapi.response.SuccessResponse
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadCsvDuplicatePolicy
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadService
+import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadBulkDeleteRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadKindRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadMemberRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadStageRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.CreateAdminSalesLeadRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.ReplaceAdminSalesLeadRequest
+import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadBulkDeleteResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadCsvImportResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadDetailResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadFilterCountResponse
@@ -157,6 +159,13 @@ class AdminSalesLeadController(
         adminSalesLeadService.deleteSalesLead(salesLeadId)
         return SuccessResponse.ok()
     }
+
+    /** 삭제는 하나를 가리킬 경로가 없는 여러 건 명령이라 POST로 받고 200으로 건수를 돌려준다. */
+    @PostMapping("/deletions")
+    override fun deleteSalesLeads(
+        @RequestBody request: AdminSalesLeadBulkDeleteRequest,
+    ): ResponseEntity<SuccessResponse<AdminSalesLeadBulkDeleteResponse>> =
+        SuccessResponse.ok(AdminSalesLeadBulkDeleteResponse.from(adminSalesLeadService.deleteSalesLeads(request.toSalesLeadIds())))
 
     /** 단계 변경이 커밋된 뒤의 행을 다시 읽어 응답한다. */
     @PatchMapping("/{salesLeadId}/stage")
