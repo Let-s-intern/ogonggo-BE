@@ -4,6 +4,7 @@ import com.ogonggo.adminapi.auth.business.AdminAuthService
 import com.ogonggo.adminapi.auth.presentation.AdminAuthenticationFilter.Companion.ADMIN_AUTHORITY
 import com.ogonggo.adminapi.config.AdminSecurityConfiguration
 import com.ogonggo.adminapi.error.AdminApiExceptionHandler
+import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadMemberImportResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadMemberImportService
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadUnlinkedMemberPageResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadUnlinkedMemberResult
@@ -14,12 +15,14 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
 import org.springframework.boot.test.mock.mockito.MockBean
 import org.springframework.context.annotation.Import
+import org.springframework.http.MediaType
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.authority.SimpleGrantedAuthority
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
@@ -62,6 +65,38 @@ class AdminSalesLeadMemberImportControllerTest @Autowired constructor(
         mockMvc.perform(admin(get("$PATH/unlinked-company-members").param("size", "101")))
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+        Mockito.verifyNoInteractions(service)
+    }
+
+    @Test
+    fun `회원을 리드로 옮기기는 겹친 식별자를 한 번만 넘기고 건수를 돌려준다`() {
+        // given
+        Mockito.`when`(service.importMembers(listOf(7L, 8L))).thenReturn(AdminSalesLeadMemberImportResult(1, 1, 0))
+
+        // when & then
+        mockMvc.perform(admin(post("$PATH/member-imports").contentType(MediaType.APPLICATION_JSON).content("""{"userIds": [7, 8, 7]}""")))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.createdCount").value(1))
+            .andExpect(jsonPath("$.data.linkedCount").value(1))
+            .andExpect(jsonPath("$.data.skippedCount").value(0))
+    }
+
+    @Test
+    fun `회원을 리드로 옮기기는 1명 이상 500명 이하의 양수 식별자여야 한다`() {
+        // given
+        val bodies = listOf(
+            """{"userIds": []}""",
+            """{"userIds": [${(1..501).joinToString(",")}]}""",
+            """{"userIds": [7, 0]}""",
+            """{"userIds": [7, null]}""",
+        )
+
+        // when & then
+        bodies.forEach { body ->
+            mockMvc.perform(admin(post("$PATH/member-imports").contentType(MediaType.APPLICATION_JSON).content(body)))
+                .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+        }
         Mockito.verifyNoInteractions(service)
     }
 

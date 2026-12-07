@@ -119,6 +119,7 @@ class AdminOpenApiContractTest @Autowired constructor(
             "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1timeline-notes~1{noteId}/delete",
             "/paths/~1api~1v1~1admin~1sales-leads~1csv-import/post",
             "/paths/~1api~1v1~1admin~1sales-leads~1unlinked-company-members/get",
+            "/paths/~1api~1v1~1admin~1sales-leads~1member-imports/post",
             "/paths/~1api~1v1~1admin~1sales-board~1cards/get",
             "/paths/~1api~1v1~1admin~1sales-board~1cards~1{salesLeadId}~1stage/patch",
             "/paths/~1api~1v1~1admin~1sales-board~1calendar/get",
@@ -188,6 +189,13 @@ class AdminOpenApiContractTest @Autowired constructor(
             item.fieldNames().asSequence().toSet().containsAll(
                 setOf("userId", "email", "organizationName", "managerName", "managerTitle", "managerPhone", "notificationEmail", "joinedAt", "similarSalesLeadId"),
             ),
+        )
+        val import = document.at("/paths/~1api~1v1~1admin~1sales-leads~1member-imports/post")
+        assertEquals("importCompanyMembersAsSalesLeads", import.at("/operationId").asText())
+        assertEquals(500, document.at("/components/schemas/AdminSalesLeadMemberImportRequest/properties/userIds/maxItems").asInt())
+        assertEquals(
+            setOf("createdCount", "linkedCount", "skippedCount"),
+            document.at("/components/schemas/AdminSalesLeadMemberImportResponse/properties").fieldNames().asSequence().toSet(),
         )
     }
 

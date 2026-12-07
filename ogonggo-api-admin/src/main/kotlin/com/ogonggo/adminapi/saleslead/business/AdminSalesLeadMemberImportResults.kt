@@ -35,6 +35,16 @@ data class AdminSalesLeadUnlinkedMemberResult(
     }
 }
 
+/** 회원을 리드로 옮긴 결과. */
+data class AdminSalesLeadMemberImportResult(
+    /** 새 리드를 만들고 연결한 회원 수. */
+    val createdCount: Int,
+    /** 비슷한 기존 행에 연결만 한 회원 수. */
+    val linkedCount: Int,
+    /** 이미 연결됐거나, 없거나 탈퇴했거나, 기업명이 없어 건너뛴 회원 수. */
+    val skippedCount: Int,
+)
+
 data class AdminSalesLeadUnlinkedMemberPageResult(
     val items: List<AdminSalesLeadUnlinkedMemberResult>,
     val page: Int,

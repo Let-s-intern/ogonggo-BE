@@ -1,6 +1,7 @@
 package com.ogonggo.adminapi.saleslead.business
 
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
+import com.ogonggo.core.saleslead.domain.SalesLeadManagementSearchCondition
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
 import com.ogonggo.core.user.domain.CompanyBusinessNumberType
 import com.ogonggo.core.user.implement.CompanyProfileAppender
@@ -96,6 +97,44 @@ class AdminSalesLeadMemberImportServicePersistenceTest @Autowired constructor(
         assertEquals(3L to 2, secondPage.totalElements to secondPage.totalPages)
     }
 
+    @Test
+    fun `회원을 리드로 옮기면 비슷한 행에는 연결만 하고 없으면 회원 값으로 리드를 만들어 연결하며 연결된·없는·탈퇴 회원은 건너뛴다`() {
+        // given
+        val similar = companyMember("yujin@leaf.kr", "(주)리프마케팅", "최유진", joinedDay = 1)
+        val fresh = companyMember(
+            "login@class101.net",
+            "클래스101",
+            "김하늘",
+            joinedDay = 2,
+            notificationEmail = "hr@class101.net",
+            managerTitle = "팀장",
+            managerPhone = "010-1234-5678",
+            homepageUrl = "https://class101.net",
+        )
+        val alreadyLinked = companyMember("doyoon@wadiz.com", "와디즈", "이도윤", joinedDay = 3)
+        val withdrawn = companyMember("jiwoo@sellymax.com", "셀리맥스", "한지우", joinedDay = 4)
+        jdbcTemplate.update("update users set status = 'WITHDRAWN' where id = ?", withdrawn)
+        val leaf = create("리프마케팅", "최유진")
+        salesLeadService.linkMember(create("와디즈", "이도윤"), alreadyLinked)
+
+        // when
+        val result = service.importMembers(listOf(similar, fresh, alreadyLinked, withdrawn, 999_999L))
+
+        // then
+        assertEquals(AdminSalesLeadMemberImportResult(createdCount = 1, linkedCount = 1, skippedCount = 3), result)
+        assertEquals(similar, salesLeadService.getSalesLead(leaf).linkedMember?.userId)
+        val created = salesLeadService.getSalesLeads(SalesLeadManagementSearchCondition(keyword = "클래스101"), 0, 10).items.single()
+        assertEquals(
+            listOf("클래스101", "김하늘", "팀장", "hr@class101.net", "010-1234-5678", "https://class101.net", "1234567890"),
+            created.let { listOf(it.companyName, it.name, it.title, it.email, it.phone, it.websiteUrl, it.businessNumber) },
+        )
+        assertEquals(SalesLeadKind.LEAD to "시작 전", created.kind to created.stage.name)
+        assertEquals(null to null, created.source to created.category)
+        assertEquals(fresh, salesLeadService.getSalesLead(created.id).linkedMember?.userId)
+        assertEquals(3L, salesLeadService.getSalesLeads(SalesLeadManagementSearchCondition(), 0, 10).totalElements)
+        assertEquals(emptyList<Long>(), service.getUnlinkedMembers(null, 0, 10).items.map { it.userId })
+    }
+
     private fun create(companyName: String, name: String, email: String? = null): Long = salesLeadService.createSalesLead(
         SalesLeadFieldsDto(
             companyName = companyName,
@@ -120,6 +159,9 @@ class AdminSalesLeadMemberImportServicePersistenceTest @Autowired constructor(
         managerName: String,
         joinedDay: Int,
         notificationEmail: String? = null,
+        managerTitle: String? = null,
+        managerPhone: String? = null,
+        homepageUrl: String? = null,
     ): Long {
         val userId = userAppender.appendCompany(CompanyAccountAppendDto(email, "encoded", JOINED_AT.plusDays(joinedDay.toLong()))).userId
         companyProfileAppender.append(
@@ -129,6 +171,9 @@ class AdminSalesLeadMemberImportServicePersistenceTest @Autowired constructor(
                 managerName = managerName,
                 businessNumberType = CompanyBusinessNumberType.BUSINESS_REGISTRATION,
                 businessNumber = "1234567890",
+                managerTitle = managerTitle,
+                managerPhone = managerPhone,
+                homepageUrl = homepageUrl,
             ),
         )
         notificationEmail?.let { jdbcTemplate.update("update company_profiles set notification_email = ? where user_id = ?", it, userId) }

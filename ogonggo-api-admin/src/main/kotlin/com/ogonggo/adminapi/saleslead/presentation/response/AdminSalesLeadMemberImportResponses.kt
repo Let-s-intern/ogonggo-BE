@@ -1,5 +1,6 @@
 package com.ogonggo.adminapi.saleslead.presentation.response
 
+import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadMemberImportResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadUnlinkedMemberResult
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.LocalDateTime
@@ -39,6 +40,23 @@ data class AdminSalesLeadUnlinkedMemberResponse(
             businessNumber = result.businessNumber,
             joinedAt = result.joinedAt,
             similarSalesLeadId = result.similarSalesLeadId,
+        )
+    }
+}
+
+data class AdminSalesLeadMemberImportResponse(
+    @Schema(description = "새 리드를 만들고 연결한 회원 수")
+    val createdCount: Int,
+    @Schema(description = "비슷한 기존 리드·고객사 행에 연결만 한 회원 수")
+    val linkedCount: Int,
+    @Schema(description = "이미 연결됐거나, 없거나 탈퇴했거나, 기업명이 없어 건너뛴 회원 수")
+    val skippedCount: Int,
+) {
+    companion object {
+        internal fun from(result: AdminSalesLeadMemberImportResult) = AdminSalesLeadMemberImportResponse(
+            createdCount = result.createdCount,
+            linkedCount = result.linkedCount,
+            skippedCount = result.skippedCount,
         )
     }
 }
