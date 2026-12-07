@@ -288,6 +288,27 @@ class AdminOpenApiContractTest @Autowired constructor(
     }
 
     @Test
+    fun `리드 계약 응답은 경로·게시 기간·상품 수를 보드 카드 계약과 같은 이름으로 싣는다`() {
+        val schemas = openApiDocument().at("/components/schemas")
+        fun properties(schema: String) = schemas.at("/$schema/properties").fieldNames().asSequence().toSet()
+        val shared = setOf("source", "startDate", "endDate", "productCount")
+
+        assertEquals(
+            setOf("contractId", "recruitmentTitle", "status", "budgetAmount", "paymentAmount", "registeredAt") + shared,
+            properties("AdminSalesLeadContractResponse"),
+        )
+        assertTrue(properties("AdminSalesBoardContractResponse").containsAll(shared))
+        assertEquals(
+            listOf("APPLICATION_FORM", "COMPANY_POSTING"),
+            schemas.at("/AdminSalesLeadContractResponse/properties/source/enum").map { it.asText() },
+        )
+        assertEquals("date", schemas.at("/AdminSalesLeadContractResponse/properties/startDate/format").asText())
+        assertEquals("date", schemas.at("/AdminSalesLeadContractResponse/properties/endDate/format").asText())
+        assertEquals("integer", schemas.at("/AdminSalesLeadContractResponse/properties/productCount/type").asText())
+        assertTrue("productCount" in schemas.at("/AdminSalesLeadContractResponse/required").map { it.asText() })
+    }
+
+    @Test
     fun `AI 서버 내부 API는 내부 API 키 인증을 요구한다`() {
         val document = openApiDocument()
 

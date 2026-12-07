@@ -15,6 +15,7 @@ import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.advertisementcontract.implement.AdvertisementContractAppender
 import com.ogonggo.core.advertisementcontract.implement.AdvertisementContractManager
 import com.ogonggo.core.advertisementcontract.implement.AdvertisementContractReader
+import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractCompanyPostingAppendDto
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractFormAppendDto
 import com.ogonggo.core.advertisementproduct.domain.AdvertisementProductCategory
 import com.ogonggo.core.advertisementproduct.implement.AdvertisementProductAppender
@@ -30,6 +31,7 @@ import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
 import com.ogonggo.core.user.domain.UserRole
 import com.ogonggo.core.user.implement.UserAppender
 import com.ogonggo.core.user.implement.UserManager
+import com.ogonggo.core.user.implement.dto.CompanyAccountAppendDto
 import com.ogonggo.core.user.implement.dto.UserAppendDto
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -69,7 +71,7 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
     private val clock: Clock,
 ) {
 
-    /** 광고 계약은 지우지 않으므로 테스트마다 이메일 도메인을 나눠 다른 테스트의 계약을 보지 않는다. */
+    /** 회원은 지우지 않으므로 테스트마다 이메일 도메인을 나눠 회원 이메일이 겹치지 않게 한다. */
     private val domain = "b${System.nanoTime()}.kr"
 
     private val today: LocalDate get() = LocalDate.now(clock)
@@ -108,9 +110,13 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
         )
         val yujin = salesLeadService.createSalesLead(fields("리프마케팅", "최유진"), SalesLeadKind.CUSTOMER, null)
         salesLeadService.changeStage(yujin, admin, meeting, null)
-        contract("doyoon@$domain", AdvertisementContractStatus.NEGOTIATING, budgetAmount = 1_000_000)
-        val hanulContract = contract("hanul@$domain", AdvertisementContractStatus.APPROVED, paymentAmount = 5_000_000, title = "중랑 광고")
-        contract("hanul@$domain", AdvertisementContractStatus.REJECTED, paymentAmount = 9_000_000)
+        val doyoonMember = companyMember("doyoon@$domain")
+        val hanulMember = companyMember("hanul@$domain")
+        salesLeadService.linkMember(lead, doyoonMember)
+        salesLeadService.linkMember(hanul, hanulMember)
+        contract(doyoonMember, AdvertisementContractStatus.NEGOTIATING, budgetAmount = 1_000_000)
+        val hanulContract = contract(hanulMember, AdvertisementContractStatus.APPROVED, paymentAmount = 5_000_000, title = "중랑 광고")
+        contract(hanulMember, AdvertisementContractStatus.REJECTED, paymentAmount = 9_000_000)
         addProduct(hanulContract, today.minusDays(10), today.minusDays(1))
         addProduct(hanulContract, today, today.plusDays(20))
         note(hanul, admin, SalesTimelineNoteType.RECORD, today.minusDays(3), "첫 통화")
@@ -266,11 +272,13 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
         note(hanul, admin, SalesTimelineNoteType.SCHEDULED, today.plusDays(30), "기간 밖")
         note(hanul, admin, SalesTimelineNoteType.RECORD, today.minusDays(2), "기록은 빠짐")
         salesLeadService.changeStage(hanul, admin, meeting, null)
-        val contractId = contract("hanul@$domain", AdvertisementContractStatus.APPROVED, title = "중랑 광고")
+        val hanulMember = companyMember("hanul@$domain")
+        salesLeadService.linkMember(hanul, hanulMember)
+        val contractId = contract(hanulMember, AdvertisementContractStatus.APPROVED, title = "중랑 광고")
         addProduct(contractId, today.minusDays(30), today.minusDays(8))
         addProduct(contractId, today.minusDays(10), today.minusDays(7))
         addProduct(contractId, today.plusDays(7), today.plusDays(40))
-        val rejected = contract("hanul@$domain", AdvertisementContractStatus.REJECTED)
+        val rejected = contract(hanulMember, AdvertisementContractStatus.REJECTED)
         addProduct(rejected, today, today.plusDays(1))
 
         // when
@@ -290,6 +298,33 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
         assertTrue(calendar.advertisementPeriods.all { it.recruitmentTitle == "중랑 광고" && it.card == ref })
         assertFalse(service.getCalendar(from, to, AdminSalesBoardSearchCondition(keyword = "없는회사")).notes.isNotEmpty())
         assertTrue(service.getCalendar(from, to, AdminSalesBoardSearchCondition(kind = SalesLeadKind.LEAD)).notes.isEmpty())
+    }
+
+    @Test
+    fun `카드의 대표 계약과 칸 금액은 유료 광고 신청만 보고, 캘린더 광고 기간은 채용공고 등록 계약도 싣는다`() {
+        // given
+        val postingMember = companyMember("seoyeon@$domain")
+        val postingOnly = salesLeadService.createSalesLead(fields("뤼튼", "한서연"), SalesLeadKind.CUSTOMER, meeting)
+        salesLeadService.linkMember(postingOnly, postingMember)
+        val posting = postingContract(postingMember, "등록한 공고")
+        addProduct(posting, today, today.plusDays(10))
+        val paidMember = companyMember("jiho@$domain")
+        val paid = salesLeadService.createSalesLead(fields("스파르타", "오지호"), SalesLeadKind.CUSTOMER, meeting)
+        salesLeadService.linkMember(paid, paidMember)
+        val paidContract = contract(paidMember, AdvertisementContractStatus.APPROVED, paymentAmount = 4_000_000, title = "유료 광고")
+        postingContract(paidMember, "나중에 등록한 공고")
+
+        // when
+        val board = service.getBoard(AdminSalesBoardSearchCondition())
+        val calendar = service.getCalendar(today, today.plusDays(7), AdminSalesBoardSearchCondition())
+
+        // then
+        assertNull(board.cards.single { it.id == postingOnly }.contract)
+        val paidCard = checkNotNull(board.cards.single { it.id == paid }.contract)
+        assertEquals(paidContract to AdvertisementContractSource.APPLICATION_FORM, paidCard.contractId to paidCard.source)
+        assertEquals(4_000_000L, board.columns.single { it.stageOptionId == meeting }.amount)
+        val period = calendar.advertisementPeriods.single()
+        assertEquals(posting to postingOnly, period.contractId to period.card.id)
     }
 
     @Test
@@ -328,8 +363,9 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
         return checkNotNull(jdbcTemplate.queryForObject("select max(id) from sales_option", Long::class.java))
     }
 
+    /** 연결 회원이 광고 신청 폼으로 낸 계약. */
     private fun contract(
-        email: String,
+        userId: Long,
         status: AdvertisementContractStatus,
         paymentAmount: Int? = null,
         budgetAmount: Int? = null,
@@ -337,7 +373,7 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
     ): Long {
         val contractId = contractAppender.appendFromForm(
             AdvertisementContractFormAppendDto(
-                userId = null,
+                userId = userId,
                 promotionTarget = AdvertisementContractPromotionTarget.JOB,
                 companyName = "샘플기업",
                 recruitmentTitle = title,
@@ -349,7 +385,7 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
                 scheduleRequest = null,
                 advertisementRequest = null,
                 managerName = "담당자",
-                email = email,
+                email = "manager@$domain",
                 phoneNumber = "010-1234-5678",
                 invoiceMethod = AdvertisementContractInvoiceMethod.TAX_INVOICE,
                 creativeMethod = AdvertisementContractCreativeMethod.REQUEST_PRODUCTION,
@@ -359,6 +395,18 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
         if (paymentAmount != null) contractManager.changePaymentAmount(contractReader.read(contractId), paymentAmount)
         return contractId
     }
+
+    /** 비즈니스 회원이 공고를 등록하면 생기는 계약(신청 상태). 계약은 지우지 않아 공고 식별자를 테스트마다 다르게 둔다. */
+    private fun postingContract(userId: Long, title: String): Long = contractAppender.appendForCompanyPosting(
+        AdvertisementContractCompanyPostingAppendDto(
+            userId = userId,
+            promotionTarget = AdvertisementContractPromotionTarget.JOB,
+            targetId = System.nanoTime(),
+            companyName = "샘플기업",
+            recruitmentTitle = title,
+            recruitmentDeadline = null,
+        ),
+    )
 
     private fun addProduct(contractId: Long, startDate: LocalDate, endDate: LocalDate) {
         val productId = productAppender.append(
@@ -370,6 +418,9 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
             AdvertisementContractProductPeriod(startDate, endDate),
         )
     }
+
+    private fun companyMember(email: String): Long =
+        userAppender.appendCompany(CompanyAccountAppendDto(email, "encoded", JOINED_AT)).userId
 
     private fun adminMember(): Long {
         val userId = userAppender.append(UserAppendDto(letsCareerUserId = System.nanoTime(), joinedAt = JOINED_AT)).userId

@@ -45,7 +45,7 @@ private const val CONDITION_DESCRIPTION = """
     keyword는 회사명·담당자 이름·이메일·추가 연락수단 값에서 대소문자를 가리지 않고 부분 일치로 찾고, 숫자·하이픈·공백·+만인 검색어는 전화번호도 숫자만 견줍니다.
 """
 private const val COMPUTED_CONDITION_DESCRIPTION = """
-    memberStatus는 오공고 회원 연결 상태(사람 기준), joined는 오공고 가입(회사 기준), hasActiveDeal은 진행 중 딜(신청·협의 중 계약)이 있는지로 거릅니다.
+    memberStatus는 오공고 회원 연결 상태(사람 기준), joined는 오공고 가입(회사 기준), hasActiveDeal은 진행 중 딜(연결 회원의 신청·협의 중 유료 광고 신청)이 있는지로 거릅니다.
     세 값은 조회할 때 기업 회원·광고 계약과 견준 값입니다.
 """
 
@@ -129,6 +129,7 @@ interface AdminSalesLeadApi {
         description = """
             세일즈 상세 모달입니다. 구분과 상관없이 같은 모양입니다. 목록 항목의 칸과 메모, 타임라인 메모(날짜가 늦은 순),
             광고 계약 전부와 진행 중 딜, 같은 회사 담당자, 오공고 회원 연결·후보를 함께 반환합니다.
+            광고 계약은 연결한 회원이 신청한 것만이고 유료 광고 신청과 비즈니스 공고 등록을 source로 가릅니다. 진행 중 딜은 유료 광고 신청만입니다.
         """,
     )
     @ApiResponses(

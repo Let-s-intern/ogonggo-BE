@@ -7,6 +7,7 @@ import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPromot
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPurpose
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
+import com.ogonggo.core.contentreview.domain.ContentReviewStatus
 import com.ogonggo.core.jpa.CoreJpaConfiguration
 import com.ogonggo.core.saleslead.domain.SalesLead
 import com.ogonggo.core.saleslead.domain.SalesLeadContact
@@ -72,6 +73,7 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
     private var contacted: Long = 0
     private var meeting: Long = 0
     private var etcChannel: Long = 0
+    private var postingTargetId: Long = 0
 
     @BeforeEach
     fun setUpStages() {
@@ -250,15 +252,25 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
     }
 
     @Test
-    fun `진행 중 딜 필터는 신청·협의 중 계약이 있는 행만 주고 가입 여부와 함께 건다`() {
+    fun `진행 중 딜 필터는 연결 회원의 신청·협의 중 유료 광고 신청이 있는 행만 주고 가입 여부와 함께 건다`() {
         // given
-        companyMember("hr@class101.net", organizationName = "클래스101")
-        append("클래스101", email = "hanul@class101.net")
-        contract("hanul@class101.net", AdvertisementContractStatus.NEGOTIATING)
+        val class101Member = companyMember("hr@class101.net", organizationName = "클래스101")
+        val withdrawnMember = companyMember("doyoon@wadiz.com", organizationName = "와디즈", withdrawn = true)
+        val sellymaxMember = companyMember("jiwoo@sellymax.com", organizationName = "셀리맥스")
+        link(append("클래스101", email = "hanul@class101.net"), class101Member)
+        contract(class101Member, AdvertisementContractStatus.NEGOTIATING)
         val notJoinedWithDeal = append("와디즈", email = "doyoon@wadiz.com")
-        contract("doyoon@wadiz.com", AdvertisementContractStatus.REQUESTED)
+        link(notJoinedWithDeal, withdrawnMember)
+        contract(withdrawnMember, AdvertisementContractStatus.REQUESTED)
         val rejectedOnly = append("셀리맥스", email = "jiwoo@sellymax.com")
-        contract("jiwoo@sellymax.com", AdvertisementContractStatus.REJECTED)
+        link(rejectedOnly, sellymaxMember)
+        contract(sellymaxMember, AdvertisementContractStatus.REJECTED)
+        val emailOnly = append("하이퍼앰", email = "minji@hyperam.com")
+        contract(null, AdvertisementContractStatus.REQUESTED, email = "minji@hyperam.com")
+        val postingMember = companyMember("sa@comento.kr", organizationName = "코멘토")
+        val postingOnly = append("코멘토", email = "sa@comento.kr")
+        link(postingOnly, postingMember)
+        postingContract(postingMember)
         flush()
 
         // when
@@ -273,7 +285,7 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
         // then
         assertEquals(2, withDealFirst.totalElements)
         assertEquals(listOf(notJoinedWithDeal.id), withDealFirst.ids())
-        assertEquals(listOf(rejectedOnly.id), withoutDeal.ids())
+        assertEquals(listOf(postingOnly.id, emailOnly.id, rejectedOnly.id), withoutDeal.ids())
         assertEquals(listOf(notJoinedWithDeal.id), notJoinedWithDealPage.ids())
     }
 
@@ -298,34 +310,47 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
     }
 
     @Test
-    fun `리드 행도 이메일 칸이 같은 계약을 보고 누적 거래액은 승인 계약의 결제 금액만 더한다`() {
+    fun `계약은 연결 회원이 신청한 것만 붙고, 이메일만 같은 계약·연결 없는 행·끊은 연결에는 붙지 않으며 딜과 누적 거래액은 유료 광고 신청만 센다`() {
         // given
-        val lead = append("클래스101", email = "Hanul@Class101.net", contact = "linkedin.com/in/hanul")
-        val contactOnly = append("와디즈", contact = "doyoon@wadiz.com")
-        val approved = contract("hanul@class101.net", AdvertisementContractStatus.APPROVED, paymentAmount = 300_000)
-        val requested = contract("HANUL@class101.net", AdvertisementContractStatus.REQUESTED, paymentAmount = 100_000)
-        contract("doyoon@wadiz.com", AdvertisementContractStatus.APPROVED, paymentAmount = 500_000)
+        val hanulMember = companyMember("hanul@class101.net", organizationName = "클래스101")
+        val doyoonMember = companyMember("doyoon@wadiz.com", organizationName = "와디즈")
+        val linked = append("클래스101", email = "Hanul@Class101.net")
+        link(linked, hanulMember)
+        val sameEmailOnly = append("클래스101", name = "김하늘", email = "hanul@class101.net")
+        val unlinked = append("와디즈", email = "doyoon@wadiz.com")
+        link(unlinked, doyoonMember)
+        salesLeadMemberLinkManager.unlink(unlinked.requireId())
+        val approved = contract(hanulMember, AdvertisementContractStatus.APPROVED, paymentAmount = 300_000)
+        val requested = contract(hanulMember, AdvertisementContractStatus.REQUESTED, paymentAmount = 100_000, email = "other@class101.net")
+        contract(null, AdvertisementContractStatus.APPROVED, paymentAmount = 500_000, email = "hanul@class101.net")
+        contract(doyoonMember, AdvertisementContractStatus.APPROVED, paymentAmount = 700_000)
+        val postingRequested = postingContract(hanulMember)
+        val postingApproved = postingContract(hanulMember, approved = true, paymentAmount = 900_000)
         flush()
 
         // when
-        val overviews = salesLeadReader.readOverviews(listOf(contactOnly, lead))
+        val overviews = salesLeadReader.readOverviews(listOf(sameEmailOnly, linked, unlinked))
 
         // then
-        assertEquals(listOf(contactOnly.id, lead.id), overviews.map { it.salesLead.id })
+        assertEquals(listOf(sameEmailOnly.id, linked.id, unlinked.id), overviews.map { it.salesLead.id })
         assertEquals(emptyList<Long>(), overviews[0].contracts.map { it.contractId })
-        assertEquals(listOf(requested, approved), overviews[1].contracts.map { it.contractId })
+        assertEquals(listOf(postingApproved, postingRequested, requested, approved), overviews[1].contracts.map { it.contractId })
         assertEquals(listOf(requested), overviews[1].activeDeals.map { it.contractId })
         assertEquals(300_000L, overviews[1].totalPaymentAmount)
+        assertEquals(emptyList<Long>(), overviews[2].contracts.map { it.contractId })
+        assertEquals(0L, overviews[2].totalPaymentAmount)
     }
 
     @Test
     fun `필터 칩 숫자는 칩 조건을 빼고 구분·검색어 조건만 걸어 센다`() {
         // given
         companyMember("hr@class101.net", organizationName = "클래스101", businessNumber = "1234567890")
-        append("클래스101", kind = SalesLeadKind.CUSTOMER)
+        val customerMember = companyMember("ceo@class101.net", organizationName = "클래스101")
+        link(append("클래스101", kind = SalesLeadKind.CUSTOMER), customerMember)
+        contract(customerMember, AdvertisementContractStatus.NEGOTIATING)
         append("와디즈", kind = SalesLeadKind.CUSTOMER, email = "hr@class101.net")
         append("셀리맥스", kind = SalesLeadKind.CUSTOMER, email = "jiwoo@sellymax.com", businessNumber = "123-45-67890")
-        contract("jiwoo@sellymax.com", AdvertisementContractStatus.NEGOTIATING)
+        contract(null, AdvertisementContractStatus.NEGOTIATING, email = "jiwoo@sellymax.com")
         append("하이퍼앰", kind = SalesLeadKind.LEAD, email = "hr@class101.net")
         flush()
 
@@ -476,12 +501,17 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
         return userId
     }
 
-    /** 광고 신청 폼 계약을 만들고 계약 식별자를 준다. */
-    private fun contract(email: String, status: AdvertisementContractStatus, paymentAmount: Int? = null): Long {
+    /** 광고 신청 폼 계약을 만들고 계약 식별자를 준다. [userId]가 null이면 비회원 신청이다. */
+    private fun contract(
+        userId: Long?,
+        status: AdvertisementContractStatus,
+        paymentAmount: Int? = null,
+        email: String = "manager@example.com",
+    ): Long {
         val contract = AdvertisementContract(
             source = AdvertisementContractSource.APPLICATION_FORM,
             status = status,
-            userId = null,
+            userId = userId,
             promotionTarget = AdvertisementContractPromotionTarget.JOB,
             targetId = null,
             companyName = "렛츠커리어",
@@ -505,6 +535,24 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
         entityManager.persist(contract)
         return checkNotNull(contract.id)
     }
+
+    /** 비즈니스 공고 등록 계약을 만들고 계약 식별자를 준다. [approved]면 공고 검수 승인을 따라 승인이다. */
+    private fun postingContract(userId: Long, approved: Boolean = false, paymentAmount: Int? = null): Long {
+        val contract = AdvertisementContract.ofCompanyPosting(
+            userId = userId,
+            promotionTarget = AdvertisementContractPromotionTarget.JOB,
+            targetId = ++postingTargetId,
+            companyName = "렛츠커리어",
+            recruitmentTitle = "등록한 공고",
+            recruitmentDeadline = null,
+        )
+        if (approved) contract.followReview(ContentReviewStatus.APPROVED)
+        contract.changePaymentAmount(paymentAmount)
+        entityManager.persist(contract)
+        return checkNotNull(contract.id)
+    }
+
+    private fun link(salesLead: SalesLead, userId: Long) = salesLeadMemberLinkManager.link(salesLead.requireId(), userId)
 
     private fun flush() {
         entityManager.flush()

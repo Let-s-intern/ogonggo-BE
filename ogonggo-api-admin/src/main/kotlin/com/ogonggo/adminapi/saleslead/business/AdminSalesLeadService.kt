@@ -6,6 +6,7 @@ import com.ogonggo.adminapi.saleslead.implement.SalesLeadStageManager
 import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionNames
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesScheduledNoteResult
 import com.ogonggo.adminapi.salestimelinenote.implement.SalesTimelineNoteResultReader
+import com.ogonggo.core.advertisementcontract.implement.AdvertisementContractReader
 import com.ogonggo.core.error.EntityNotFoundException
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadContact
@@ -55,6 +56,7 @@ class AdminSalesLeadService(
     private val salesTimelineNoteAppender: SalesTimelineNoteAppender,
     private val salesTimelineNoteResultReader: SalesTimelineNoteResultReader,
     private val userReader: UserReader,
+    private val advertisementContractReader: AdvertisementContractReader,
     private val clock: Clock,
 ) {
 
@@ -66,6 +68,9 @@ class AdminSalesLeadService(
         val optionNames = readOptionNames()
         val contacts = salesLeadContactReader.readAll(ids)
         val managerNames = salesTimelineNoteResultReader.readAdminNames(result.items.mapNotNull { it.salesLead.managerUserId })
+        val products = advertisementContractReader.readProductsByContractIds(
+            result.items.mapNotNull { it.activeDeals.firstOrNull()?.contractId },
+        )
         return AdminSalesLeadPageResult(
             items = result.items.map {
                 val salesLeadId = it.salesLead.requiredId()
@@ -77,6 +82,7 @@ class AdminSalesLeadService(
                     memberStatus = result.memberStatuses.getValue(salesLeadId),
                     lastContactedDate = lastDates[salesLeadId],
                     nextScheduledNote = nextScheduled[salesLeadId]?.let(AdminSalesScheduledNoteResult::from),
+                    productsByContract = products,
                 )
             },
             page = result.page,
@@ -119,6 +125,7 @@ class AdminSalesLeadService(
         val optionNames = readOptionNames()
         val notes = salesTimelineNoteResultReader.readAll(salesLeadId, optionNames)
         val nextScheduled = salesTimelineNoteReader.readNextScheduled(listOf(salesLeadId), LocalDate.now(clock))[salesLeadId]
+        val products = advertisementContractReader.readProductsByContractIds(overview.contracts.map { it.contractId })
         return AdminSalesLeadResult(
             summary = AdminSalesLeadSummary.from(
                 overview = overview,
@@ -128,11 +135,12 @@ class AdminSalesLeadService(
                 memberStatus = memberMatch.status,
                 lastContactedDate = notes.maxOfOrNull { it.date },
                 nextScheduledNote = nextScheduled?.let(AdminSalesScheduledNoteResult::from),
+                productsByContract = products,
             ),
             memo = salesLead.memo,
             timelineNotes = notes,
-            advertisementContracts = overview.contracts.map(AdminSalesLeadContractResult::from),
-            activeDeals = overview.activeDeals.map(AdminSalesLeadContractResult::from),
+            advertisementContracts = overview.contracts.map { AdminSalesLeadContractResult.from(it, products) },
+            activeDeals = overview.activeDeals.map { AdminSalesLeadContractResult.from(it, products) },
             sameCompanyPeople = salesLeadReader.readSameCompany(salesLead).map(AdminSalesLeadColleagueResult::from),
             linkedMember = memberMatch.linkedMember?.let(AdminSalesLeadMemberResult::from),
             memberCandidates = memberMatch.candidates.map(AdminSalesLeadMemberCandidateResult::from),

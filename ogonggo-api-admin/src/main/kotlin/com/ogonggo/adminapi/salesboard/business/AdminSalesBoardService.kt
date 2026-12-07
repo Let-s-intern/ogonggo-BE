@@ -8,6 +8,7 @@ import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionNames
 import com.ogonggo.adminapi.salestimelinenote.business.requiredId
 import com.ogonggo.adminapi.salestimelinenote.implement.SalesTimelineNoteResultReader
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
+import com.ogonggo.core.saleslead.domain.SalesLeadContractMatcher
 import com.ogonggo.core.salesoption.domain.SalesOptionKind
 import com.ogonggo.core.salesoption.implement.SalesOptionReader
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
@@ -80,7 +81,10 @@ class AdminSalesBoardService(
         salesLeadStageManager.change(salesLeadId, adminUserId, stageOptionId, content)
     }
 
-    /** [from]부터 [to]까지(당일 포함)의 예정·상태변경 메모와 광고 기간. 칸반과 같은 필터를 건다. 기간은 62일까지다. */
+    /**
+     * [from]부터 [to]까지(당일 포함)의 예정·상태변경 메모와 광고 기간. 칸반과 같은 필터를 건다. 기간은 62일까지다.
+     * 광고 기간은 대표 계약과 달리 두 경로(광고 신청·비즈니스 공고 등록)의 반려가 아닌 계약을 모두 본다.
+     */
     fun getCalendar(from: LocalDate, to: LocalDate, condition: AdminSalesBoardSearchCondition): AdminSalesBoardCalendarResult {
         if (to.isBefore(from)) throw InvalidRequestFieldException("to", "from보다 앞일 수 없습니다.")
         if (ChronoUnit.DAYS.between(from, to) >= MAX_CALENDAR_DAYS) {
@@ -181,8 +185,11 @@ class AdminSalesBoardService(
         )
     }
 
+    /** 대표 계약. 유료 광고 신청 중 반려가 아닌 가장 최근 계약이고, 칸 금액도 이 계약으로 센다. */
     private fun contractResultOf(card: SalesBoardCardDto, today: LocalDate): AdminSalesBoardContractResult? {
-        val contract = card.contracts.firstOrNull { it.status != AdvertisementContractStatus.REJECTED } ?: return null
+        val contract = card.contracts.firstOrNull {
+            it.source == SalesLeadContractMatcher.DEAL_SOURCE && it.status != AdvertisementContractStatus.REJECTED
+        } ?: return null
         val products = card.productsByContract[contract.contractId].orEmpty()
         return AdminSalesBoardContractResult(
             contractId = contract.contractId,
