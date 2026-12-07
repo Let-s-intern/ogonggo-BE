@@ -59,7 +59,7 @@ data class SalesLeadImportDto(
     val scheduled: SalesLeadImportNoteDto?,
 )
 
-/** 리드 담당자의 광고 계약(딜)이다. 계약은 지우지 않는다. */
+/** 리드 담당자(연결 회원)의 광고 계약이다. 두 경로를 모두 담고, 딜·거래액으로 세는 것은 유료 광고 신청뿐이다. 계약은 지우지 않는다. */
 data class SalesLeadContractDto(
     val contractId: Long,
     val userId: Long?,

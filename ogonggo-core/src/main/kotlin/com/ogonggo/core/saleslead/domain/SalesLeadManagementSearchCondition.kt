@@ -24,7 +24,7 @@ data class SalesLeadManagementSearchCondition(
     val memberStatus: SalesLeadMemberStatus? = null,
     /** 오공고 가입 여부. 연결 회원이 탈퇴하지 않았거나 회사명이 같은 기업 회원(탈퇴 제외)이 있으면 가입이다. */
     val joined: Boolean? = null,
-    /** 진행 중인 광고 계약(딜)이 있는지. */
+    /** 진행 중 딜(연결 회원의 신청·협의 중 유료 광고 신청)이 있는지. */
     val hasActiveDeal: Boolean? = null,
 ) {
     /** 메모리에서 걸러야 하는 조건이 하나라도 있는지. */
