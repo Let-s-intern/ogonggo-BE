@@ -29,7 +29,11 @@ class SalesLeadMemberReader internal constructor(
     fun readStatuses(salesLeads: List<SalesLead>): Map<Long, SalesLeadMemberStatus> =
         statusesOf(salesLeads.map { it.toMatchKey() })
 
-    /** 삭제되지 않은 모든 리드의 연결 상태. 배너 숫자와 목록 필터에 쓴다. */
+    /** [readStatuses]와 같고, 이미 읽은 기업 회원 전체([members])로 견준다. */
+    internal fun readStatuses(salesLeads: List<SalesLead>, members: List<SalesLeadMemberDto>): Map<Long, SalesLeadMemberStatus> =
+        statusesOf(salesLeads.map { it.toMatchKey() }, members)
+
+    /** 삭제되지 않은 모든 리드의 연결 상태. 배너 숫자에 쓴다. */
     fun readAllStatuses(): Map<Long, SalesLeadMemberStatus> =
         statusesOf(salesLeadMemberQueryRepository.findAllMatchKeys())
 
@@ -41,6 +45,9 @@ class SalesLeadMemberReader internal constructor(
             members = salesLeadMemberQueryRepository.findAllCompanyMembers(),
         )
     }
+
+    /** 모든 기업 회원. 탈퇴한 회원도 연결을 보여 주려고 함께 읽는다. */
+    internal fun readAllCompanyMembers(): List<SalesLeadMemberDto> = salesLeadMemberQueryRepository.findAllCompanyMembers()
 
     /** 연결한 기업 회원 식별자. 연결이 없으면 null이다. */
     fun readLinkedUserId(salesLeadId: Long): Long? =
@@ -55,9 +62,12 @@ class SalesLeadMemberReader internal constructor(
             .filter { it.status == SalesLeadMemberLinkStatus.LINKED }
             .associate { it.salesLeadId to it.userId }
 
-    private fun statusesOf(keys: List<SalesLeadMatchKey>): Map<Long, SalesLeadMemberStatus> {
+    private fun statusesOf(
+        keys: List<SalesLeadMatchKey>,
+        knownMembers: List<SalesLeadMemberDto>? = null,
+    ): Map<Long, SalesLeadMemberStatus> {
         if (keys.isEmpty()) return emptyMap()
-        val members = salesLeadMemberQueryRepository.findAllCompanyMembers()
+        val members = knownMembers ?: salesLeadMemberQueryRepository.findAllCompanyMembers()
         val links = keys.map { it.salesLeadId }.chunked(LINK_CHUNK_SIZE)
             .flatMap(salesLeadMemberLinkRepository::findAllBySalesLeadIdIn)
             .groupBy { it.salesLeadId }
@@ -98,7 +108,7 @@ class SalesLeadMemberReader internal constructor(
         salesLeadId = checkNotNull(id),
         companyName = companyName,
         name = name,
-        contact = contact,
+        email = email,
         businessNumber = businessNumber,
     )
 

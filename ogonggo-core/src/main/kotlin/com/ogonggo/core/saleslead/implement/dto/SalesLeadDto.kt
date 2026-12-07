@@ -63,20 +63,53 @@ data class SalesLeadContractDto(
     val registeredAt: LocalDateTime,
 )
 
-/** 광고 계약을 찾을 사람. 계약 담당자 이메일이 같거나 연결 회원이 신청한 계약이 그 사람의 계약이다. */
+/**
+ * 광고 계약을 찾을 사람. 계약 담당자 이메일이 같거나 연결 회원이 신청한 계약이 그 사람의 계약이다.
+ * [email]은 행의 이메일 칸([SalesLead.email]) 값이다. 연락처 칸은 넘기지 않는다.
+ */
 data class SalesLeadContractOwnerDto(
     val email: String?,
     val linkedUserId: Long?,
 )
 
-/** 목록 한 쪽. 리드마다 회원 연결 상태를 함께 준다. 쪽의 모든 리드가 맵에 있다. */
+/**
+ * 리드·고객사 한 행과 조회할 때 센 값이다. 구분과 상관없이 같은 규칙으로 센다.
+ *
+ * - 가입 여부: 연결 회원이 탈퇴하지 않았거나, 정규화한 회사명이 같은 기업 회원(탈퇴 제외)이 있으면 가입이다.
+ *   회원 연결 상태([SalesLeadMemberStatus])와는 뜻이 다르다.
+ * - 계약: 이메일 칸이 같거나 연결 회원이 신청한 광고 계약 전부. 계약과 진행 중 딜은 등록 역순이다.
+ * - 누적 거래액: 승인한 계약의 결제 금액 합.
+ */
+data class SalesLeadOverviewDto(
+    val salesLead: SalesLead,
+    val joined: Boolean,
+    val linkedMember: SalesLeadMemberDto?,
+    val contracts: List<SalesLeadContractDto>,
+    val activeDeals: List<SalesLeadContractDto>,
+    val totalPaymentAmount: Long,
+)
+
+/** 목록 한 쪽. 행마다 센 값과 회원 연결 상태를 함께 준다. 쪽의 모든 행이 맵에 있다. */
 data class SalesLeadPageDto(
-    val salesLeads: List<SalesLead>,
+    val items: List<SalesLeadOverviewDto>,
     val memberStatuses: Map<Long, SalesLeadMemberStatus>,
     val page: Int,
     val size: Int,
     val totalElements: Long,
     val totalPages: Int,
+)
+
+/**
+ * 목록 필터 칩 숫자다. 구분·단계·검색어·담당자 조건을 걸고, 칩 자체의 조건(회원 연결 상태·가입 여부·진행 중 딜)은 빼고 센다.
+ * 후보와 회사 후보는 회원 연결 상태가 그 값인 행 수다.
+ */
+data class SalesLeadFilterCountDto(
+    val total: Int,
+    val joined: Int,
+    val notJoined: Int,
+    val activeDeal: Int,
+    val candidate: Int,
+    val companyCandidate: Int,
 )
 
 /** 리드와 견주거나 연결한 오공고 기업 회원이다. 기업 정보가 없는 계정이면 기업 정보 칸이 null이다. */

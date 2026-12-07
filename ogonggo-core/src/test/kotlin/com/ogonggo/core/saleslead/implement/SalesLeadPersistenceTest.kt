@@ -1,11 +1,22 @@
 package com.ogonggo.core.saleslead.implement
 
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContract
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractCreativeMethod
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractInvoiceMethod
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPromotionTarget
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPurpose
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.jpa.CoreJpaConfiguration
 import com.ogonggo.core.saleslead.domain.SalesLead
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadManagementSearchCondition
+import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
+import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
+import com.ogonggo.core.saleslead.implement.dto.SalesLeadFilterCountDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadImportDto
+import com.ogonggo.core.saleslead.implement.dto.SalesLeadPageDto
 import com.ogonggo.core.saleslead.persistence.SalesLeadContractQueryRepository
 import com.ogonggo.core.saleslead.persistence.SalesLeadMemberQueryRepository
 import com.ogonggo.core.saleslead.persistence.SalesLeadQueryRepository
@@ -13,13 +24,19 @@ import com.ogonggo.core.salesoption.domain.SalesOption
 import com.ogonggo.core.salesoption.domain.SalesOptionKind
 import com.ogonggo.core.salesoption.implement.SalesOptionReader
 import com.ogonggo.core.salesoption.persistence.SalesOptionJpaRepository
+import com.ogonggo.core.user.domain.CompanyBusinessNumberType
+import com.ogonggo.core.user.domain.CompanyProfile
+import com.ogonggo.core.user.domain.User
+import jakarta.persistence.EntityManager
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.ContextConfiguration
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 @DataJpaTest
@@ -31,6 +48,7 @@ import java.time.LocalDateTime
     SalesLeadQueryRepository::class,
     SalesLeadContractQueryRepository::class,
     SalesLeadMemberReader::class,
+    SalesLeadMemberLinkManager::class,
     SalesLeadMemberQueryRepository::class,
     SalesOptionReader::class,
 )
@@ -38,7 +56,10 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
     private val salesLeadReader: SalesLeadReader,
     private val salesLeadAppender: SalesLeadAppender,
     private val salesLeadManager: SalesLeadManager,
+    private val salesLeadMemberReader: SalesLeadMemberReader,
+    private val salesLeadMemberLinkManager: SalesLeadMemberLinkManager,
     private val salesOptionRepository: SalesOptionJpaRepository,
+    private val entityManager: EntityManager,
 ) {
 
     private var notStarted: Long = 0
@@ -69,10 +90,10 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
 
         // then
         assertEquals(4, all.totalElements)
-        assertEquals(listOf(companyOnly.id, byContact.id, byName.id, byCompany.id), all.salesLeads.map { it.id })
-        assertEquals(listOf(byContact.id), keyword.salesLeads.map { it.id })
-        assertEquals(listOf(byName.id, byCompany.id), keywordAcrossFields.salesLeads.map { it.id })
-        assertEquals(listOf(byContact.id, byName.id), byStage.salesLeads.map { it.id })
+        assertEquals(listOf(companyOnly.id, byContact.id, byName.id, byCompany.id), all.ids())
+        assertEquals(listOf(byContact.id), keyword.ids())
+        assertEquals(listOf(byName.id, byCompany.id), keywordAcrossFields.ids())
+        assertEquals(listOf(byContact.id, byName.id), byStage.ids())
     }
 
     @Test
@@ -83,11 +104,11 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
 
         // when
         val page = salesLeadReader.readManagementPage(SalesLeadManagementSearchCondition(), 0, 10)
-        val counts = salesLeadReader.countByStage()
+        val counts = salesLeadReader.countByStage(SalesLeadManagementSearchCondition())
         val read = salesLeadReader.read(customer.requireId())
 
         // then
-        assertEquals(listOf(lead.id, customer.id), page.salesLeads.map { it.id })
+        assertEquals(listOf(lead.id, customer.id), page.ids())
         assertEquals(1L, counts[meeting])
         assertEquals(SalesLeadKind.CUSTOMER, read.kind)
     }
@@ -100,10 +121,211 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
         salesLeadManager.delete(append("C", stageOptionId = meeting), NOW)
 
         // when
-        val counts = salesLeadReader.countByStage()
+        val counts = salesLeadReader.countByStage(SalesLeadManagementSearchCondition())
 
         // then
         assertEquals(mapOf(notStarted to 1L, meeting to 1L), counts)
+    }
+
+    @Test
+    fun `단계별 수는 단계 조건만 빼고 구분과 가입 여부 같은 나머지 조건을 건다`() {
+        // given
+        companyMember("hr@class101.net", organizationName = "클래스101")
+        append("클래스101", kind = SalesLeadKind.CUSTOMER, stageOptionId = meeting)
+        append("와디즈", kind = SalesLeadKind.CUSTOMER, stageOptionId = contacted)
+        append("셀리맥스", kind = SalesLeadKind.CUSTOMER, stageOptionId = contacted)
+        append("클래스101", kind = SalesLeadKind.LEAD, stageOptionId = meeting)
+
+        // when
+        val customers = salesLeadReader.countByStage(
+            SalesLeadManagementSearchCondition(kind = SalesLeadKind.CUSTOMER, stageOptionId = meeting),
+        )
+        val joinedCustomers = salesLeadReader.countByStage(
+            SalesLeadManagementSearchCondition(kind = SalesLeadKind.CUSTOMER, joined = true),
+        )
+
+        // then
+        assertEquals(mapOf(meeting to 1L, contacted to 2L), customers)
+        assertEquals(mapOf(meeting to 1L), joinedCustomers)
+    }
+
+    @Test
+    fun `목록은 구분과 담당자로 거른다`() {
+        // given
+        val customer = append("클래스101", kind = SalesLeadKind.CUSTOMER, managerUserId = 1)
+        val otherManager = append("와디즈", kind = SalesLeadKind.CUSTOMER, managerUserId = 2)
+        val lead = append("셀리맥스", managerUserId = 1)
+
+        // when
+        val customers = salesLeadReader.readManagementPage(SalesLeadManagementSearchCondition(kind = SalesLeadKind.CUSTOMER), 0, 10)
+        val byManager = salesLeadReader.readManagementPage(SalesLeadManagementSearchCondition(managerUserId = 1), 0, 10)
+        val both = salesLeadReader.readManagementPage(
+            SalesLeadManagementSearchCondition(kind = SalesLeadKind.CUSTOMER, managerUserId = 1),
+            0,
+            10,
+        )
+
+        // then
+        assertEquals(listOf(otherManager.id, customer.id), customers.ids())
+        assertEquals(listOf(lead.id, customer.id), byManager.ids())
+        assertEquals(listOf(customer.id), both.ids())
+    }
+
+    @Test
+    fun `가입 여부는 탈퇴하지 않은 연결 회원이나 회사명이 같은 기업 회원으로 보고 쪽을 나눠도 전체 수가 맞다`() {
+        // given
+        val linkedMember = companyMember("hr@other.com", organizationName = "전혀 다른 회사")
+        companyMember("hr@class101.net", organizationName = "클래스101")
+        val withdrawnMember = companyMember("hr@wadiz.com", organizationName = "와디즈", withdrawn = true)
+        val linked = append("하이퍼앰")
+        salesLeadMemberLinkManager.link(linked.requireId(), linkedMember)
+        val sameCompany = append("(주) 클래스101")
+        val withdrawn = append("와디즈")
+        salesLeadMemberLinkManager.link(withdrawn.requireId(), withdrawnMember)
+        val notJoined = append("셀리맥스")
+        flush()
+
+        // when
+        val joinedFirst = salesLeadReader.readManagementPage(SalesLeadManagementSearchCondition(joined = true), 0, 1)
+        val joinedSecond = salesLeadReader.readManagementPage(SalesLeadManagementSearchCondition(joined = true), 1, 1)
+        val notJoinedPage = salesLeadReader.readManagementPage(SalesLeadManagementSearchCondition(joined = false), 0, 10)
+
+        // then
+        assertEquals(2, joinedFirst.totalElements)
+        assertEquals(2, joinedFirst.totalPages)
+        assertEquals(listOf(sameCompany.id), joinedFirst.ids())
+        assertEquals(listOf(linked.id), joinedSecond.ids())
+        assertEquals(linkedMember, joinedSecond.items.single().linkedMember?.userId)
+        assertEquals(listOf(notJoined.id, withdrawn.id), notJoinedPage.ids())
+    }
+
+    @Test
+    fun `진행 중 딜 필터는 신청·협의 중 계약이 있는 행만 주고 가입 여부와 함께 건다`() {
+        // given
+        companyMember("hr@class101.net", organizationName = "클래스101")
+        append("클래스101", email = "hanul@class101.net")
+        contract("hanul@class101.net", AdvertisementContractStatus.NEGOTIATING)
+        val notJoinedWithDeal = append("와디즈", email = "doyoon@wadiz.com")
+        contract("doyoon@wadiz.com", AdvertisementContractStatus.REQUESTED)
+        val rejectedOnly = append("셀리맥스", email = "jiwoo@sellymax.com")
+        contract("jiwoo@sellymax.com", AdvertisementContractStatus.REJECTED)
+        flush()
+
+        // when
+        val withDealFirst = salesLeadReader.readManagementPage(SalesLeadManagementSearchCondition(hasActiveDeal = true), 0, 1)
+        val withoutDeal = salesLeadReader.readManagementPage(SalesLeadManagementSearchCondition(hasActiveDeal = false), 0, 10)
+        val notJoinedWithDealPage = salesLeadReader.readManagementPage(
+            SalesLeadManagementSearchCondition(joined = false, hasActiveDeal = true),
+            0,
+            10,
+        )
+
+        // then
+        assertEquals(2, withDealFirst.totalElements)
+        assertEquals(listOf(notJoinedWithDeal.id), withDealFirst.ids())
+        assertEquals(listOf(rejectedOnly.id), withoutDeal.ids())
+        assertEquals(listOf(notJoinedWithDeal.id), notJoinedWithDealPage.ids())
+    }
+
+    @Test
+    fun `숫자·하이픈·공백만인 검색어는 전화번호를 숫자만 견주고 이메일 칸도 검색어로 찾는다`() {
+        // given
+        val mobile = append("클래스101", phone = "010-1234-5678")
+        val office = append("와디즈", phone = "+82 (02) 555-0101")
+        val byEmail = append("셀리맥스", email = "Jiwoo@sellymax.com")
+
+        // when
+        val spaced = salesLeadReader.readManagementPage(SalesLeadManagementSearchCondition(keyword = "010 1234"), 0, 10)
+        val hyphened = salesLeadReader.readManagementPage(SalesLeadManagementSearchCondition(keyword = "02-555"), 0, 10)
+        val notContinuous = salesLeadReader.readManagementPage(SalesLeadManagementSearchCondition(keyword = "1234 9999"), 0, 10)
+        val email = salesLeadReader.readManagementPage(SalesLeadManagementSearchCondition(keyword = "JIWOO@"), 0, 10)
+
+        // then
+        assertEquals(listOf(mobile.id), spaced.ids())
+        assertEquals(listOf(office.id), hyphened.ids())
+        assertEquals(emptyList<Long>(), notContinuous.ids())
+        assertEquals(listOf(byEmail.id), email.ids())
+    }
+
+    @Test
+    fun `리드 행도 이메일 칸이 같은 계약을 보고 누적 거래액은 승인 계약의 결제 금액만 더한다`() {
+        // given
+        val lead = append("클래스101", email = "Hanul@Class101.net", contact = "linkedin.com/in/hanul")
+        val contactOnly = append("와디즈", contact = "doyoon@wadiz.com")
+        val approved = contract("hanul@class101.net", AdvertisementContractStatus.APPROVED, paymentAmount = 300_000)
+        val requested = contract("HANUL@class101.net", AdvertisementContractStatus.REQUESTED, paymentAmount = 100_000)
+        contract("doyoon@wadiz.com", AdvertisementContractStatus.APPROVED, paymentAmount = 500_000)
+        flush()
+
+        // when
+        val overviews = salesLeadReader.readOverviews(listOf(contactOnly, lead))
+
+        // then
+        assertEquals(listOf(contactOnly.id, lead.id), overviews.map { it.salesLead.id })
+        assertEquals(emptyList<Long>(), overviews[0].contracts.map { it.contractId })
+        assertEquals(listOf(requested, approved), overviews[1].contracts.map { it.contractId })
+        assertEquals(listOf(requested), overviews[1].activeDeals.map { it.contractId })
+        assertEquals(300_000L, overviews[1].totalPaymentAmount)
+    }
+
+    @Test
+    fun `필터 칩 숫자는 칩 조건을 빼고 구분·검색어 조건만 걸어 센다`() {
+        // given
+        companyMember("hr@class101.net", organizationName = "클래스101", businessNumber = "1234567890")
+        append("클래스101", kind = SalesLeadKind.CUSTOMER)
+        append("와디즈", kind = SalesLeadKind.CUSTOMER, email = "hr@class101.net")
+        append("셀리맥스", kind = SalesLeadKind.CUSTOMER, email = "jiwoo@sellymax.com", businessNumber = "123-45-67890")
+        contract("jiwoo@sellymax.com", AdvertisementContractStatus.NEGOTIATING)
+        append("하이퍼앰", kind = SalesLeadKind.LEAD, email = "hr@class101.net")
+        flush()
+
+        // when
+        val counts = salesLeadReader.countFilters(
+            SalesLeadManagementSearchCondition(kind = SalesLeadKind.CUSTOMER, joined = true, hasActiveDeal = false),
+        )
+
+        // then
+        assertEquals(
+            SalesLeadFilterCountDto(total = 3, joined = 1, notJoined = 2, activeDeal = 1, candidate = 1, companyCandidate = 1),
+            counts,
+        )
+    }
+
+    @Test
+    fun `회원 후보의 이메일 근거는 이메일 칸만 보고 연락처 칸의 이메일은 보지 않는다`() {
+        // given
+        val memberId = companyMember("hr@class101.net", organizationName = "클래스101")
+        val byEmail = append("와디즈", email = "HR@class101.net")
+        val byContact = append("셀리맥스", contact = "hr@class101.net")
+        flush()
+
+        // when
+        val emailMatch = salesLeadMemberReader.readMatch(byEmail)
+        val contactMatch = salesLeadMemberReader.readMatch(byContact)
+        val statuses = salesLeadMemberReader.readAllStatuses()
+
+        // then
+        assertEquals(listOf(memberId), emailMatch.candidates.map { it.member.userId })
+        assertTrue(SalesLeadMemberMatchReason.EMAIL in emailMatch.candidates.single().reasons)
+        assertEquals(SalesLeadMemberStatus.NONE, contactMatch.status)
+        assertEquals(SalesLeadMemberStatus.CANDIDATE, statuses[byEmail.id])
+        assertEquals(SalesLeadMemberStatus.NONE, statuses[byContact.id])
+    }
+
+    @Test
+    fun `같은 회사는 구분과 상관없이 회사명이 같은 다른 행을 등록 역순으로 주고 삭제한 행은 뺀다`() {
+        // given
+        val target = append("클래스101")
+        val customer = append("(주) 클래스101", kind = SalesLeadKind.CUSTOMER)
+        val lead = append("클래스 101")
+        append("와디즈")
+        salesLeadManager.delete(append("클래스101"), NOW)
+
+        // when
+        val sameCompany = salesLeadReader.readSameCompany(target)
+
+        // then
+        assertEquals(listOf(lead.id, customer.id), sameCompany.map { it.id })
     }
 
     @Test
@@ -142,7 +364,20 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
         contact: String? = null,
         kind: SalesLeadKind = SalesLeadKind.LEAD,
         stageOptionId: Long? = null,
-    ): SalesLead = salesLeadAppender.append(fields(companyName, name, contact), kind, stageOptionId)
+        email: String? = null,
+        phone: String? = null,
+        businessNumber: String? = null,
+        managerUserId: Long? = null,
+    ): SalesLead = salesLeadAppender.append(
+        fields(companyName, name, contact).copy(
+            email = email,
+            phone = phone,
+            businessNumber = businessNumber,
+            managerUserId = managerUserId,
+        ),
+        kind,
+        stageOptionId,
+    )
 
     private fun fields(companyName: String, name: String? = "담당자", contact: String? = null) = SalesLeadFieldsDto(
         companyName = companyName,
@@ -159,6 +394,66 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
         managerUserId = null,
         memo = null,
     )
+
+    /** 기업 회원과 기업 정보를 만들고 회원 식별자를 준다. */
+    private fun companyMember(
+        email: String,
+        organizationName: String,
+        withdrawn: Boolean = false,
+        businessNumber: String? = null,
+    ): Long {
+        val user = User.ofCompany(email = email, encodedPassword = "encoded", joinedAt = NOW)
+        if (withdrawn) user.withdraw(NOW)
+        entityManager.persist(user)
+        val userId = checkNotNull(user.id)
+        entityManager.persist(
+            CompanyProfile(
+                userId = userId,
+                organizationName = organizationName,
+                managerName = "김담당",
+                businessNumberType = businessNumber?.let { CompanyBusinessNumberType.BUSINESS_REGISTRATION },
+                businessNumber = businessNumber,
+            ),
+        )
+        return userId
+    }
+
+    /** 광고 신청 폼 계약을 만들고 계약 식별자를 준다. */
+    private fun contract(email: String, status: AdvertisementContractStatus, paymentAmount: Int? = null): Long {
+        val contract = AdvertisementContract(
+            source = AdvertisementContractSource.APPLICATION_FORM,
+            status = status,
+            userId = null,
+            promotionTarget = AdvertisementContractPromotionTarget.JOB,
+            targetId = null,
+            companyName = "렛츠커리어",
+            recruitmentTitle = "브랜드 마케팅 인턴 모집",
+            recruitmentUrl = "https://example.com/recruit",
+            recruitmentDeadline = LocalDate.of(2026, 12, 20),
+            purpose = AdvertisementContractPurpose.FAST_APPLICANTS,
+            budgetAmount = null,
+            categories = emptySet(),
+            scheduleRequest = null,
+            advertisementRequest = null,
+            managerName = "김담당",
+            email = email,
+            phoneNumber = "010-1234-5678",
+            businessNumberType = null,
+            businessNumber = null,
+            invoiceMethod = AdvertisementContractInvoiceMethod.TAX_INVOICE,
+            creativeMethod = AdvertisementContractCreativeMethod.REQUEST_PRODUCTION,
+        )
+        contract.changePaymentAmount(paymentAmount)
+        entityManager.persist(contract)
+        return checkNotNull(contract.id)
+    }
+
+    private fun flush() {
+        entityManager.flush()
+        entityManager.clear()
+    }
+
+    private fun SalesLeadPageDto.ids(): List<Long?> = items.map { it.salesLead.id }
 
     private fun stage(name: String, sortOrder: Int, fixedFirst: Boolean = false): Long =
         checkNotNull(salesOptionRepository.save(SalesOption(SalesOptionKind.STAGE, name, sortOrder, fixedFirst)).id)
