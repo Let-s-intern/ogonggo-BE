@@ -190,6 +190,16 @@ data class AdminSalesLeadKindRequest(
     fun requiredKind(): SalesLeadKind = checkNotNull(kind) { "검증을 거친 구분이 없습니다." }
 }
 
+/** 세일즈 보드 목록 표의 사용자 속성 값 중 바꿀 것. 보낸 키만 합친다. */
+data class AdminSalesLeadCustomFieldsRequest(
+    @Schema(
+        description = "키는 표 문서의 속성 id, 값은 그 속성 타입의 값입니다. null은 그 키를 지웁니다(정의에 없는 키도 지울 수 있습니다). " +
+            "보내지 않은 키는 그대로입니다. TEXT는 2000자 이하 글자, URL은 2048자 이하 글자, NUMBER는 유한한 수, DATE는 YYYY-MM-DD, " +
+            "SELECT는 선택지 id 하나, MULTI_SELECT는 겹치지 않는 선택지 id 배열(50개 이하), CHECKBOX는 true·false입니다.",
+    )
+    val values: Map<String, Any?>,
+)
+
 /** 리드와 잇거나 후보에서 뺄 오공고 기업 회원. */
 data class AdminSalesLeadMemberRequest(
     @Schema(description = "기업 회원 식별자(users.id)")

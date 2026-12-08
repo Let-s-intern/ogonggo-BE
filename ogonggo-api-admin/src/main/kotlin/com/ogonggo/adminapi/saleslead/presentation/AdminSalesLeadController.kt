@@ -6,6 +6,7 @@ import com.ogonggo.adminapi.response.SuccessResponse
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadCsvDuplicatePolicy
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadService
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadBulkDeleteRequest
+import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadCustomFieldsRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadKindRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadMemberRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadStageRequest
@@ -13,6 +14,7 @@ import com.ogonggo.adminapi.saleslead.presentation.request.CreateAdminSalesLeadR
 import com.ogonggo.adminapi.saleslead.presentation.request.ReplaceAdminSalesLeadRequest
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadBulkDeleteResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadCsvImportResponse
+import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadCustomFieldsResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadDetailResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadFilterCountResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadStageCountResponse
@@ -188,6 +190,13 @@ class AdminSalesLeadController(
         adminSalesLeadService.changeKind(salesLeadId, adminUserId, request.requiredKind())
         return SuccessResponse.ok(AdminSalesLeadDetailResponse.from(adminSalesLeadService.getSalesLead(salesLeadId)))
     }
+
+    @PatchMapping("/{salesLeadId}/custom-fields")
+    override fun updateCustomFields(
+        @PathVariable("salesLeadId") salesLeadId: Long,
+        @RequestBody request: AdminSalesLeadCustomFieldsRequest,
+    ): ResponseEntity<SuccessResponse<AdminSalesLeadCustomFieldsResponse>> =
+        SuccessResponse.ok(AdminSalesLeadCustomFieldsResponse.from(adminSalesLeadService.mergeCustomFields(salesLeadId, request.values)))
 
     /** 연결이 커밋된 뒤의 행을 다시 읽어 응답한다. */
     @PutMapping("/{salesLeadId}/member-link")

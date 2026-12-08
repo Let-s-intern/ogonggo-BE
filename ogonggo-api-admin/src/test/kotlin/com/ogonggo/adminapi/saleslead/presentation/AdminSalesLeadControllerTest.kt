@@ -10,6 +10,7 @@ import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadContactResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadContractResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadCsvDuplicatePolicy
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadCsvImportResult
+import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadCustomFieldsResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadPageResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadService
@@ -17,10 +18,12 @@ import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadSummary
 import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionRefResult
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
+import com.ogonggo.core.error.EntityNotFoundException
 import com.ogonggo.core.error.InvalidValueException
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadManagementSearchCondition
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberStatus
+import com.ogonggo.core.saleslead.error.SalesLeadErrorCode
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadContactDto
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
 import com.ogonggo.core.salesoption.error.SalesOptionErrorCode
@@ -437,6 +440,75 @@ class AdminSalesLeadControllerTest @Autowired constructor(
         Mockito.verifyNoInteractions(adminSalesLeadService)
     }
 
+    @Test
+    fun `사용자 속성 값 합치기는 null 을 지우기로 넘기고 합친 뒤의 값 전부를 준다`() {
+        // given
+        val received = mutableListOf<Map<String, Any?>>()
+        Mockito.`when`(adminSalesLeadService.mergeCustomFields(Mockito.eq(3L), Mockito.anyMap())).thenAnswer { invocation ->
+            received += invocation.getArgument<Map<String, Any?>>(1)
+            AdminSalesLeadCustomFieldsResult(3L, mapOf("c_priority" to "o_high", "c_budget" to 1.5))
+        }
+        val body = """{"values": {"c_priority": "o_high", "c_budget": 1.5, "c_checked": null}}"""
+
+        // when & then
+        mockMvc.perform(admin(patch("$PATH/3/custom-fields").contentType(MediaType.APPLICATION_JSON).content(body)))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.salesLeadId").value(3))
+            .andExpect(jsonPath("$.data.customFields.c_priority").value("o_high"))
+            .andExpect(jsonPath("$.data.customFields.c_budget").value(1.5))
+        assertEquals(listOf(mapOf("c_priority" to "o_high", "c_budget" to 1.5, "c_checked" to null)), received)
+    }
+
+    @Test
+    fun `사용자 속성 값 합치기는 values 가 객체가 아니거나 없으면 400 이고 식별자는 양수여야 한다`() {
+        // when & then
+        listOf(
+            "$PATH/3/custom-fields" to "{}",
+            "$PATH/3/custom-fields" to """{"values": ["c_priority"]}""",
+            "$PATH/3/custom-fields" to """{"values": null}""",
+            "$PATH/0/custom-fields" to """{"values": {}}""",
+        ).forEach { (path, body) ->
+            mockMvc.perform(admin(patch(path).contentType(MediaType.APPLICATION_JSON).content(body)))
+                .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+        }
+        Mockito.verifyNoInteractions(adminSalesLeadService)
+    }
+
+    @Test
+    fun `사용자 속성 값 합치기는 없는 리드면 404, 없는 속성이나 타입이 틀린 값이면 키를 담은 400 이다`() {
+        // given
+        Mockito.`when`(adminSalesLeadService.mergeCustomFields(Mockito.eq(9L), Mockito.anyMap()))
+            .thenThrow(EntityNotFoundException(SalesLeadErrorCode.SALES_LEAD_NOT_FOUND))
+        Mockito.`when`(adminSalesLeadService.mergeCustomFields(Mockito.eq(3L), Mockito.anyMap()))
+            .thenThrow(InvalidRequestFieldException("values.c_unknown", "표 문서에 없는 속성입니다."))
+        Mockito.`when`(adminSalesLeadService.mergeCustomFields(Mockito.eq(4L), Mockito.anyMap()))
+            .thenThrow(InvalidRequestFieldException("values.c_budget", "숫자 속성에 맞지 않는 값입니다. 유한한 수여야 합니다."))
+
+        // when & then
+        mockMvc.perform(admin(patch("$PATH/9/custom-fields").contentType(MediaType.APPLICATION_JSON).content("""{"values": {"c_priority": "o_high"}}""")))
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.code").value("SALES_LEAD_NOT_FOUND"))
+        mockMvc.perform(admin(patch("$PATH/3/custom-fields").contentType(MediaType.APPLICATION_JSON).content("""{"values": {"c_unknown": "값"}}""")))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value("[values.c_unknown] 표 문서에 없는 속성입니다."))
+        mockMvc.perform(admin(patch("$PATH/4/custom-fields").contentType(MediaType.APPLICATION_JSON).content("""{"values": {"c_budget": "많음"}}""")))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value(startsWith("[values.c_budget]")))
+    }
+
+    @Test
+    fun `상세는 사용자 속성 값을 customFields 로 준다`() {
+        // given
+        Mockito.`when`(adminSalesLeadService.getSalesLead(3L)).thenReturn(detail(null))
+
+        // when & then
+        mockMvc.perform(admin(get("$PATH/3")))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.customFields.c_priority").value("o_high"))
+            .andExpect(jsonPath("$.data.customFields.c_tags[0]").value("o_a"))
+    }
+
     private fun summary(
         source: AdminSalesOptionRefResult?,
         additionalContacts: List<AdminSalesLeadContactResult> = emptyList(),
@@ -472,6 +544,7 @@ class AdminSalesLeadControllerTest @Autowired constructor(
     ) = AdminSalesLeadResult(
         summary = summary(source, additionalContacts),
         memo = null,
+        customFields = mapOf("c_priority" to "o_high", "c_tags" to listOf("o_a")),
         timelineNotes = emptyList(),
         advertisementContracts = emptyList(),
         activeDeals = emptyList(),

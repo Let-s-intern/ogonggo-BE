@@ -114,6 +114,7 @@ class AdminOpenApiContractTest @Autowired constructor(
             "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}/delete",
             "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1stage/patch",
             "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1kind/patch",
+            "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1custom-fields/patch",
             "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1timeline-notes/post",
             "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1timeline-notes~1{noteId}/put",
             "/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1timeline-notes~1{noteId}/delete",
@@ -233,6 +234,23 @@ class AdminOpenApiContractTest @Autowired constructor(
             listOf("TEXT", "NUMBER", "DATE", "SELECT", "MULTI_SELECT", "CHECKBOX", "URL"),
             document.at("/components/schemas/AdminSalesBoardTablePropertyResponse/properties/type/enum").map { it.asText() },
         )
+    }
+
+    @Test
+    fun `리드 사용자 속성 값 합치기는 작업 이름과 응답, 400·404 를 명세하고 상세는 customFields 를 싣는다`() {
+        val document = openApiDocument()
+
+        val update = document.at("/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1custom-fields/patch")
+        assertEquals("updateSalesLeadCustomFields", update.at("/operationId").asText())
+        assertTrue(update.at("/responses/400/description").asText().startsWith("BAD_REQUEST"))
+        assertTrue(update.at("/responses/404/description").asText().startsWith("SALES_LEAD_NOT_FOUND"))
+        assertEquals("values", document.at("/components/schemas/AdminSalesLeadCustomFieldsRequest/required/0").asText())
+        assertEquals("object", document.at("/components/schemas/AdminSalesLeadCustomFieldsRequest/properties/values/type").asText())
+        assertEquals(
+            setOf("salesLeadId", "customFields"),
+            document.at("/components/schemas/AdminSalesLeadCustomFieldsResponse/properties").fieldNames().asSequence().toSet(),
+        )
+        assertEquals("object", document.at("/components/schemas/AdminSalesLeadDetailResponse/properties/customFields/type").asText())
     }
 
     @Test

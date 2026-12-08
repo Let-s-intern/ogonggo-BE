@@ -23,6 +23,10 @@ import com.ogonggo.core.advertisementproduct.implement.dto.AdvertisementProductS
 import com.ogonggo.core.contentreview.domain.ContentReviewStatus
 import com.ogonggo.core.error.EntityNotFoundException
 import com.ogonggo.core.error.InvalidValueException
+import com.ogonggo.core.salesboardtable.domain.SalesBoardTableProperty
+import com.ogonggo.core.salesboardtable.domain.SalesBoardTablePropertyOption
+import com.ogonggo.core.salesboardtable.domain.SalesBoardTablePropertyType
+import com.ogonggo.core.salesboardtable.implement.SalesBoardTableManager
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadManagementSearchCondition
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
@@ -76,6 +80,7 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
     private val productAppender: AdvertisementProductAppender,
     private val productReader: AdvertisementProductReader,
     private val jdbcTemplate: JdbcTemplate,
+    private val salesBoardTableManager: SalesBoardTableManager,
     private val clock: Clock,
 ) {
 
@@ -94,6 +99,7 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         jdbcTemplate.update("delete from sales_lead_contact")
         jdbcTemplate.update("delete from sales_lead")
         jdbcTemplate.update("delete from sales_option")
+        jdbcTemplate.update("delete from sales_board_table")
         jdbcTemplate.update("delete from company_profiles")
         jdbcTemplate.update("delete from users")
         notStarted = option("STAGE", "시작 전", 0, fixedFirst = true)
@@ -926,6 +932,80 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
 
         val missing = assertThrows(EntityNotFoundException::class.java) { service.linkMember(salesLeadId, 999_999) }
         assertEquals(UserErrorCode.USER_NOT_FOUND, missing.errorCode)
+    }
+
+    @Test
+    fun `사용자 속성 값은 보낸 키만 합치고 null 은 지우며 상세에 customFields 로 다시 읽힌다`() {
+        // given
+        customFieldTable()
+        val salesLeadId = create(fields("클래스101"))
+        val before = service.getSalesLead(salesLeadId).customFields
+
+        // when
+        val first = service.mergeCustomFields(
+            salesLeadId,
+            mapOf("c_priority" to "o_high", "c_budget" to 1200000, "c_checked" to true, "c_tags" to listOf("o_a", "o_b")),
+        )
+        val second = service.mergeCustomFields(salesLeadId, mapOf("c_checked" to null, "c_due" to "2026-12-31", "c_removed" to null))
+
+        // then
+        assertEquals(emptyMap<String, Any>(), before)
+        assertEquals(4, first.customFields.size)
+        val expected = mapOf("c_priority" to "o_high", "c_budget" to 1200000, "c_tags" to listOf("o_a", "o_b"), "c_due" to "2026-12-31")
+        assertEquals(AdminSalesLeadCustomFieldsResult(salesLeadId, expected), second)
+        assertEquals(expected, service.getSalesLead(salesLeadId).customFields)
+    }
+
+    @Test
+    fun `사용자 속성 값은 표 문서에 없는 속성이나 타입이 틀린 값이면 400 이고 아무 키도 바뀌지 않으며, 없거나 지운 행은 404 다`() {
+        // given
+        customFieldTable()
+        val salesLeadId = create(fields("클래스101"))
+        service.mergeCustomFields(salesLeadId, mapOf("c_priority" to "o_high"))
+        val deleted = create(fields("와디즈"))
+        service.deleteSalesLead(deleted)
+
+        // when
+        val unknown = assertThrows(InvalidRequestFieldException::class.java) {
+            service.mergeCustomFields(salesLeadId, mapOf("c_priority" to "o_low", "c_unknown" to "값"))
+        }
+        val wrongType = assertThrows(InvalidRequestFieldException::class.java) {
+            service.mergeCustomFields(salesLeadId, mapOf("c_priority" to null, "c_budget" to "많음"))
+        }
+        val unknownOption = assertThrows(InvalidRequestFieldException::class.java) {
+            service.mergeCustomFields(salesLeadId, mapOf("c_priority" to "o_missing"))
+        }
+        val notFound = listOf(999_999L, deleted).map { id ->
+            assertThrows(EntityNotFoundException::class.java) { service.mergeCustomFields(id, mapOf("c_priority" to "o_high")) }.errorCode
+        }
+
+        // then
+        assertEquals(listOf("values.c_unknown", "values.c_budget", "values.c_priority"), listOf(unknown, wrongType, unknownOption).map { it.fieldName })
+        assertEquals(mapOf("c_priority" to "o_high"), service.getSalesLead(salesLeadId).customFields)
+        assertEquals(listOf(SalesLeadErrorCode.SALES_LEAD_NOT_FOUND, SalesLeadErrorCode.SALES_LEAD_NOT_FOUND), notFound)
+    }
+
+    private fun customFieldTable() {
+        salesBoardTableManager.replace(
+            listOf(
+                SalesBoardTableProperty(
+                    "c_priority",
+                    "우선순위",
+                    SalesBoardTablePropertyType.SELECT,
+                    listOf(SalesBoardTablePropertyOption("o_high", "높음"), SalesBoardTablePropertyOption("o_low", "낮음")),
+                ),
+                SalesBoardTableProperty("c_budget", "예산", SalesBoardTablePropertyType.NUMBER, emptyList()),
+                SalesBoardTableProperty("c_checked", "예산 확인", SalesBoardTablePropertyType.CHECKBOX, emptyList()),
+                SalesBoardTableProperty("c_due", "마감일", SalesBoardTablePropertyType.DATE, emptyList()),
+                SalesBoardTableProperty(
+                    "c_tags",
+                    "태그",
+                    SalesBoardTablePropertyType.MULTI_SELECT,
+                    listOf(SalesBoardTablePropertyOption("o_a", "가"), SalesBoardTablePropertyOption("o_b", "나")),
+                ),
+            ),
+            emptyMap(),
+        ) { field, reason -> throw AssertionError("$field $reason") }
     }
 
     private fun create(

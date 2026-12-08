@@ -6,6 +6,7 @@ import com.ogonggo.adminapi.response.PageResponse
 import com.ogonggo.adminapi.response.SuccessResponse
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadCsvDuplicatePolicy
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadBulkDeleteRequest
+import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadCustomFieldsRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadKindRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadMemberRequest
 import com.ogonggo.adminapi.saleslead.presentation.request.AdminSalesLeadStageRequest
@@ -13,6 +14,7 @@ import com.ogonggo.adminapi.saleslead.presentation.request.CreateAdminSalesLeadR
 import com.ogonggo.adminapi.saleslead.presentation.request.ReplaceAdminSalesLeadRequest
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadBulkDeleteResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadCsvImportResponse
+import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadCustomFieldsResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadDetailResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadFilterCountResponse
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadStageCountResponse
@@ -302,6 +304,36 @@ interface AdminSalesLeadApi {
         @Positive salesLeadId: Long,
         @Valid request: AdminSalesLeadKindRequest,
     ): ResponseEntity<SuccessResponse<AdminSalesLeadDetailResponse>>
+
+    @Operation(
+        operationId = "updateSalesLeadCustomFields",
+        summary = "리드·고객사 사용자 속성 값 합치기",
+        description = """
+            세일즈 보드 목록 표에서 운영자가 만든 속성의 값을 바꿉니다. 보낸 키만 합치고, null은 그 키를 지우며, 보내지 않은 키는 그대로입니다.
+            값은 표 문서(GET /sales-board/table)의 속성 정의에 맞아야 합니다. 하나라도 맞지 않으면 아무것도 바꾸지 않습니다.
+            합친 뒤의 값 전부를 반환합니다.
+        """,
+    )
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "200", description = "합치기 성공. 합친 뒤의 값 전부", useReturnTypeSchema = true),
+            ApiResponse(
+                responseCode = "400",
+                description = "BAD_REQUEST: values가 없거나, 표 문서에 없는 속성이거나, 값이 속성 타입에 맞지 않습니다. " +
+                    "message가 [values.c_priority]처럼 키를 알립니다.",
+                content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+            ),
+            ApiResponse(
+                responseCode = "404",
+                description = SALES_LEAD_NOT_FOUND_DESCRIPTION,
+                content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+            ),
+        ],
+    )
+    fun updateCustomFields(
+        @Positive salesLeadId: Long,
+        @Valid request: AdminSalesLeadCustomFieldsRequest,
+    ): ResponseEntity<SuccessResponse<AdminSalesLeadCustomFieldsResponse>>
 
     @Operation(
         operationId = "linkSalesLeadMember",

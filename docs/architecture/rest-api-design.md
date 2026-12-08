@@ -285,6 +285,7 @@ DELETE /api/v1/admin/sales-leads/{salesLeadId}                     삭제
 POST   /api/v1/admin/sales-leads/deletions                         여러 건 삭제
 PATCH  /api/v1/admin/sales-leads/{salesLeadId}/stage               단계 변경(상태변경 메모를 남김)
 PATCH  /api/v1/admin/sales-leads/{salesLeadId}/kind                구분 바꾸기(리드 ↔ 고객사, 기록 메모를 남김)
+PATCH  /api/v1/admin/sales-leads/{salesLeadId}/custom-fields       사용자 속성 값 합치기(세일즈 보드 목록 표)
 POST   /api/v1/admin/sales-leads/{salesLeadId}/timeline-notes      타임라인 메모 추가
 PUT    /api/v1/admin/sales-leads/{salesLeadId}/timeline-notes/{noteId}  타임라인 메모 수정
 DELETE /api/v1/admin/sales-leads/{salesLeadId}/timeline-notes/{noteId}  타임라인 메모 삭제
@@ -308,6 +309,9 @@ POST   /api/v1/admin/sales-leads/member-imports                    비즈니스 
 - 추가는 회사명이 필수이고 구분(`kind`)을 비우면 리드, 단계(`stageOptionId`)를 비우면 고정 첫 단계(`시작 전`)입니다. 수정은 CSV로 만든 회사만 있는 행을 고칠 수 있게 이름을 비울 수 있습니다. 추가는 같은 추가 연락처·이메일의 행이 있어도 막지 않습니다. 추가할 때의 단계는 상태변경 메모를 남기지 않습니다.
 - 첫 연락 수단(2026-12-07 LC-3706 전 이름 출처)과 카테고리(같은 날 enum 에서 옮김)는 [세일즈 옵션](#세일즈-옵션) id(`sourceOptionId`, `categoryOptionId`)로 받고 비울 수 있습니다. 고를 수 없는 옵션이면 400 `SALES_OPTION_UNAVAILABLE`입니다. 이메일(`email`)과 전화(`phone`)는 각 칸에 둡니다. 2026-12-07 마이그레이션에서 연락 수단이 이메일·전화인 리드의 `contact`를 각 칸으로 옮겼습니다.
 - 그 밖의 연락처는 추가 연락수단 `additionalContacts`(`[{ channelOptionId, value }]`, 20줄까지, 값 1~255자)로 받습니다(2026-12-07, LC-3706). 한 사람이 링크드인·카카오톡처럼 여러 수단을 가져 칸 하나(`contact`)와 연락 수단 하나(`contactChannelOptionId`)로는 담을 수 없어 줄 목록으로 바꿨고, 두 칸은 요청·응답에서 뺐습니다. 종류가 없거나 지웠거나 다른 종류의 옵션이면 400 `SALES_OPTION_UNAVAILABLE`입니다. PUT은 전체 교체지만 이 목록만은 보내지 않거나 `null`이면 그대로 둡니다. 백엔드를 먼저 배포하므로 이 목록을 모르는 예전 화면의 수정이 옮겨 둔 줄을 지우지 않게 하려는 것입니다. 빈 배열은 모두 지웁니다. 예전 필드(`contact`, `contactChannelOptionId`)를 보내도 모르는 필드라 400 없이 무시합니다.
+- 사용자 속성 값(결정일: 2026-12-08, LC-3712 / 리뷰 상태: 팀 리뷰 필요). [세일즈 보드](#세일즈-보드) 목록 표에서 운영자가 만든 속성의 값은 행의 JSON 칸 `sales_lead.custom_fields`에 둡니다. 속성을 더하거나 지워도 스키마가 바뀌지 않게 하려는 것입니다. `PATCH .../custom-fields`(`{ "values": { "c_priority": "o_high", "c_budget": null } }`)는 보낸 키만 합치고 `null`은 그 키를 지우며 보내지 않은 키는 그대로 둡니다. 화면이 칸 하나씩 고치므로 전체 교체가 아니라 부분 수정이고, 같은 요청을 반복해도 결과가 같습니다. 응답은 200과 `{ salesLeadId, customFields }`(합친 뒤의 값 전부)입니다.
+  - 값은 표 문서의 속성 정의에 맞아야 합니다. `TEXT`는 2000자 이하 글자, `URL`은 2048자 이하 글자, `NUMBER`는 유한한 수, `DATE`는 `YYYY-MM-DD`, `SELECT`는 그 속성 선택지 id 하나, `MULTI_SELECT`는 그 속성 선택지 id의 겹치지 않는 배열(50개 이하), `CHECKBOX`는 참·거짓입니다. 표 문서에 없는 속성이거나 타입이 맞지 않으면 아무것도 바꾸지 않고 400 `BAD_REQUEST`(`[values.c_priority]`)입니다. 없거나 지운 행은 404 `SALES_LEAD_NOT_FOUND`입니다.
+  - `null`(지우기)은 표 문서에 없는 키도 받습니다. 속성을 지우거나 타입을 바꿔도 서버는 행에 남은 값을 지우지 않으므로, 남은 값을 화면이 지울 수 있게 하려는 것입니다.
 - 타임라인 메모는 아래 [세일즈 타임라인 메모](#세일즈-타임라인-메모)를 따릅니다.
 - CSV 업로드는 정해진 양식만 받습니다. 한 행이라도 잘못되면 아무것도 넣지 않고 400 `BAD_REQUEST`의 message에 `[file] 3행 단계: ...`처럼 모든 문제를 담습니다(앞 50건, 나머지는 건수만). 가져오기 내역과 되돌리기가 없어 일부만 들어가는 일을 막기 위해서입니다. 같은 사람(이메일이 같거나, 법인 표기를 뺀 회사명과 이름이 같음)인 행은 multipart 필드 `duplicatePolicy`(`SKIP` 기본, `OVERWRITE`, `CREATE`)대로 건너뛰거나 덮어쓰거나 새로 만들고, 파일 안에서 같은 사람인 뒤 행은 늘 건너뜁니다(2026-12-07, LC-3707). 다시 넣을 때 사람이 고르게 하려고 정책을 요청에 두었고, 기본값은 이전 동작에 가까운 건너뛰기입니다. 여러 건을 만들지만 하나를 가리킬 식별자가 없어 201이 아니라 200과 `{ createdCount, overwrittenCount, skippedCount, skippedRowNumbers }`로 응답합니다. 양식은 [API 성공 응답의 영업 리드](api-response.md#영업-리드)에 있습니다.
 - 업로드 파일 크기는 관리자 API의 multipart 기본 한도(1MB)를 따르며 넘으면 400 `BAD_REQUEST`입니다. 2,000행을 넣기에 충분하다고 보았습니다.

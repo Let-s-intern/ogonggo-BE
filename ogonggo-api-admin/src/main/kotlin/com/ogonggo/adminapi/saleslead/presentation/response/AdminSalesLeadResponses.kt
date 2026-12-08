@@ -5,6 +5,7 @@ import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadColleagueResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadContactResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadContractResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadCsvImportResult
+import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadCustomFieldsResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadFilterCountResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadManagerResult
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadMemberCandidateResult
@@ -40,6 +41,9 @@ private const val TOTAL_PAYMENT_DESCRIPTION =
     "누적 거래액(원). 이 사람의 유료 광고 신청(APPLICATION_FORM) 중 승인(APPROVED) 계약 결제 금액 합입니다. 이 행에 연결한 회원이 신청한 계약을 이 사람의 계약으로 보고, 연결이 없으면 0입니다."
 private const val LAST_CONTACTED_DESCRIPTION = "마지막 컨택일. 구분(기록·예정·상태변경)을 가리지 않고 타임라인 메모 중 가장 늦은 날짜입니다. 메모가 없으면 null입니다."
 private const val NEXT_SCHEDULED_DESCRIPTION = "다음 예정. 오늘 이후(당일 포함) 가장 이른 예정 메모입니다. 없으면 null입니다."
+private const val CUSTOM_FIELDS_DESCRIPTION =
+    "세일즈 보드 목록 표의 사용자 속성 값. 키는 속성 id(GET /sales-board/table), 값은 그 속성 타입의 값입니다. " +
+        "없으면 빈 객체입니다. 속성을 지우거나 타입을 바꿔도 남은 값은 그대로 오므로 정의에 없거나 타입이 맞지 않는 값은 빈 값으로 봅니다."
 
 data class AdminSalesLeadSummaryResponse(
     val id: Long,
@@ -148,6 +152,8 @@ data class AdminSalesLeadDetailResponse(
     val nextScheduledNote: AdminSalesScheduledNoteResponse?,
     @Schema(description = "고정 메모")
     val memo: String?,
+    @Schema(description = CUSTOM_FIELDS_DESCRIPTION)
+    val customFields: Map<String, Any>,
     @Schema(description = "타임라인 메모. 날짜가 늦은 순, 같은 날은 나중에 쓴 것부터입니다.")
     val timelineNotes: List<AdminSalesTimelineNoteResponse>,
     @Schema(description = "이 사람의 광고 계약 전부(상태·경로 무관). 이 행에 연결한 회원이 신청한 계약이고, 연결이 없으면 빈 배열입니다. 등록 역순입니다.")
@@ -191,6 +197,7 @@ data class AdminSalesLeadDetailResponse(
                 lastContactedDate = summary.lastContactedDate,
                 nextScheduledNote = summary.nextScheduledNote?.let(AdminSalesScheduledNoteResponse::from),
                 memo = result.memo,
+                customFields = result.customFields,
                 timelineNotes = result.timelineNotes.map(AdminSalesTimelineNoteResponse::from),
                 advertisementContracts = result.advertisementContracts.map(AdminSalesLeadContractResponse::from),
                 activeDeals = result.activeDeals.map(AdminSalesLeadContractResponse::from),
@@ -313,6 +320,17 @@ data class AdminSalesLeadStageCountItemResponse(
     companion object {
         internal fun from(result: AdminSalesLeadStageCount): AdminSalesLeadStageCountItemResponse =
             AdminSalesLeadStageCountItemResponse(stageOptionId = result.stageOptionId, name = result.name, count = result.count)
+    }
+}
+
+data class AdminSalesLeadCustomFieldsResponse(
+    val salesLeadId: Long,
+    @Schema(description = CUSTOM_FIELDS_DESCRIPTION)
+    val customFields: Map<String, Any>,
+) {
+    companion object {
+        internal fun from(result: AdminSalesLeadCustomFieldsResult) =
+            AdminSalesLeadCustomFieldsResponse(salesLeadId = result.salesLeadId, customFields = result.customFields)
     }
 }
 
