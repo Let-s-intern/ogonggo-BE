@@ -93,11 +93,14 @@ class SalesBoardTable internal constructor(
         /** 뷰 설정을 JSON으로 직렬화한 크기(UTF-8 바이트)의 상한. 64KB. */
         const val MAX_VIEW_SETTINGS_BYTES = 64 * 1024
 
-        /** 속성 id: `c_`로 시작하는 42자 이하의 영문·숫자·`_`·`-`. */
-        val PROPERTY_ID_PATTERN = Regex("^c_[A-Za-z0-9_-]{0,40}$")
+        /** 속성 id: `c_`로 시작하는 42자 이하의 영문·숫자·`_`·`-`. 요청 검증(`@Pattern`)도 이 값을 쓴다. */
+        const val PROPERTY_ID_REGEXP = "^c_[A-Za-z0-9_-]{0,40}$"
 
-        /** 선택지 id: `o_`로 시작하는 42자 이하의 영문·숫자·`_`·`-`. */
-        val OPTION_ID_PATTERN = Regex("^o_[A-Za-z0-9_-]{0,40}$")
+        /** 선택지 id: `o_`로 시작하는 42자 이하의 영문·숫자·`_`·`-`. 요청 검증(`@Pattern`)도 이 값을 쓴다. */
+        const val OPTION_ID_REGEXP = "^o_[A-Za-z0-9_-]{0,40}$"
+
+        private val PROPERTY_ID_PATTERN = Regex(PROPERTY_ID_REGEXP)
+        private val OPTION_ID_PATTERN = Regex(OPTION_ID_REGEXP)
 
         private val VIEW_SETTINGS_MAPPER = ObjectMapper()
 

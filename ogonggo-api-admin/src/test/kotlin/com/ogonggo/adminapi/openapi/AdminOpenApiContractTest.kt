@@ -124,6 +124,8 @@ class AdminOpenApiContractTest @Autowired constructor(
             "/paths/~1api~1v1~1admin~1sales-board~1cards/get",
             "/paths/~1api~1v1~1admin~1sales-board~1cards~1{salesLeadId}~1stage/patch",
             "/paths/~1api~1v1~1admin~1sales-board~1calendar/get",
+            "/paths/~1api~1v1~1admin~1sales-board~1table/get",
+            "/paths/~1api~1v1~1admin~1sales-board~1table/put",
             "/paths/~1api~1v1~1admin~1sales-options/get",
             "/paths/~1api~1v1~1admin~1sales-options/post",
             "/paths/~1api~1v1~1admin~1sales-options~1{salesOptionId}/patch",
@@ -204,6 +206,32 @@ class AdminOpenApiContractTest @Autowired constructor(
         assertEquals(
             setOf("createdCount", "linkedCount", "skippedCount"),
             document.at("/components/schemas/AdminSalesLeadMemberImportResponse/properties").fieldNames().asSequence().toSet(),
+        )
+    }
+
+    @Test
+    fun `세일즈 보드 표 문서는 작업 이름과 속성 타입 enum, id 모양과 개수 제한, 400 을 명세한다`() {
+        val document = openApiDocument()
+
+        assertEquals("getSalesBoardTable", document.at("/paths/~1api~1v1~1admin~1sales-board~1table/get/operationId").asText())
+        val replace = document.at("/paths/~1api~1v1~1admin~1sales-board~1table/put")
+        assertEquals("replaceSalesBoardTable", replace.at("/operationId").asText())
+        assertTrue(replace.at("/responses/200/content/application~1json/schema").isObject)
+        assertTrue(replace.at("/responses/400/description").asText().startsWith("BAD_REQUEST"))
+        assertEquals(
+            setOf("properties", "view"),
+            document.at("/components/schemas/AdminSalesBoardTableResponse/properties").fieldNames().asSequence().toSet(),
+        )
+        val request = document.at("/components/schemas/AdminSalesBoardTableRequest")
+        assertEquals(setOf("properties", "view"), request.at("/required").map { it.asText() }.toSet())
+        assertEquals(50, request.at("/properties/properties/maxItems").asInt())
+        assertEquals("object", request.at("/properties/view/type").asText())
+        val property = document.at("/components/schemas/AdminSalesBoardTablePropertyRequest/properties")
+        assertEquals("^c_[A-Za-z0-9_-]{0,40}$", property.at("/id/pattern").asText())
+        assertEquals(100, property.at("/options/maxItems").asInt())
+        assertEquals(
+            listOf("TEXT", "NUMBER", "DATE", "SELECT", "MULTI_SELECT", "CHECKBOX", "URL"),
+            document.at("/components/schemas/AdminSalesBoardTablePropertyResponse/properties/type/enum").map { it.asText() },
         )
     }
 

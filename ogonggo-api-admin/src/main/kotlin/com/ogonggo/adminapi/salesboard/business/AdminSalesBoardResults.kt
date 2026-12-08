@@ -3,6 +3,8 @@ package com.ogonggo.adminapi.salesboard.business
 import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionRefResult
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
+import com.ogonggo.core.salesboardtable.domain.SalesBoardTable
+import com.ogonggo.core.salesboardtable.domain.SalesBoardTableProperty
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
 import java.time.LocalDate
@@ -127,3 +129,13 @@ data class AdminSalesBoardAdvertisementPeriodResult(
     val endDate: LocalDate,
     val card: AdminSalesBoardCardRefResult,
 )
+
+/** 목록 표의 팀 공용 표 문서. [view]는 화면만 해석하는 뷰 설정 그대로다. */
+data class AdminSalesBoardTableResult(
+    val properties: List<SalesBoardTableProperty>,
+    val view: Map<String, Any?>,
+) {
+    companion object {
+        fun from(table: SalesBoardTable) = AdminSalesBoardTableResult(table.properties, table.viewSettings)
+    }
+}

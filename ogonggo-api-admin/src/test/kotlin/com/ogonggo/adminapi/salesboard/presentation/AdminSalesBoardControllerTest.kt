@@ -4,12 +4,17 @@ import com.ogonggo.adminapi.auth.business.AdminAuthService
 import com.ogonggo.adminapi.auth.presentation.AdminAuthenticationFilter.Companion.ADMIN_AUTHORITY
 import com.ogonggo.adminapi.config.AdminSecurityConfiguration
 import com.ogonggo.adminapi.error.AdminApiExceptionHandler
+import com.ogonggo.adminapi.error.InvalidRequestFieldException
 import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardCardResult
 import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardQuarter
 import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardResult
 import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardSearchCondition
 import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardService
+import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardTableResult
 import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionRefResult
+import com.ogonggo.core.salesboardtable.domain.SalesBoardTableProperty
+import com.ogonggo.core.salesboardtable.domain.SalesBoardTablePropertyOption
+import com.ogonggo.core.salesboardtable.domain.SalesBoardTablePropertyType
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
@@ -25,6 +30,7 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.LocalDate
@@ -128,6 +134,90 @@ class AdminSalesBoardControllerTest @Autowired constructor(
         Mockito.verifyNoInteractions(adminSalesBoardService)
     }
 
+    @Test
+    fun `표 문서는 속성 정의와 뷰 설정을 주고 속성 타입은 enum 이름이다`() {
+        // given
+        Mockito.`when`(adminSalesBoardService.getTable()).thenReturn(
+            AdminSalesBoardTableResult(
+                listOf(PRIORITY),
+                mapOf("order" to listOf("c_priority"), "widths" to mapOf("c_priority" to 160)),
+            ),
+        )
+
+        // when & then
+        mockMvc.perform(admin(get("$PATH/table")))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.properties[0].id").value("c_priority"))
+            .andExpect(jsonPath("$.data.properties[0].type").value("SELECT"))
+            .andExpect(jsonPath("$.data.properties[0].options[0].id").value("o_high"))
+            .andExpect(jsonPath("$.data.view.order[0]").value("c_priority"))
+            .andExpect(jsonPath("$.data.view.widths.c_priority").value(160))
+    }
+
+    @Test
+    fun `표 문서 저장은 속성과 뷰 설정을 넘기고 저장한 문서를 다시 읽어 주며 선택지를 빼면 빈 목록이다`() {
+        // given
+        val budget = SalesBoardTableProperty("c_budget", "예산", SalesBoardTablePropertyType.NUMBER, emptyList())
+        Mockito.`when`(adminSalesBoardService.getTable()).thenReturn(AdminSalesBoardTableResult(listOf(PRIORITY, budget), mapOf("hidden" to listOf("source"))))
+        val body = """
+            {
+              "properties": [
+                {"id": "c_priority", "name": "우선순위", "type": "SELECT", "options": [{"id": "o_high", "name": "높음"}]},
+                {"id": "c_budget", "name": "예산", "type": "NUMBER"}
+              ],
+              "view": {"hidden": ["source"]}
+            }
+        """
+
+        // when & then
+        mockMvc.perform(admin(put("$PATH/table").contentType(MediaType.APPLICATION_JSON).content(body)))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.properties[1].id").value("c_budget"))
+            .andExpect(jsonPath("$.data.view.hidden[0]").value("source"))
+        Mockito.verify(adminSalesBoardService).replaceTable(listOf(PRIORITY, budget), mapOf("hidden" to listOf("source")))
+    }
+
+    @Test
+    fun `표 문서 저장은 속성·선택지 id 모양, 개수, 타입 이름, 뷰 설정이 객체인지를 요청에서 보고 400이다`() {
+        // given
+        val property = """{"id": "c_a", "name": "속성", "type": "TEXT"}"""
+        val tooMany = (1..51).joinToString(",") { """{"id": "c_$it", "name": "속성", "type": "TEXT"}""" }
+
+        // when & then
+        listOf(
+            """{"properties": [{"id": "priority", "name": "속성", "type": "TEXT"}], "view": {}}""" to "[properties[0].id]",
+            """{"properties": [{"id": "c_a", "name": "속성", "type": "SELECT", "options": [{"id": "high", "name": "높음"}]}], "view": {}}""" to
+                "[properties[0].options[0].id]",
+            """{"properties": [$tooMany], "view": {}}""" to "[properties]",
+            """{"properties": [{"id": "c_a", "name": "속성", "type": "text"}], "view": {}}""" to null,
+            """{"properties": [$property], "view": []}""" to null,
+            """{"properties": [$property]}""" to null,
+            """{"view": {}}""" to null,
+        ).forEach { (body, messagePrefix) ->
+            val result = mockMvc.perform(admin(put("$PATH/table").contentType(MediaType.APPLICATION_JSON).content(body)))
+                .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+            messagePrefix?.let { prefix ->
+                result.andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.startsWith(prefix)))
+            }
+        }
+        Mockito.verifyNoInteractions(adminSalesBoardService)
+    }
+
+    @Test
+    fun `core 가 거른 표 문서 규칙은 칸 이름을 담은 400 이다`() {
+        // given
+        Mockito.doThrow(InvalidRequestFieldException("properties[1].id", "속성 id c_a가 겹칩니다."))
+            .`when`(adminSalesBoardService).replaceTable(Mockito.anyList(), Mockito.anyMap())
+        val body = """{"properties": [{"id": "c_a", "name": "가", "type": "TEXT"}, {"id": "c_a", "name": "나", "type": "TEXT"}], "view": {}}"""
+
+        // when & then
+        mockMvc.perform(admin(put("$PATH/table").contentType(MediaType.APPLICATION_JSON).content(body)))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+            .andExpect(jsonPath("$.message").value("[properties[1].id] 속성 id c_a가 겹칩니다."))
+    }
+
     private fun card(source: AdminSalesOptionRefResult?) = AdminSalesBoardCardResult(
         kind = SalesLeadKind.LEAD,
         id = 5L,
@@ -158,5 +248,12 @@ class AdminSalesBoardControllerTest @Autowired constructor(
     private companion object {
         const val PATH = "/api/v1/admin/sales-board"
         const val ADMIN_ID = 7L
+
+        val PRIORITY = SalesBoardTableProperty(
+            "c_priority",
+            "우선순위",
+            SalesBoardTablePropertyType.SELECT,
+            listOf(SalesBoardTablePropertyOption("o_high", "높음")),
+        )
     }
 }
