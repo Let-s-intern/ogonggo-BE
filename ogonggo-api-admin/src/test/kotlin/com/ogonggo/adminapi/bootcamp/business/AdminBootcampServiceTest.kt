@@ -17,6 +17,7 @@ import com.ogonggo.core.bootcamp.implement.dto.BootcampContentEditDto
 import com.ogonggo.core.bootcamp.implement.dto.BootcampUpdateDto
 import com.ogonggo.core.contentreview.domain.ContentReviewStatus
 import com.ogonggo.core.image.implement.ImageAssetManager
+import com.ogonggo.core.user.implement.CompanyProfileReader
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
 import java.time.Clock
@@ -39,6 +40,7 @@ class AdminBootcampServiceTest {
         bootcampMetricReader,
         bootcampContentReader,
         imageAssetManager,
+        Mockito.mock(CompanyProfileReader::class.java),
         clock,
     )
 

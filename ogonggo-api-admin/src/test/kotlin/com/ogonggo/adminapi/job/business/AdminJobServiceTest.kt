@@ -22,12 +22,17 @@ import com.ogonggo.core.job.implement.JobSourceReader
 import com.ogonggo.core.job.implement.TodayJobManager
 import com.ogonggo.core.job.implement.dto.JobContentEditDto
 import com.ogonggo.core.job.implement.dto.JobMetricDto
+import com.ogonggo.core.job.implement.dto.JobPageDto
 import com.ogonggo.core.job.implement.dto.JobUpdateDto
 import com.ogonggo.core.job.implement.dto.TodayJobDto
 import com.ogonggo.core.region.domain.Region
 import com.ogonggo.core.region.domain.SubRegion
 import com.ogonggo.core.contentreview.domain.ContentSource
 import com.ogonggo.core.contentreview.domain.ContentReviewStatus
+import com.ogonggo.core.job.domain.JobManagementSearchCondition
+import com.ogonggo.core.job.domain.JobSortType
+import com.ogonggo.core.user.implement.CompanyProfileReader
+import com.ogonggo.core.user.implement.dto.CompanyProfileDto
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -49,6 +54,7 @@ class AdminJobServiceTest {
     private val jobAnalysisReader = Mockito.mock(JobAnalysisReader::class.java)
     private val jobAnalysisManager = Mockito.mock(JobAnalysisManager::class.java)
     private val jobSourceManager = Mockito.mock(JobSourceManager::class.java)
+    private val companyProfileReader = Mockito.mock(CompanyProfileReader::class.java)
     private val service = AdminJobService(
         jobReader,
         jobManager,
@@ -58,6 +64,7 @@ class AdminJobServiceTest {
         jobAnalysisReader,
         jobAnalysisManager,
         jobSourceManager,
+        companyProfileReader,
         clock,
     )
 
@@ -278,6 +285,24 @@ class AdminJobServiceTest {
     }
 
     @Test
+    fun `목록은 공고를 등록한 비즈니스 회원의 기관명과 담당자명을 싣고 소유자가 없는 공고는 null이다`() {
+        // given
+        val owned = todayJob(id = 5L, ownerUserId = OWNER_ID)
+        val collected = todayJob(id = 2L, ownerUserId = null)
+        Mockito.`when`(jobReader.readManagementPage(JobManagementSearchCondition.NONE, JobSortType.LATEST, 0, 20))
+            .thenReturn(JobPageDto(listOf(owned, collected), page = 0, size = 20, totalElements = 2, totalPages = 1, hasNext = false))
+        Mockito.`when`(companyProfileReader.readAll(setOf(OWNER_ID)))
+            .thenReturn(mapOf(OWNER_ID to CompanyProfileDto(organizationName = "오공고 HR", managerName = "김담당", logoUrl = null, managerPhone = null, notificationEmail = null)))
+
+        // when
+        val result = service.getJobs(JobManagementSearchCondition.NONE, JobSortType.LATEST, 0, 20)
+
+        // then
+        assertEquals(listOf("오공고 HR", null), result.items.map { it.ownerOrganizationName })
+        assertEquals(listOf("김담당", null), result.items.map { it.ownerManagerName })
+    }
+
+    @Test
     fun `오늘의 공고 설정은 받은 순서 그대로 현재 시각과 함께 넘긴다`() {
         val todayJobs = listOf(
             TodayJobDto.Request(7L, "추천 제목", "추천 설명"),
@@ -289,8 +314,10 @@ class AdminJobServiceTest {
         Mockito.verify(todayJobManager).replace(todayJobs, NOW)
     }
 
-    private fun todayJob(id: Long): Job = Mockito.mock(Job::class.java).also { job ->
+    private fun todayJob(id: Long, ownerUserId: Long? = null): Job = Mockito.mock(Job::class.java).also { job ->
         Mockito.`when`(job.id).thenReturn(id)
+        // Mockito는 감싼 숫자 게터에 0을 돌려주므로 소유자 없음을 null로 맞춘다.
+        Mockito.`when`(job.ownerUserId).thenReturn(ownerUserId)
         Mockito.`when`(job.title).thenReturn("백엔드 개발자")
         Mockito.`when`(job.companyName).thenReturn("오공고")
         Mockito.`when`(job.employmentType).thenReturn(JobEmploymentType.FULL_TIME)
@@ -389,6 +416,7 @@ class AdminJobServiceTest {
     companion object {
         private const val JOB_ID = 1L
         private const val ADMIN_ID = 9L
+        private const val OWNER_ID = 31L
         private val NOW = LocalDateTime.of(2026, 8, 27, 12, 0)
     }
 }

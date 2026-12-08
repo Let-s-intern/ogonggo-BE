@@ -29,6 +29,7 @@ internal interface UserProfileJpaRepository : JpaRepository<UserProfile, Long> {
 
 internal interface CompanyProfileJpaRepository : JpaRepository<CompanyProfile, Long> {
     fun findByUserId(userId: Long): CompanyProfile?
+    fun findAllByUserIdIn(userIds: Collection<Long>): List<CompanyProfile>
 }
 
 internal interface LetsCareerJobProfileOutboxJpaRepository : JpaRepository<LetsCareerJobProfileOutbox, Long> {

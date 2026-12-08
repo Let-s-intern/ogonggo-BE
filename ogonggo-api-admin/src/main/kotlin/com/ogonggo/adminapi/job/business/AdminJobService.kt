@@ -22,6 +22,7 @@ import com.ogonggo.core.job.implement.dto.JobMetricDto
 import com.ogonggo.core.job.implement.dto.JobUpdateDto
 import com.ogonggo.core.job.implement.dto.TodayJobDto
 import com.ogonggo.core.contentreview.domain.ContentReviewStatus
+import com.ogonggo.core.user.implement.CompanyProfileReader
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -37,6 +38,7 @@ class AdminJobService(
     private val jobAnalysisReader: JobAnalysisReader,
     private val jobAnalysisManager: JobAnalysisManager,
     private val jobSourceManager: JobSourceManager,
+    private val companyProfileReader: CompanyProfileReader,
     private val clock: Clock,
 ) {
 
@@ -50,6 +52,7 @@ class AdminJobService(
         return AdminJobPageResult.from(
             result = result,
             metrics = jobMetricReader.readAll(result.jobs.map { it.requiredId() }),
+            ownerProfiles = companyProfileReader.readAll(result.jobs.mapNotNull { it.ownerUserId }.toSet()),
         )
     }
 
@@ -60,6 +63,7 @@ class AdminJobService(
             metric = jobMetricReader.read(jobId),
             sourceHtml = jobSourceReader.readHtml(jobId),
             analysis = jobAnalysisReader.readForAdmin(job),
+            ownerProfile = job.ownerUserId?.let(companyProfileReader::read),
         )
     }
 
@@ -153,9 +157,14 @@ class AdminJobService(
     fun getTodayJobs(): List<AdminTodayJobSummary> {
         val todayJobs = jobReader.readToday()
         val metrics = jobMetricReader.readAll(todayJobs.map { it.job.requiredId() })
+        val ownerProfiles = companyProfileReader.readAll(todayJobs.mapNotNull { it.job.ownerUserId }.toSet())
         return todayJobs.map { todayJob ->
             AdminTodayJobSummary(
-                job = AdminJobSummary.from(todayJob.job, metrics[todayJob.job.requiredId()] ?: JobMetricDto.EMPTY),
+                job = AdminJobSummary.from(
+                    job = todayJob.job,
+                    metric = metrics[todayJob.job.requiredId()] ?: JobMetricDto.EMPTY,
+                    ownerProfile = todayJob.job.ownerUserId?.let(ownerProfiles::get),
+                ),
                 recommendationTitle = todayJob.recommendationTitle,
                 recommendationDescription = todayJob.recommendationDescription,
             )

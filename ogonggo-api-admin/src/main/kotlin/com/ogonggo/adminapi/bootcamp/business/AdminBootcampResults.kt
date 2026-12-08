@@ -15,6 +15,7 @@ import com.ogonggo.core.bootcamp.implement.dto.BootcampPageDto
 import com.ogonggo.core.bootcamp.implement.dto.BootcampPartnerDto
 import com.ogonggo.core.contentreview.domain.ContentSource
 import com.ogonggo.core.contentreview.domain.ContentReviewStatus
+import com.ogonggo.core.user.implement.dto.CompanyProfileDto
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -26,10 +27,18 @@ data class AdminBootcampPageResult(
     val totalPages: Int,
 ) {
     companion object {
-        internal fun from(result: BootcampPageDto, metrics: Map<Long, BootcampMetricDto>): AdminBootcampPageResult =
+        internal fun from(
+            result: BootcampPageDto,
+            metrics: Map<Long, BootcampMetricDto>,
+            ownerProfiles: Map<Long, CompanyProfileDto>,
+        ): AdminBootcampPageResult =
             AdminBootcampPageResult(
                 items = result.bootcamps.map { bootcamp ->
-                    AdminBootcampSummary.from(bootcamp, metrics[bootcamp.requiredId()] ?: BootcampMetricDto.EMPTY)
+                    AdminBootcampSummary.from(
+                        bootcamp = bootcamp,
+                        metric = metrics[bootcamp.requiredId()] ?: BootcampMetricDto.EMPTY,
+                        ownerProfile = bootcamp.ownerUserId?.let(ownerProfiles::get),
+                    )
                 },
                 page = result.page,
                 size = result.size,
@@ -69,9 +78,17 @@ data class AdminBootcampSummary(
     val priorityExposed: Boolean,
     /** 운영자가 기업회원 대신 등록한 과정인지다. */
     val adminRegistered: Boolean,
+    /** 과정을 등록한 비즈니스 회원의 기관명이다. 소유자가 없거나 기업 정보가 없으면 null이다. */
+    val ownerOrganizationName: String?,
+    /** 과정을 등록한 비즈니스 회원의 담당자 이름이다. 소유자가 없거나 기업 정보가 없으면 null이다. */
+    val ownerManagerName: String?,
 ) {
     companion object {
-        internal fun from(bootcamp: Bootcamp, metric: BootcampMetricDto): AdminBootcampSummary = AdminBootcampSummary(
+        internal fun from(
+            bootcamp: Bootcamp,
+            metric: BootcampMetricDto,
+            ownerProfile: CompanyProfileDto?,
+        ): AdminBootcampSummary = AdminBootcampSummary(
             id = bootcamp.requiredId(),
             companyName = bootcamp.companyName,
             title = bootcamp.title,
@@ -98,6 +115,8 @@ data class AdminBootcampSummary(
             registeredAt = bootcamp.createdAt,
             priorityExposed = bootcamp.priorityExposed,
             adminRegistered = bootcamp.adminRegistered,
+            ownerOrganizationName = ownerProfile?.organizationName,
+            ownerManagerName = ownerProfile?.managerName,
         )
     }
 }
@@ -128,8 +147,9 @@ data class AdminBootcampResult(
             partners: List<BootcampPartnerDto.Response>,
             curriculums: List<BootcampCurriculumDto.Response>,
             images: List<BootcampImageDto.Response>,
+            ownerProfile: CompanyProfileDto?,
         ): AdminBootcampResult = AdminBootcampResult(
-            summary = AdminBootcampSummary.from(bootcamp, metric),
+            summary = AdminBootcampSummary.from(bootcamp, metric, ownerProfile),
             content = bootcamp.content,
             eligibilityAndSelectionProcess = bootcamp.eligibilityAndSelectionProcess,
             logoUrl = bootcamp.logoUrl,
