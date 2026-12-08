@@ -86,6 +86,7 @@ import com.ogonggo.core.usernotification.domain.UserNotificationType
 import com.ogonggo.core.usernotification.domain.UserNotificationPushSkipReason
 import com.ogonggo.core.user.domain.UserStatus
 import com.ogonggo.core.notificationbatch.domain.NotificationBatchTargetType
+import com.ogonggo.core.salesboardtable.domain.SalesBoardTablePropertyType
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberLinkStatus
 import com.ogonggo.core.saleslead.domain.SalesLeadMemberMatchReason
@@ -214,6 +215,8 @@ class EnumOptionReader {
             enumOptionsOf<SalesOptionKind>(),
             // 세일즈 타임라인 메모
             enumOptionsOf<SalesTimelineNoteType>(),
+            // 세일즈 보드 목록 표
+            enumOptionsOf<SalesBoardTablePropertyType>(),
         )
     }
 }
