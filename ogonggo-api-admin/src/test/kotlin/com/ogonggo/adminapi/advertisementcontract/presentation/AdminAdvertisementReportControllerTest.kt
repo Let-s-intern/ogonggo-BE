@@ -27,6 +27,7 @@ import com.ogonggo.core.advertisementproduct.domain.AdvertisementProductCategory
 import com.ogonggo.core.advertisementproduct.domain.AdvertisementProductPosition
 import com.ogonggo.core.error.ConflictException
 import com.ogonggo.core.error.EntityNotFoundException
+import com.ogonggo.core.error.InvalidValueException
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
@@ -112,7 +113,7 @@ class AdminAdvertisementReportControllerTest @Autowired constructor(
     @Test
     fun `관리자는 비즈니스 리포트를 끄면서 CSV와 PDF를 켠 채 보내도 응답은 둘 다 꺼진 값이다`() {
         // given
-        Mockito.`when`(adminAdvertisementReportService.changeReportSettings(1L, 7L, false, true, true))
+        Mockito.`when`(adminAdvertisementReportService.changeReportSettings(1L, 7L, false, true, true, null, null))
             .thenReturn(AdvertisementContractReportSettings(false, false, false))
 
         // when
@@ -128,13 +129,13 @@ class AdminAdvertisementReportControllerTest @Autowired constructor(
             .andExpect(jsonPath("$.data.businessReportVisible").value(false))
             .andExpect(jsonPath("$.data.csvDownloadVisible").value(false))
             .andExpect(jsonPath("$.data.pdfDownloadVisible").value(false))
-        Mockito.verify(adminAdvertisementReportService).changeReportSettings(1L, 7L, false, true, true)
+        Mockito.verify(adminAdvertisementReportService).changeReportSettings(1L, 7L, false, true, true, null, null)
     }
 
     @Test
     fun `관리자는 비즈니스 리포트를 켠 채 CSV만 끌 수 있다`() {
         // given
-        Mockito.`when`(adminAdvertisementReportService.changeReportSettings(1L, 7L, true, false, true))
+        Mockito.`when`(adminAdvertisementReportService.changeReportSettings(1L, 7L, true, false, true, null, null))
             .thenReturn(AdvertisementContractReportSettings(true, false, true))
 
         // when
@@ -153,9 +154,41 @@ class AdminAdvertisementReportControllerTest @Autowired constructor(
     }
 
     @Test
+    fun `관리자는 리포트 집계 기간을 상품 기간 밖으로 정할 수 있고 한쪽만 보내면 400이다`() {
+        // given
+        val start = LocalDate.of(2026, 10, 1)
+        val end = LocalDate.of(2026, 12, 31)
+        Mockito.`when`(adminAdvertisementReportService.changeReportSettings(1L, 7L, true, true, true, start, end))
+            .thenReturn(AdvertisementContractReportSettings(true, true, true, start, end))
+        Mockito.`when`(adminAdvertisementReportService.changeReportSettings(1L, 7L, true, true, true, start, null))
+            .thenThrow(InvalidValueException(AdvertisementContractErrorCode.REPORT_AGGREGATION_PERIOD_INVALID))
+        val path = "/api/v1/admin/advertisement-contracts/1/products/7/report-settings"
+
+        // when
+        mockMvc.perform(
+            admin(
+                put(path).contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"businessReportVisible":true,"csvDownloadVisible":true,"pdfDownloadVisible":true,"reportStartDate":"2026-10-01","reportEndDate":"2026-12-31"}"""),
+            ),
+        )
+            // then
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.reportStartDate").value("2026-10-01"))
+            .andExpect(jsonPath("$.data.reportEndDate").value("2026-12-31"))
+        mockMvc.perform(
+            admin(
+                put(path).contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"businessReportVisible":true,"csvDownloadVisible":true,"pdfDownloadVisible":true,"reportStartDate":"2026-10-01"}"""),
+            ),
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.code").value("REPORT_AGGREGATION_PERIOD_INVALID"))
+    }
+
+    @Test
     fun `리포트 설정은 세 값이 모두 있어야 하고 계약에 붙지 않은 상품은 404, 토큰이 없으면 401이다`() {
         // given
-        Mockito.`when`(adminAdvertisementReportService.changeReportSettings(1L, 8L, true, true, true))
+        Mockito.`when`(adminAdvertisementReportService.changeReportSettings(1L, 8L, true, true, true, null, null))
             .thenThrow(EntityNotFoundException(AdvertisementContractErrorCode.ADVERTISEMENT_CONTRACT_PRODUCT_NOT_FOUND))
         val path = "/api/v1/admin/advertisement-contracts/1/products/7/report-settings"
 

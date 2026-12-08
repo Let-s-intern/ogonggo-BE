@@ -24,7 +24,7 @@ import java.time.LocalDate
 
 private const val NOT_FOUND =
     "ADVERTISEMENT_CONTRACT_NOT_FOUND: 광고 계약을 찾을 수 없습니다. ADVERTISEMENT_CONTRACT_PRODUCT_NOT_FOUND: 계약에 붙은 상품이 아닙니다."
-private const val BAD_REQUEST = "BAD_REQUEST: Path ID나 날짜 형식이 올바르지 않습니다. REPORT_PERIOD_INVALID: 조회 기간이 상품 기간 밖이거나 from이 to보다 늦습니다."
+private const val BAD_REQUEST = "BAD_REQUEST: Path ID나 날짜 형식이 올바르지 않습니다. REPORT_PERIOD_INVALID: 조회 기간이 집계 기간 밖이거나 from이 to보다 늦습니다."
 private const val NOT_AVAILABLE = "REPORT_NOT_AVAILABLE: 기간이 없거나 오공고 화면에 노출하지 않는 채널 상품이라 리포트가 없습니다."
 
 @Tag(name = "관리자 광고 성과 리포트")
@@ -37,7 +37,7 @@ interface AdminAdvertisementReportApi {
         description = """
             계약에 붙은 상품 하나의 성과 리포트입니다. 기업 회원이 보는 리포트와 같은 숫자입니다.
             summary·daily·exposures는 이 상품의 노출로 들어온 이벤트만 센 상품 몫이고, targets는 계약 대상 공고의 전체 숫자입니다.
-            from·to(yyyy-MM-dd, 포함)는 상품 기간 안으로 자르며 비우면 상품 기간 전체(진행 중이면 오늘까지)입니다. 배너 상품은 스크롤 깊이·체류 시간이 null입니다.
+            from·to(yyyy-MM-dd, 포함)는 집계 기간 안으로 자르며 비우면 집계 기간 전체(오늘이 그 안이면 오늘까지)입니다. 집계 기간은 운영자가 정한 기간(settings.reportStartDate~reportEndDate)이고 없으면 상품 기간입니다. 배너 상품은 스크롤 깊이·체류 시간이 null입니다.
             daily의 reach는 그날 광고를 본 서로 다른 사람 수이고 원본 보관 기간(365일)보다 앞날은 null입니다.
         """,
     )
@@ -88,13 +88,15 @@ interface AdminAdvertisementReportApi {
 
     @Operation(
         operationId = "changeAdvertisementReportSettings",
-        summary = "광고 상품 리포트 노출 설정 저장",
+        summary = "광고 상품 리포트 노출 설정·집계 기간 저장",
         description = """
-            계약 상품 하나의 비즈니스 리포트, CSV로 내려받기, PDF로 저장하기 노출을 정합니다. 기본은 모두 켜짐입니다.
+            계약 상품 하나의 비즈니스 리포트, CSV로 내려받기, PDF로 저장하기 노출과 리포트 집계 기간을 정합니다. 노출은 기본이 모두 켜짐입니다.
             businessReportVisible이 false이면 csvDownloadVisible, pdfDownloadVisible을 무엇으로 보내든 서버가 둘 다 false로 저장하고 응답도 false입니다.
             다시 켜도 끄기 전의 CSV, PDF 값을 기억하지 않고 보낸 값을 따릅니다.
             비즈니스 리포트가 꺼진 상품은 사용자 API가 리포트·합계·진행 중 광고·CSV에서 거릅니다. CSV, PDF 설정은 버튼 노출 설정이고 서버의 CSV 접근을 막지 않습니다.
-            어드민의 리포트, CSV는 이 설정과 무관하게 열립니다.
+            어드민의 리포트, CSV는 이 노출 설정과 무관하게 열립니다.
+            집계 기간(reportStartDate~reportEndDate)은 어드민과 기업 회원의 상품 리포트, 진행 중 광고, 계약 전체 합계가 세는 기간입니다.
+            둘 다 비우면 상품 기간입니다. 상품 기간 밖이어도 되고, 오늘 뒤는 오늘까지만 셉니다. 광고 노출은 상품 기간과 겹치는 것만 셉니다.
         """,
     )
     @ApiResponses(
@@ -102,7 +104,8 @@ interface AdminAdvertisementReportApi {
             ApiResponse(responseCode = "200", description = "저장 성공. 규칙이 적용된 저장 값", useReturnTypeSchema = true),
             ApiResponse(
                 responseCode = "400",
-                description = "BAD_REQUEST: Path ID가 양수가 아니거나 세 값 중 비어 있는 것이 있습니다.",
+                description = "BAD_REQUEST: Path ID가 양수가 아니거나 세 노출 값 중 비어 있는 것이 있습니다. " +
+                    "REPORT_AGGREGATION_PERIOD_INVALID: 집계 시작일과 종료일 중 하나만 보냈거나 시작일이 종료일보다 늦습니다.",
                 content = [Content(schema = Schema(implementation = ErrorResponse::class))],
             ),
             ApiResponse(responseCode = "401", description = "UNAUTHORIZED", content = [Content(schema = Schema(implementation = ErrorResponse::class))]),
@@ -120,8 +123,8 @@ interface AdminAdvertisementReportApi {
         operationId = "getAdvertisementContractReportSummary",
         summary = "광고 계약 전체 합계 조회",
         description = """
-            계약에 붙은 상품 중 리포트를 열 수 있는 상품의 상품 몫을 더합니다. 각 상품은 상품 기간 전체(진행 중이면 오늘까지)이고,
-            아직 시작하지 않은 상품은 0입니다. 기간이 없거나 채널 상품은 products에 넣지 않습니다.
+            계약에 붙은 상품 중 리포트를 열 수 있는 상품의 상품 몫을 더합니다. 각 상품은 집계 기간 전체(오늘이 그 안이면 오늘까지)이고,
+            집계 기간이 아직 시작하지 않은 상품은 0입니다. 집계 기간은 운영자가 정하지 않으면 상품 기간입니다. 기간이 없거나 채널 상품은 products에 넣지 않습니다.
         """,
     )
     @ApiResponses(

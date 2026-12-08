@@ -62,6 +62,7 @@ import org.springframework.context.annotation.Import
 import org.springframework.test.context.ContextConfiguration
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.temporal.ChronoUnit
 
 @DataJpaTest(showSql = false)
 @ContextConfiguration(classes = [CoreJpaConfiguration::class])
@@ -776,6 +777,61 @@ internal class AdvertisementContractReportPersistenceTest @Autowired constructor
         assertEquals(AdvertisementContractReportSettings(true, false, true), report.settings)
         assertEquals(listOf(bannerProductId, cardProductId), reportReader.readTotal(contract, TODAY).products.map { it.contractProductId })
         assertEquals(AdvertisementContractReportSettings.DEFAULT, reportReader.read(contract, cardProductId, null, null, TODAY).settings)
+    }
+
+    @Test
+    fun `운영자가 정한 집계 기간은 상품 기간 밖도 세고 광고 구좌 몫은 광고 노출로 들어온 것만 센다`() {
+        // given
+        contractTargetRepository.save(AdvertisementContractTarget(checkNotNull(contract.id), AdvertisementContractPromotionTarget.JOB, JOB_ID))
+        val today = END.plusDays(10)
+        event(ContentEventType.CARD_IMPRESSION, START.minusDays(5).atTime(10, 0), "a", null, ContentEventSource.LIST)
+        event(ContentEventType.VIEW, START.minusDays(4).atTime(10, 1), "a", null, ContentEventSource.LIST)
+        event(ContentEventType.IMPRESSION, START.plusDays(1).atTime(9, 0), "b", cardExposureId, ContentEventSource.AD_CARD)
+        event(ContentEventType.CARD_IMPRESSION, END.plusDays(2).atTime(10, 0), "c", null, ContentEventSource.SEARCH)
+        val productPeriod = reportReader.read(contract, cardProductId, null, null, today)
+        setReportPeriod(cardProductId, START.minusDays(5), END.plusDays(3))
+
+        // when
+        val report = reportReader.read(contract, cardProductId, null, null, today)
+        val narrowed = reportReader.read(contract, cardProductId, START.minusDays(20), END.plusDays(20), today)
+        val total = report.targets.single().total
+
+        // then
+        assertEquals(START to END, productPeriod.from to productPeriod.to)
+        assertEquals(1L to 1L, productPeriod.targets.single().total.impressions to productPeriod.summary.impressions)
+        assertEquals(START.minusDays(5) to END.plusDays(3), report.from to report.to)
+        assertEquals(START to END, report.product.startDate to report.product.endDate)
+        assertEquals(report.from to report.to, narrowed.from to narrowed.to)
+        assertEquals(3L to 1L, total.impressions to total.views)
+        assertEquals(1L to 0L, report.summary.impressions to report.summary.views)
+        assertEquals(START.minusDays(5) to END.plusDays(3), report.settings.reportStartDate to report.settings.reportEndDate)
+    }
+
+    @Test
+    fun `집계 기간이 오늘 뒤로 가면 오늘까지 세고 합계와 진행 중 광고도 집계 기간으로 세며 남은 일수는 상품 종료일로 센다`() {
+        // given
+        event(ContentEventType.IMPRESSION, START.minusDays(3).atTime(9, 0), "a", bannerExposureId, ContentEventSource.BANNER, target = false)
+        event(ContentEventType.IMPRESSION, START.atTime(9, 0), "b", bannerExposureId, ContentEventSource.BANNER, target = false)
+        setReportPeriod(bannerProductId, START.minusDays(5), END.plusDays(3))
+
+        // when
+        val report = reportReader.read(contract, bannerProductId, null, null, TODAY)
+        val total = reportReader.readTotal(contract, TODAY)
+        val active = reportReader.readActive(listOf(contract), TODAY).single { it.contractProductId == bannerProductId }
+
+        // then
+        assertEquals(START.minusDays(5) to TODAY, report.from to report.to)
+        assertEquals(2L, report.summary.impressions)
+        assertEquals(2L, total.products.single { it.contractProductId == bannerProductId }.impressions)
+        assertEquals(2L, active.impressions)
+        assertEquals(START.minusDays(5).datesUntil(TODAY.plusDays(1)).toList(), active.daily.map { it.date })
+        assertEquals(ChronoUnit.DAYS.between(TODAY, END), active.daysLeft)
+    }
+
+    private fun setReportPeriod(contractProductId: Long, start: LocalDate, end: LocalDate) {
+        val product = contractProductRepository.findById(contractProductId).get()
+        product.changeReportSettings(businessReportVisible = true, csvDownloadVisible = true, pdfDownloadVisible = true, reportStartDate = start, reportEndDate = end)
+        contractProductRepository.save(product)
     }
 
     private fun hide(contractProductId: Long) {

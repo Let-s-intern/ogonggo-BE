@@ -340,6 +340,48 @@ class AdvertisementContractDomainTest {
     }
 
     @Test
+    fun `집계 기간을 정하지 않으면 게시 기간으로 세고 정하면 게시 기간 밖이어도 그 기간으로 센다`() {
+        // given
+        val product = contractProduct()
+        val start = LocalDate.of(2026, 10, 20)
+        val end = LocalDate.of(2026, 11, 20)
+
+        // when
+        val before = product.reportPeriod
+        product.changeReportSettings(businessReportVisible = true, csvDownloadVisible = true, pdfDownloadVisible = true, reportStartDate = start, reportEndDate = end)
+        val set = product.reportPeriod
+        val settings = product.reportSettings
+        product.changeReportSettings(businessReportVisible = true, csvDownloadVisible = true, pdfDownloadVisible = true)
+
+        // then
+        assertEquals(AdvertisementContractProductPeriod(LocalDate.of(2026, 11, 2), LocalDate.of(2026, 11, 5)), before)
+        assertEquals(AdvertisementContractProductPeriod(start, end), set)
+        assertEquals(start to end, settings.reportStartDate to settings.reportEndDate)
+        assertEquals(before, product.reportPeriod)
+        assertEquals(AdvertisementContractReportSettings.DEFAULT, product.reportSettings)
+    }
+
+    @Test
+    fun `집계 기간은 한쪽만 보내거나 시작일이 종료일보다 늦으면 거부하고 저장 값을 바꾸지 않는다`() {
+        // given
+        val product = contractProduct()
+        val day = LocalDate.of(2026, 11, 3)
+
+        // when
+        val failures = listOf(day to null, null to day, day to day.minusDays(1)).map { (start, end) ->
+            assertThrows(InvalidValueException::class.java) {
+                product.changeReportSettings(businessReportVisible = true, csvDownloadVisible = true, pdfDownloadVisible = true, reportStartDate = start, reportEndDate = end)
+            }
+        }
+
+        // then
+        failures.forEach { assertEquals(AdvertisementContractErrorCode.REPORT_AGGREGATION_PERIOD_INVALID, it.errorCode) }
+        assertEquals(AdvertisementContractReportSettings.DEFAULT, product.reportSettings)
+        product.changeReportSettings(businessReportVisible = true, csvDownloadVisible = true, pdfDownloadVisible = true, reportStartDate = day, reportEndDate = day)
+        assertEquals(AdvertisementContractProductPeriod(day, day), product.reportPeriod)
+    }
+
+    @Test
     fun `리포트를 열 수 없는 이유는 채널 상품, 기간 없음, 운영자 숨김 순으로 먼저 걸린다`() {
         val start = LocalDate.of(2026, 11, 2)
         val end = LocalDate.of(2026, 11, 5)

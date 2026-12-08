@@ -864,11 +864,11 @@ class AdminOpenApiContractTest @Autowired constructor(
         assertTrue(settings.at("/security/0/BearerAuth").isArray)
         assertTrue(settings.at("/responses/404/description").asText().startsWith("ADVERTISEMENT_CONTRACT_NOT_FOUND"))
         assertEquals(
-            setOf("businessReportVisible", "csvDownloadVisible", "pdfDownloadVisible"),
+            setOf("businessReportVisible", "csvDownloadVisible", "pdfDownloadVisible", "reportStartDate", "reportEndDate"),
             document.at("/components/schemas/ChangeAdminAdvertisementReportSettingsRequest/properties").fieldNames().asSequence().toSet(),
         )
         assertEquals(
-            setOf("businessReportVisible", "csvDownloadVisible", "pdfDownloadVisible"),
+            setOf("businessReportVisible", "csvDownloadVisible", "pdfDownloadVisible", "reportStartDate", "reportEndDate"),
             document.at("/components/schemas/AdminAdvertisementReportSettingsResponse/properties").fieldNames().asSequence().toSet(),
         )
         assertTrue(document.at("/components/schemas/AdminAdvertisementReportResponse/properties/settings").isObject)

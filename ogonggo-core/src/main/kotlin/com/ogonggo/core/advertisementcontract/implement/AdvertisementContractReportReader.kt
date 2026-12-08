@@ -75,7 +75,8 @@ class AdvertisementContractReportReader internal constructor(
      * 계약 상품 하나의 리포트다. 계약을 볼 권한은 부르는 쪽이 확인한다.
      *
      * - 계약에서 뺐거나 다른 계약의 상품이면 404, 기간이 없거나 채널 상품이면 409 `REPORT_NOT_AVAILABLE`이다.
-     * - [from]·[to]는 상품 기간 안으로 자른다. 비우면 상품 기간 전체이고 진행 중이면 [today]까지다. 자른 기간이 비면 400이다.
+     * - [from]·[to]는 집계 기간([AdvertisementContractProduct.reportPeriod]) 안으로 자른다. 집계 기간은 운영자가 정하지 않으면 상품 기간이다.
+     *   비우면 집계 기간 전체이고 [today]가 그 안이면 [today]까지다. 자른 기간이 비면 400이다.
      * - [includeDraftInsights]가 참이면 기업 회원에게 보내지 않은 임시 저장 인사이트도 준다(운영자용). 거짓이면 보낸 것만 준다.
      * - 운영자가 비즈니스 리포트를 끈 상품은 [includeHidden]이 거짓이면 409 `REPORT_HIDDEN_BY_ADMIN`이다. 운영자는 참으로 부른다.
      *   CSV, PDF 설정은 막지 않고 응답의 [AdvertisementContractReportDto.settings]로만 알린다.
@@ -160,7 +161,7 @@ class AdvertisementContractReportReader internal constructor(
 
     /**
      * 대시보드의 진행 중 광고다. 오늘이 상품 기간 안이고 기업 회원에게 리포트를 열 수 있는(운영자가 숨기지 않은) 상품을 모두, 끝나는 날이 가까운 순으로 준다.
-     * 숫자는 상품 시작일부터 오늘까지의 상품 몫이다.
+     * 숫자는 집계 기간 시작일부터 오늘까지의 상품 몫이다. 남은 일수는 상품 종료일로 센다.
      */
     fun readActive(contracts: List<AdvertisementContract>, today: LocalDate): List<AdvertisementContractActiveReportDto> =
         reportableProductsOf(contracts, includeHidden = false)
@@ -192,12 +193,12 @@ class AdvertisementContractReportReader internal constructor(
             .sortedWith(compareBy({ it.endDate }, { it.contractProductId }))
 
     /**
-     * 계약 전체 합계다. 리포트를 열 수 있는 상품만 각 상품 기간 전체(진행 중이면 오늘까지)로 센 상품 몫을 더한다.
-     * 아직 시작하지 않은 상품은 0이다. 운영자가 숨긴 상품은 [includeHidden]이 거짓이면 뺀다(기업 회원용). 운영자는 참으로 부른다.
+     * 계약 전체 합계다. 리포트를 열 수 있는 상품만 각 집계 기간 전체(오늘이 그 안이면 오늘까지)로 센 상품 몫을 더한다.
+     * 집계 기간이 아직 시작하지 않은 상품은 0이다. 운영자가 숨긴 상품은 [includeHidden]이 거짓이면 뺀다(기업 회원용). 운영자는 참으로 부른다.
      */
     fun readTotal(contract: AdvertisementContract, today: LocalDate, includeHidden: Boolean = false): AdvertisementContractReportTotalDto {
         val products = reportableProductsOf(listOf(contract), includeHidden).map { (_, contractProduct, product) ->
-            val metric = if (contractProduct.startDate!!.isAfter(today)) {
+            val metric = if (checkNotNull(contractProduct.reportPeriod).startDate.isAfter(today)) {
                 ContentMetricDto.ZERO
             } else {
                 measure(contract, contractProduct, product, null, null, today).sheet.period
@@ -280,7 +281,8 @@ class AdvertisementContractReportReader internal constructor(
     ): ProductMeasure {
         val startDate = checkNotNull(contractProduct.startDate)
         val endDate = checkNotNull(contractProduct.endDate)
-        val (clippedFrom, clippedTo) = clip(startDate, endDate, from, to, today)
+        val reportPeriod = checkNotNull(contractProduct.reportPeriod)
+        val (clippedFrom, clippedTo) = clip(reportPeriod.startDate, reportPeriod.endDate, from, to, today)
         val exposures = advertisementContractExposureQueryRepository.findOverlapping(
             checkNotNull(contract.id),
             checkNotNull(product.id),

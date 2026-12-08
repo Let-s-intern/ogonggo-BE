@@ -61,6 +61,8 @@ class AdminAdvertisementReportController(
                     checkNotNull(request.businessReportVisible),
                     checkNotNull(request.csvDownloadVisible),
                     checkNotNull(request.pdfDownloadVisible),
+                    request.reportStartDate,
+                    request.reportEndDate,
                 ),
             ),
         )

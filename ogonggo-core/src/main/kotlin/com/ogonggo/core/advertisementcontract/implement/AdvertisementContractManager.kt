@@ -76,8 +76,8 @@ class AdvertisementContractManager internal constructor(
     }
 
     /**
-     * 계약 상품의 비즈니스 리포트, CSV, PDF 노출 설정을 바꾸고 저장한 값을 돌려준다.
-     * 비즈니스 리포트를 끄면 CSV, PDF는 무엇을 보내든 꺼진 값이다. 호출하는 쪽이 계약을 잠그고 부른다.
+     * 계약 상품의 비즈니스 리포트, CSV, PDF 노출 설정과 집계 기간을 바꾸고 저장한 값을 돌려준다.
+     * 비즈니스 리포트를 끄면 CSV, PDF는 무엇을 보내든 꺼진 값이다. 집계 기간을 둘 다 비우면 상품 기간으로 센다. 호출하는 쪽이 계약을 잠그고 부른다.
      */
     fun changeProductReportSettings(
         contract: AdvertisementContract,
@@ -85,9 +85,11 @@ class AdvertisementContractManager internal constructor(
         businessReportVisible: Boolean,
         csvDownloadVisible: Boolean,
         pdfDownloadVisible: Boolean,
+        reportStartDate: LocalDate? = null,
+        reportEndDate: LocalDate? = null,
     ): AdvertisementContractReportSettings {
         val contractProduct = readLiveProduct(contract, contractProductId)
-        contractProduct.changeReportSettings(businessReportVisible, csvDownloadVisible, pdfDownloadVisible)
+        contractProduct.changeReportSettings(businessReportVisible, csvDownloadVisible, pdfDownloadVisible, reportStartDate, reportEndDate)
         return advertisementContractProductRepository.save(contractProduct).reportSettings
     }
 

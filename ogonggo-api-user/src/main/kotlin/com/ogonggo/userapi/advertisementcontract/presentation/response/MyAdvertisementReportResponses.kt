@@ -86,11 +86,17 @@ data class MyAdvertisementReportSettingsResponse(
     val csvDownloadVisible: Boolean,
     @field:Schema(description = "PDF로 저장하기 버튼을 보일지")
     val pdfDownloadVisible: Boolean,
+    @field:Schema(description = "운영자가 정한 리포트 집계 시작일. null이면 상품 시작일이다. 기간을 고르는 칸의 가장 이른 날")
+    val reportStartDate: LocalDate?,
+    @field:Schema(description = "운영자가 정한 리포트 집계 종료일(포함). null이면 상품 종료일이다. 리포트는 오늘까지만 센다")
+    val reportEndDate: LocalDate?,
 ) {
     companion object {
         fun from(settings: AdvertisementContractReportSettings) = MyAdvertisementReportSettingsResponse(
             csvDownloadVisible = settings.csvDownloadVisible,
             pdfDownloadVisible = settings.pdfDownloadVisible,
+            reportStartDate = settings.reportStartDate,
+            reportEndDate = settings.reportEndDate,
         )
     }
 }
