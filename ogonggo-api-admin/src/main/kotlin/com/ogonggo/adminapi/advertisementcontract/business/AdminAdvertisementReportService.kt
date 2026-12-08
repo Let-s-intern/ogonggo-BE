@@ -31,8 +31,8 @@ class AdminAdvertisementReportService(
     }
 
     /**
-     * 상품의 비즈니스 리포트, CSV, PDF 노출 설정을 바꾸고 저장한 값을 돌려준다.
-     * 비즈니스 리포트를 끄면 CSV, PDF는 무엇을 보내든 꺼진 값으로 저장한다.
+     * 상품의 비즈니스 리포트, CSV, PDF 노출 설정과 집계 기간을 바꾸고 저장한 값을 돌려준다.
+     * 비즈니스 리포트를 끄면 CSV, PDF는 무엇을 보내든 꺼진 값으로 저장한다. 집계 기간을 둘 다 비우면 상품 기간으로 센다.
      */
     @Transactional
     fun changeReportSettings(
@@ -41,6 +41,8 @@ class AdminAdvertisementReportService(
         businessReportVisible: Boolean,
         csvDownloadVisible: Boolean,
         pdfDownloadVisible: Boolean,
+        reportStartDate: LocalDate?,
+        reportEndDate: LocalDate?,
     ): AdvertisementContractReportSettings {
         val contract = advertisementContractReader.readForUpdate(contractId)
         return advertisementContractManager.changeProductReportSettings(
@@ -49,6 +51,8 @@ class AdminAdvertisementReportService(
             businessReportVisible,
             csvDownloadVisible,
             pdfDownloadVisible,
+            reportStartDate,
+            reportEndDate,
         )
     }
 

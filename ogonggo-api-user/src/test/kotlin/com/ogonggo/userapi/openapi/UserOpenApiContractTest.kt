@@ -413,7 +413,7 @@ class UserOpenApiContractTest @Autowired constructor(
             reportSchema.at("/properties").fieldNames().asSequence().toSet(),
         )
         assertEquals(
-            setOf("csvDownloadVisible", "pdfDownloadVisible"),
+            setOf("csvDownloadVisible", "pdfDownloadVisible", "reportStartDate", "reportEndDate"),
             document.at("/components/schemas/MyAdvertisementReportSettingsResponse/properties").fieldNames().asSequence().toSet(),
         )
         assertEquals(
