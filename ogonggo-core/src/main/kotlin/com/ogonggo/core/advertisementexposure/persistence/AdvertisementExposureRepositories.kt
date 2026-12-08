@@ -80,6 +80,7 @@ internal class AdvertisementExposureQueryRepository(
     /**
      * 이 상품들 자리의 같은 직군 탭에 같은 공고를 띄우는 미삭제 노출이 있는지 본다. 고치는 중인 노출 자신은 뺀다.
      * 직군이 없으면 직군이 없는 노출(채용공고 목록의 전체 탭, 직군이 없는 다른 자리)끼리 같다고 본다.
+     * 꺼졌거나 [now]에 기간이 끝난 노출은 세지 않는다.
      */
     fun existsTarget(
         productIds: Collection<Long>,
@@ -87,6 +88,7 @@ internal class AdvertisementExposureQueryRepository(
         targetId: Long,
         jobField: JobField?,
         excludedExposureId: Long?,
+        now: LocalDateTime,
     ): Boolean {
         if (productIds.isEmpty()) {
             return false
@@ -96,6 +98,8 @@ internal class AdvertisementExposureQueryRepository(
             .and(advertisementExposure.deletedAt.isNull)
             .and(advertisementExposure.targetType.eq(targetType))
             .and(advertisementExposure.targetId.eq(targetId))
+            .and(advertisementExposure.exposed.isTrue)
+            .and(advertisementExposure.endAt.isNull.or(advertisementExposure.endAt.goe(now)))
         condition.and(jobFieldEq(jobField))
         excludedExposureId?.let { condition.and(advertisementExposure.id.ne(it)) }
         return queryFactory.selectOne()

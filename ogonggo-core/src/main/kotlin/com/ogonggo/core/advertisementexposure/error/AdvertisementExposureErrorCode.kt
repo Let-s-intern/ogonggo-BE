@@ -19,6 +19,6 @@ enum class AdvertisementExposureErrorCode(
         "오공고 PICK 자리는 추천 문구 제목(${AdvertisementExposure.MAX_RECOMMENDATION_TITLE_LENGTH}자 이하)과 " +
             "설명(${AdvertisementExposure.MAX_RECOMMENDATION_DESCRIPTION_LENGTH}자 이하)이 있어야 하고, 다른 자리는 추천 문구를 둘 수 없습니다.",
     ),
-    ADVERTISEMENT_EXPOSURE_TARGET_DUPLICATED(HttpStatus.CONFLICT, "같은 자리에 이미 노출 중인 공고입니다."),
+    ADVERTISEMENT_EXPOSURE_TARGET_DUPLICATED(HttpStatus.CONFLICT, "같은 자리에 켜져 있고 기간이 끝나지 않은 같은 공고 노출이 있습니다."),
     ADVERTISEMENT_EXPOSURE_PERIOD_INVALID(HttpStatus.BAD_REQUEST, "노출 기간은 시작과 끝이 함께 있어야 하고 시작이 끝보다 앞서야 합니다."),
 }
