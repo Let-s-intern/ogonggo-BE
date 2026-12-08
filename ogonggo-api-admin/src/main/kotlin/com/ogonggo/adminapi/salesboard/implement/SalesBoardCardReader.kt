@@ -51,6 +51,7 @@ class SalesBoardCardReader(
                 notes = notes[salesLeadId].orEmpty(),
                 contracts = overview.contracts,
                 productsByContract = products.filterKeys { contractId -> overview.contracts.any { it.contractId == contractId } },
+                customFields = salesLead.customFieldValues(),
             )
         }
     }

@@ -381,6 +381,37 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
         assertEquals(listOf(property), service.getTable().properties)
     }
 
+    @Test
+    fun `카드는 사용자 속성 값을 customFields 로 주고 값이 없는 카드는 빈 객체이며 옮긴 뒤의 카드도 같다`() {
+        // given
+        service.replaceTable(
+            listOf(
+                SalesBoardTableProperty(
+                    "c_priority",
+                    "우선순위",
+                    SalesBoardTablePropertyType.SELECT,
+                    listOf(SalesBoardTablePropertyOption("o_high", "높음")),
+                ),
+                SalesBoardTableProperty("c_checked", "예산 확인", SalesBoardTablePropertyType.CHECKBOX, emptyList()),
+            ),
+            emptyMap(),
+        )
+        val admin = adminMember()
+        val withValues = salesLeadService.createSalesLead(fields("클래스101", "김하늘"), SalesLeadKind.LEAD, null)
+        val withoutValues = salesLeadService.createSalesLead(fields("와디즈", "이도윤"), SalesLeadKind.CUSTOMER, null)
+        salesLeadService.mergeCustomFields(withValues, mapOf("c_priority" to "o_high", "c_checked" to true))
+
+        // when
+        val cards = service.getBoard(AdminSalesBoardSearchCondition()).cards.associateBy { it.id }
+        service.moveCard(withValues, admin, contacted, null)
+        val moved = service.getCard(withValues)
+
+        // then
+        assertEquals(mapOf("c_priority" to "o_high", "c_checked" to true), cards.getValue(withValues).customFields)
+        assertEquals(emptyMap<String, Any>(), cards.getValue(withoutValues).customFields)
+        assertEquals(mapOf("c_priority" to "o_high", "c_checked" to true), moved.customFields)
+    }
+
     private fun calendarError(from: LocalDate, to: LocalDate): String =
         assertThrows(InvalidRequestFieldException::class.java) {
             service.getCalendar(from, to, AdminSalesBoardSearchCondition())

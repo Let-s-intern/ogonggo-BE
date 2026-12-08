@@ -32,4 +32,6 @@ data class SalesBoardCardDto(
     val contracts: List<SalesLeadContractDto>,
     /** 계약별 상품. 상품이 없는 계약은 맵에 없다. */
     val productsByContract: Map<Long, List<AdvertisementContractProductDto>>,
+    /** 세일즈 보드 목록 표의 사용자 속성 값. 키는 속성 id이고 없으면 빈 맵이다. */
+    val customFields: Map<String, Any>,
 )

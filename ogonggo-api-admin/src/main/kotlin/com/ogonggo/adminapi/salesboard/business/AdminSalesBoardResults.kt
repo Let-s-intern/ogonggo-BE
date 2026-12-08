@@ -54,6 +54,8 @@ data class AdminSalesBoardCardResult(
     /** 대표 계약. 유료 광고 신청 중 반려를 뺀 가장 최근 계약이다. */
     val contract: AdminSalesBoardContractResult?,
     val registeredAt: LocalDateTime,
+    /** 세일즈 보드 목록 표의 사용자 속성 값. 키는 속성 id이고 없으면 빈 맵이다. */
+    val customFields: Map<String, Any>,
 )
 
 data class AdminSalesBoardManagerResult(

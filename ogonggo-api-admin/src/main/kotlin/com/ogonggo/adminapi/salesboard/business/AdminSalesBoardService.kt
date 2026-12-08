@@ -199,6 +199,7 @@ class AdminSalesBoardService(
             stageEnteredDate = stageEnteredDate,
             contract = contractResultOf(card, today),
             registeredAt = card.registeredAt,
+            customFields = card.customFields,
         )
     }
 

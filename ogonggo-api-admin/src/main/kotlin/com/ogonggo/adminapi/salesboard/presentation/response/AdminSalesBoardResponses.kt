@@ -85,6 +85,11 @@ data class AdminSalesBoardCardResponse(
     @Schema(description = "대표 계약. 이 사람의 유료 광고 신청(APPLICATION_FORM) 중 반려를 뺀 가장 최근 계약입니다. 없으면 null입니다.")
     val contract: AdminSalesBoardContractResponse?,
     val registeredAt: LocalDateTime,
+    @Schema(
+        description = "목록 표의 사용자 속성 값. 키는 속성 id(GET /sales-board/table), 값은 그 속성 타입의 값입니다. 없으면 빈 객체입니다. " +
+            "속성을 지우거나 타입을 바꿔도 남은 값은 그대로 오므로 정의에 없거나 타입이 맞지 않는 값은 빈 값으로 봅니다.",
+    )
+    val customFields: Map<String, Any>,
 ) {
     companion object {
         fun from(result: AdminSalesBoardCardResult) = AdminSalesBoardCardResponse(
@@ -105,6 +110,7 @@ data class AdminSalesBoardCardResponse(
             stageEnteredDate = result.stageEnteredDate,
             contract = result.contract?.let(AdminSalesBoardContractResponse::from),
             registeredAt = result.registeredAt,
+            customFields = result.customFields,
         )
     }
 }

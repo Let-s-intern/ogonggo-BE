@@ -115,6 +115,7 @@ class AdminSalesBoardControllerTest @Autowired constructor(
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.cards[0].source.id").value(21))
             .andExpect(jsonPath("$.data.cards[0].source.name").value("콜드콜"))
+            .andExpect(jsonPath("$.data.cards[0].customFields.c_priority").value("o_high"))
         listOf("$PATH/cards", "$PATH/calendar").forEach { path ->
             mockMvc.perform(admin(get(path).param("from", "2026-12-01").param("to", "2026-12-31").param("sourceOptionId", "0")))
                 .andExpect(status().isBadRequest)
@@ -236,6 +237,7 @@ class AdminSalesBoardControllerTest @Autowired constructor(
         stageEnteredDate = LocalDate.of(2026, 12, 7),
         contract = null,
         registeredAt = LocalDateTime.of(2026, 12, 7, 10, 0),
+        customFields = mapOf("c_priority" to "o_high"),
     )
 
     private fun admin(request: MockHttpServletRequestBuilder): MockHttpServletRequestBuilder =
