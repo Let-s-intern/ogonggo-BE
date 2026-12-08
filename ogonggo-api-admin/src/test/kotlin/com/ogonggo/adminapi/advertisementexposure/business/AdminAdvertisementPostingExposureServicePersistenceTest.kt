@@ -424,6 +424,29 @@ class AdminAdvertisementPostingExposureServicePersistenceTest @Autowired constru
     }
 
     @Test
+    fun `꺼졌거나 기간이 끝난 노출의 공고는 같은 자리에 다시 등록할 수 있다`() {
+        // given
+        val productId = product(AdvertisementProductPosition.JOB_PICK)
+        val offJob = job()
+        val endedJob = job()
+        service.createExposure(pickCommand(productId, offJob).copy(exposed = false), ADMIN_ID)
+        service.createExposure(
+            pickCommand(productId, endedJob).copy(startAt = LocalDateTime.of(2020, 1, 1, 0, 0), endAt = LocalDateTime.of(2020, 1, 8, 0, 0)),
+            ADMIN_ID,
+        )
+
+        // when
+        service.createExposure(pickCommand(productId, offJob), ADMIN_ID)
+        service.createExposure(pickCommand(productId, endedJob), ADMIN_ID)
+
+        // then
+        assertEquals(
+            listOf(offJob, endedJob, offJob, endedJob),
+            exposureReader.readByProduct(productId).map { it.targetId },
+        )
+    }
+
+    @Test
     fun `노출을 고칠 때 자기 자신은 중복으로 보지 않고 다른 노출의 공고로는 바꾸지 않는다`() {
         // given
         val productId = product(AdvertisementProductPosition.CALENDAR_DAY)
