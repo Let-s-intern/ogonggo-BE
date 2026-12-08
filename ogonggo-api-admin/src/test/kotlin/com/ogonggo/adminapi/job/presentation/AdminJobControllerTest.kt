@@ -101,6 +101,8 @@ class AdminJobControllerTest @Autowired constructor(
             .andExpect(jsonPath("$.data.items[0].recruitmentStatus").value("RECRUITING"))
             .andExpect(jsonPath("$.data.items[0].registeredAt").value("2026-09-10T10:48:00"))
             .andExpect(jsonPath("$.data.items[0].sourceUrl").value("https://example.com/jobs/693"))
+            .andExpect(jsonPath("$.data.items[0].ownerOrganizationName").value("오공고 HR"))
+            .andExpect(jsonPath("$.data.items[0].ownerManagerName").value("김담당"))
             .andExpect(jsonPath("$.data.items[0].responsibilities").doesNotExist())
             .andExpect(jsonPath("$.data.pageInfo.pageNum").value(2))
             .andExpect(jsonPath("$.data.pageInfo.pageSize").value(20))

@@ -19,6 +19,7 @@ import com.ogonggo.core.region.domain.Region
 import com.ogonggo.core.region.domain.SubRegion
 import com.ogonggo.core.contentreview.domain.ContentSource
 import com.ogonggo.core.contentreview.domain.ContentReviewStatus
+import com.ogonggo.core.user.implement.dto.CompanyProfileDto
 import java.time.LocalDateTime
 
 data class AdminJobPageResult(
@@ -32,9 +33,14 @@ data class AdminJobPageResult(
         internal fun from(
             result: JobPageDto,
             metrics: Map<Long, JobMetricDto>,
+            ownerProfiles: Map<Long, CompanyProfileDto>,
         ): AdminJobPageResult = AdminJobPageResult(
             items = result.jobs.map { job ->
-                AdminJobSummary.from(job, metrics[job.requiredId()] ?: JobMetricDto.EMPTY)
+                AdminJobSummary.from(
+                    job = job,
+                    metric = metrics[job.requiredId()] ?: JobMetricDto.EMPTY,
+                    ownerProfile = job.ownerUserId?.let(ownerProfiles::get),
+                )
             },
             page = result.page,
             size = result.size,
@@ -83,9 +89,13 @@ data class AdminJobSummary(
     val priorityExposed: Boolean,
     /** 운영자가 기업회원 대신 등록한 공고인지다. */
     val adminRegistered: Boolean,
+    /** 공고를 등록한 비즈니스 회원의 기관명이다. 소유자가 없거나 기업 정보가 없으면 null이다. */
+    val ownerOrganizationName: String?,
+    /** 공고를 등록한 비즈니스 회원의 담당자 이름이다. 소유자가 없거나 기업 정보가 없으면 null이다. */
+    val ownerManagerName: String?,
 ) {
     companion object {
-        internal fun from(job: Job, metric: JobMetricDto): AdminJobSummary = AdminJobSummary(
+        internal fun from(job: Job, metric: JobMetricDto, ownerProfile: CompanyProfileDto?): AdminJobSummary = AdminJobSummary(
             id = job.requiredId(),
             title = job.title,
             companyName = job.companyName,
@@ -112,6 +122,8 @@ data class AdminJobSummary(
             sourceUrl = job.sourceUrl,
             priorityExposed = job.priorityExposed,
             adminRegistered = job.adminRegistered,
+            ownerOrganizationName = ownerProfile?.organizationName,
+            ownerManagerName = ownerProfile?.managerName,
         )
     }
 }
@@ -155,8 +167,9 @@ data class AdminJobResult(
             metric: JobMetricDto,
             sourceHtml: String?,
             analysis: JobAnalysisViewDto?,
+            ownerProfile: CompanyProfileDto?,
         ): AdminJobResult = AdminJobResult(
-            summary = AdminJobSummary.from(job, metric),
+            summary = AdminJobSummary.from(job, metric, ownerProfile),
             parentCompanyName = job.parentCompanyName,
             industry = job.industry,
             coverImageUrl = job.coverImageUrl,

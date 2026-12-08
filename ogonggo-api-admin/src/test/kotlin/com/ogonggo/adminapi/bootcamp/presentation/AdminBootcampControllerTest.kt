@@ -179,6 +179,8 @@ class AdminBootcampControllerTest @Autowired constructor(
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.items[0].priorityExposed").value(false))
             .andExpect(jsonPath("$.data.items[1].priorityExposed").value(true))
+            .andExpect(jsonPath("$.data.items[0].ownerOrganizationName").value("오공고 교육"))
+            .andExpect(jsonPath("$.data.items[0].ownerManagerName").value("김담당"))
     }
 
     private fun summary(id: Long, priorityExposed: Boolean): AdminBootcampSummary = AdminBootcampSummary(
@@ -208,6 +210,8 @@ class AdminBootcampControllerTest @Autowired constructor(
         registeredAt = LocalDateTime.of(2026, 11, 1, 10, 0),
         priorityExposed = priorityExposed,
         adminRegistered = false,
+        ownerOrganizationName = "오공고 교육",
+        ownerManagerName = "김담당",
     )
 
     private fun detail(summary: AdminBootcampSummary): AdminBootcampResult = AdminBootcampResult(

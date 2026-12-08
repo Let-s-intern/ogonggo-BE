@@ -49,6 +49,10 @@ data class AdminBootcampSummaryResponse(
     val priorityExposed: Boolean,
     @Schema(description = ADMIN_REGISTERED_DESCRIPTION)
     val adminRegistered: Boolean,
+    @Schema(description = OWNER_ORGANIZATION_NAME_DESCRIPTION)
+    val ownerOrganizationName: String?,
+    @Schema(description = OWNER_MANAGER_NAME_DESCRIPTION)
+    val ownerManagerName: String?,
 ) {
     companion object {
         internal fun from(result: AdminBootcampSummary): AdminBootcampSummaryResponse = AdminBootcampSummaryResponse(
@@ -78,6 +82,8 @@ data class AdminBootcampSummaryResponse(
             registeredAt = result.registeredAt,
             priorityExposed = result.priorityExposed,
             adminRegistered = result.adminRegistered,
+            ownerOrganizationName = result.ownerOrganizationName,
+            ownerManagerName = result.ownerManagerName,
         )
     }
 }
@@ -114,6 +120,10 @@ data class AdminBootcampDetailResponse(
     val priorityExposed: Boolean,
     @Schema(description = ADMIN_REGISTERED_DESCRIPTION)
     val adminRegistered: Boolean,
+    @Schema(description = OWNER_ORGANIZATION_NAME_DESCRIPTION)
+    val ownerOrganizationName: String?,
+    @Schema(description = OWNER_MANAGER_NAME_DESCRIPTION)
+    val ownerManagerName: String?,
     val content: String,
     val eligibilityAndSelectionProcess: String?,
     val logoUrl: String?,
@@ -162,6 +172,8 @@ data class AdminBootcampDetailResponse(
                 registeredAt = summary.registeredAt,
                 priorityExposed = summary.priorityExposed,
                 adminRegistered = summary.adminRegistered,
+                ownerOrganizationName = summary.ownerOrganizationName,
+                ownerManagerName = summary.ownerManagerName,
                 content = result.content,
                 eligibilityAndSelectionProcess = result.eligibilityAndSelectionProcess,
                 logoUrl = result.logoUrl,
@@ -230,3 +242,10 @@ private const val PRIORITY_EXPOSED_DESCRIPTION =
 private const val ADMIN_REGISTERED_DESCRIPTION =
     "운영자가 비즈니스 회원 대신 등록한 과정(대리 등록)인지입니다. 회원이 직접 등록했거나 수집한 과정은 false입니다. " +
         "회원이 나중에 고쳐도 바뀌지 않습니다."
+
+private const val OWNER_ORGANIZATION_NAME_DESCRIPTION =
+    "과정을 등록한 비즈니스 회원의 기관명입니다. 과정의 운영사(companyName)와 다를 수 있습니다. " +
+        "소유자가 없는 수집 과정이거나 회원의 기업 정보가 없으면 null입니다."
+
+private const val OWNER_MANAGER_NAME_DESCRIPTION =
+    "과정을 등록한 비즈니스 회원의 담당자 이름입니다. 소유자가 없는 수집 과정이거나 회원의 기업 정보가 없으면 null입니다."

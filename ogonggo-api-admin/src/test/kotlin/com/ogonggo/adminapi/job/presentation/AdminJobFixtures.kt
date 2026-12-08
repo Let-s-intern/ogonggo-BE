@@ -49,6 +49,8 @@ internal object AdminJobFixtures {
         sourceUrl = "https://example.com/jobs/$id",
         priorityExposed = priorityExposed,
         adminRegistered = false,
+        ownerOrganizationName = "오공고 HR",
+        ownerManagerName = "김담당",
     )
 
     fun detail(

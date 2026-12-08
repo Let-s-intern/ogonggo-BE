@@ -13,6 +13,7 @@ import com.ogonggo.core.bootcamp.implement.BootcampReader
 import com.ogonggo.core.bootcamp.implement.dto.BootcampContentEditDto
 import com.ogonggo.core.contentreview.domain.ContentReviewStatus
 import com.ogonggo.core.image.implement.ImageAssetManager
+import com.ogonggo.core.user.implement.CompanyProfileReader
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -25,6 +26,7 @@ class AdminBootcampService(
     private val bootcampMetricReader: BootcampMetricReader,
     private val bootcampContentReader: BootcampContentReader,
     private val imageAssetManager: ImageAssetManager,
+    private val companyProfileReader: CompanyProfileReader,
     private val clock: Clock,
 ) {
 
@@ -38,6 +40,7 @@ class AdminBootcampService(
         return AdminBootcampPageResult.from(
             result = result,
             metrics = bootcampMetricReader.readAll(result.bootcamps.map { it.requiredId() }),
+            ownerProfiles = companyProfileReader.readAll(result.bootcamps.mapNotNull { it.ownerUserId }.toSet()),
         )
     }
 
@@ -49,6 +52,7 @@ class AdminBootcampService(
             partners = bootcampContentReader.readPartners(bootcampId),
             curriculums = bootcampContentReader.readCurriculums(bootcampId),
             images = bootcampContentReader.readImages(bootcampId),
+            ownerProfile = bootcamp.ownerUserId?.let(companyProfileReader::read),
         )
     }
 
