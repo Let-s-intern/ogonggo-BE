@@ -9,6 +9,10 @@ import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.contentreview.domain.ContentReviewStatus
 import com.ogonggo.core.jpa.CoreJpaConfiguration
+import com.ogonggo.core.salesboardtable.domain.SalesBoardTable
+import com.ogonggo.core.salesboardtable.domain.SalesBoardTableProperty
+import com.ogonggo.core.salesboardtable.domain.SalesBoardTablePropertyOption
+import com.ogonggo.core.salesboardtable.domain.SalesBoardTablePropertyType
 import com.ogonggo.core.saleslead.domain.SalesLead
 import com.ogonggo.core.saleslead.domain.SalesLeadContact
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
@@ -445,13 +449,15 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
         salesLeadManager.mergeCustomFields(
             lead,
             mapOf("c_priority" to "o_high", "c_budget" to 1200000, "c_checked" to true, "c_tags" to listOf("o_a", "o_b")),
+            CUSTOM_FIELD_TABLE,
+            ::fail,
         )
         flush()
 
         // when
         val saved = salesLeadReader.read(lead.requireId())
         val savedValues = saved.customFieldValues()
-        salesLeadManager.mergeCustomFields(saved, mapOf("c_checked" to null, "c_memo" to "예산 확인"))
+        salesLeadManager.mergeCustomFields(saved, mapOf("c_checked" to null, "c_memo" to "예산 확인"), CUSTOM_FIELD_TABLE, ::fail)
         flush()
 
         // then
@@ -465,6 +471,34 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
         )
         assertEquals(emptyMap<String, Any>(), salesLeadReader.read(append("와디즈").requireId()).customFieldValues())
     }
+
+    @Test
+    fun `사용자 속성 값이 표 문서에 맞지 않으면 아무 키도 합치지 않는다`() {
+        // given
+        val lead = append("클래스101")
+        salesLeadManager.mergeCustomFields(lead, mapOf("c_memo" to "첫 미팅"), CUSTOM_FIELD_TABLE, ::fail)
+        flush()
+        val saved = salesLeadReader.read(lead.requireId())
+
+        // when
+        val field = try {
+            salesLeadManager.mergeCustomFields(saved, mapOf("c_memo" to "바꾼 메모", "c_budget" to "많음"), CUSTOM_FIELD_TABLE) { field, _ ->
+                throw InvalidCustomField(field)
+            }
+            null
+        } catch (exception: InvalidCustomField) {
+            exception.field
+        }
+        flush()
+
+        // then
+        assertEquals("values.c_budget", field)
+        assertEquals(mapOf("c_memo" to "첫 미팅"), salesLeadReader.read(lead.requireId()).customFieldValues())
+    }
+
+    private class InvalidCustomField(val field: String) : RuntimeException()
+
+    private fun fail(field: String, reason: String): Nothing = throw AssertionError("$field $reason")
 
     private fun append(
         companyName: String,
@@ -599,5 +633,26 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
 
     private companion object {
         val NOW: LocalDateTime = LocalDateTime.of(2026, 11, 30, 10, 0)
+
+        val CUSTOM_FIELD_TABLE = SalesBoardTable(
+            listOf(
+                SalesBoardTableProperty(
+                    "c_priority",
+                    "우선순위",
+                    SalesBoardTablePropertyType.SELECT,
+                    listOf(SalesBoardTablePropertyOption("o_high", "높음")),
+                ),
+                SalesBoardTableProperty("c_budget", "예산", SalesBoardTablePropertyType.NUMBER, emptyList()),
+                SalesBoardTableProperty("c_checked", "예산 확인", SalesBoardTablePropertyType.CHECKBOX, emptyList()),
+                SalesBoardTableProperty(
+                    "c_tags",
+                    "태그",
+                    SalesBoardTablePropertyType.MULTI_SELECT,
+                    listOf(SalesBoardTablePropertyOption("o_a", "가"), SalesBoardTablePropertyOption("o_b", "나")),
+                ),
+                SalesBoardTableProperty("c_memo", "메모", SalesBoardTablePropertyType.TEXT, emptyList()),
+            ),
+            emptyMap(),
+        )
     }
 }

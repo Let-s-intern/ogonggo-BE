@@ -8,6 +8,8 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
 
 /**
  * 세일즈 보드 목록 표(노션식)의 팀 공용 표 문서다(2026-12-08, LC-3712). 운영자가 만든 속성 정의([properties])와
@@ -56,6 +58,25 @@ class SalesBoardTable internal constructor(
         this.viewSettings = viewSettings.toMap()
     }
 
+    /**
+     * 리드·고객사 행에 합칠 사용자 속성 값이 이 문서의 속성 정의에 맞는지 본다. 처음 어긴 값을 [invalid]에
+     * 칸 이름(`values.c_priority` 모양)과 이유로 넘긴다.
+     *
+     * `null`은 그 키를 지우는 것이라 정의에 없는 키여도 받는다. 속성을 지우거나 타입을 바꿔도 행에 남은 값은
+     * 서버가 지우지 않으므로, 남은 값을 화면이 지울 수 있게 하려는 것이다.
+     */
+    fun validateCustomFieldValues(values: Map<String, Any?>, invalid: (field: String, reason: String) -> Nothing) {
+        val propertiesById = properties.associateBy { it.id }
+        values.forEach { (key, value) ->
+            if (value == null) return@forEach
+            val field = "values.$key"
+            val property = propertiesById[key] ?: invalid(field, "표 문서에 없는 속성입니다.")
+            if (!property.accepts(value)) {
+                invalid(field, "${property.type.desc} 속성에 맞지 않는 값입니다. ${property.type.valueRule()}")
+            }
+        }
+    }
+
     companion object {
         /** 하나뿐인 표 문서 행의 식별자다. */
         const val SINGLETON_ID = 1L
@@ -64,6 +85,10 @@ class SalesBoardTable internal constructor(
         const val MAX_PROPERTY_NAME_LENGTH = 50
         const val MAX_OPTION_COUNT = 100
         const val MAX_OPTION_NAME_LENGTH = 30
+
+        const val MAX_TEXT_VALUE_LENGTH = 2000
+        const val MAX_URL_VALUE_LENGTH = 2048
+        const val MAX_MULTI_SELECT_VALUE_COUNT = 50
 
         /** 뷰 설정을 JSON으로 직렬화한 크기(UTF-8 바이트)의 상한. 64KB. */
         const val MAX_VIEW_SETTINGS_BYTES = 64 * 1024
@@ -137,5 +162,48 @@ class SalesBoardTable internal constructor(
                 }
             }
         }
+    }
+}
+
+/** 속성 타입에 맞는 값인지. 값은 JSON에서 읽은 그대로(글자, 수, 참·거짓, 목록)다. */
+private fun SalesBoardTableProperty.accepts(value: Any): Boolean = when (type) {
+    SalesBoardTablePropertyType.TEXT -> value is String && value.length <= SalesBoardTable.MAX_TEXT_VALUE_LENGTH
+    SalesBoardTablePropertyType.URL -> value is String && value.length <= SalesBoardTable.MAX_URL_VALUE_LENGTH
+    SalesBoardTablePropertyType.NUMBER -> value is Number && value.isFiniteNumber()
+    SalesBoardTablePropertyType.DATE -> value is String && value.isDate()
+    SalesBoardTablePropertyType.SELECT -> value is String && options.any { it.id == value }
+    SalesBoardTablePropertyType.MULTI_SELECT -> value is List<*> &&
+        value.size <= SalesBoardTable.MAX_MULTI_SELECT_VALUE_COUNT &&
+        value.toSet().size == value.size &&
+        value.all { selected -> selected is String && options.any { it.id == selected } }
+    SalesBoardTablePropertyType.CHECKBOX -> value is Boolean
+}
+
+private fun SalesBoardTablePropertyType.valueRule(): String = when (this) {
+    SalesBoardTablePropertyType.TEXT -> "${SalesBoardTable.MAX_TEXT_VALUE_LENGTH}자 이하의 글자여야 합니다."
+    SalesBoardTablePropertyType.URL -> "${SalesBoardTable.MAX_URL_VALUE_LENGTH}자 이하의 글자여야 합니다."
+    SalesBoardTablePropertyType.NUMBER -> "유한한 수여야 합니다."
+    SalesBoardTablePropertyType.DATE -> "YYYY-MM-DD 날짜여야 합니다."
+    SalesBoardTablePropertyType.SELECT -> "그 속성 선택지의 id 하나여야 합니다."
+    SalesBoardTablePropertyType.MULTI_SELECT ->
+        "그 속성 선택지 id 의 겹치지 않는 목록(${SalesBoardTable.MAX_MULTI_SELECT_VALUE_COUNT}개 이하)이어야 합니다."
+    SalesBoardTablePropertyType.CHECKBOX -> "참·거짓이어야 합니다."
+}
+
+private fun Number.isFiniteNumber(): Boolean = when (this) {
+    is Double -> isFinite()
+    is Float -> isFinite()
+    else -> true
+}
+
+private val DATE_VALUE_PATTERN = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+
+private fun String.isDate(): Boolean {
+    if (!DATE_VALUE_PATTERN.matches(this)) return false
+    return try {
+        LocalDate.parse(this)
+        true
+    } catch (_: DateTimeParseException) {
+        false
     }
 }
