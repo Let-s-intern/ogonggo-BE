@@ -83,6 +83,46 @@ class SalesLeadDomainTest {
         assertEquals(1L, salesLead.stageOptionId)
     }
 
+    @Test
+    fun `사용자 속성 값은 넘긴 키만 합치고 null 은 그 키를 지우며 넘기지 않은 키는 그대로 둔다`() {
+        // given
+        val salesLead = lead()
+        salesLead.mergeCustomFields(mapOf("c_priority" to "o_high", "c_budget" to true, "c_memo" to "첫 미팅"))
+
+        // when
+        salesLead.mergeCustomFields(mapOf("c_priority" to "o_low", "c_budget" to null, "c_tags" to listOf("o_a")))
+
+        // then
+        assertEquals(
+            mapOf("c_priority" to "o_low", "c_memo" to "첫 미팅", "c_tags" to listOf("o_a")),
+            salesLead.customFieldValues(),
+        )
+    }
+
+    @Test
+    fun `사용자 속성 값이 없는 행은 빈 객체이고 없는 키를 지워도 그대로다`() {
+        // given
+        val salesLead = lead()
+
+        // when
+        val before = salesLead.customFieldValues()
+        salesLead.mergeCustomFields(mapOf("c_unknown" to null))
+
+        // then
+        assertEquals(emptyMap<String, Any>(), before)
+        assertEquals(emptyMap<String, Any>(), salesLead.customFieldValues())
+    }
+
+    @Test
+    fun `삭제한 리드는 사용자 속성 값을 바꿀 수 없다`() {
+        // given
+        val salesLead = lead()
+        salesLead.delete(LocalDateTime.of(2026, 12, 8, 10, 0))
+
+        // when & then
+        assertThrows(IllegalStateException::class.java) { salesLead.mergeCustomFields(mapOf("c_memo" to "메모")) }
+    }
+
     private fun lead(email: String? = null, phone: String? = null, stageOptionId: Long = 1) = SalesLead(
         companyName = "클래스101",
         name = "김하늘",

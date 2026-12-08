@@ -43,6 +43,12 @@ class SalesLeadManager internal constructor(
         return previous
     }
 
+    /** 사용자 속성 값을 합친다. 값이 `null`인 키는 지우고 넘기지 않은 키는 그대로 둔다. */
+    fun mergeCustomFields(salesLead: SalesLead, values: Map<String, Any?>) {
+        salesLead.mergeCustomFields(values)
+        salesLeadRepository.save(salesLead)
+    }
+
     /** 리드를 지운다. 타임라인 메모는 리드 없이 보이지 않으므로 따로 지우지 않는다. */
     fun delete(salesLead: SalesLead, now: LocalDateTime) {
         salesLead.delete(now)

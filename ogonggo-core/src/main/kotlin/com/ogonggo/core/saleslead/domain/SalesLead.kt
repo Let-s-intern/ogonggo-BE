@@ -9,6 +9,8 @@ import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
 import jakarta.persistence.Table
+import org.hibernate.annotations.JdbcTypeCode
+import org.hibernate.type.SqlTypes
 import java.time.LocalDateTime
 
 /**
@@ -22,6 +24,9 @@ import java.time.LocalDateTime
  *
  * 회사는 행마다 글자로만 가진다. 담당자마다 이메일이 다르고 회사명 표기가 제각각이라 같은 회사로 묶을 기준이 없어서다.
  * 오공고 기업 회원과는 브릿지(`sales_lead_member_link`)로만 잇는다. 다음 액션은 타임라인 예정 메모로 옮겼다.
+ *
+ * 세일즈 보드 목록 표에서 운영자가 만든 속성의 값은 [customFields] JSON 한 칸에 둔다(2026-12-08, LC-3712).
+ * 속성을 더하거나 지워도 스키마가 바뀌지 않게 하려는 것이다. 속성 정의는 표 문서(`sales_board_table`)가 가진다.
  *
  * 테이블 이름 `lead`는 MySQL 8 예약어(윈도 함수)라 `sales_lead`로 둔다.
  */
@@ -101,6 +106,11 @@ class SalesLead internal constructor(
     var memo: String? = memo /* 메모 */
         protected set
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "custom_fields")
+    var customFields: Map<String, Any>? = null /* 사용자 속성 값. 키는 표 문서의 속성 id. 이 칸 이전 행은 없다 */
+        protected set
+
     @Column(name = "deleted_at")
     var deletedAt: LocalDateTime? = null /* 삭제 일시 */
         protected set
@@ -161,6 +171,22 @@ class SalesLead internal constructor(
         val previous = this.kind
         this.kind = kind
         return previous
+    }
+
+    /** 사용자 속성 값. 없으면 빈 객체다. */
+    fun customFieldValues(): Map<String, Any> = customFields.orEmpty()
+
+    /**
+     * 넘긴 키만 사용자 속성 값에 합친다. 값이 `null`인 키는 지우고, 넘기지 않은 키는 그대로 둔다.
+     * 값이 속성 타입에 맞는지는 표 문서를 아는 쪽이 합치기 전에 본다.
+     */
+    fun mergeCustomFields(values: Map<String, Any?>) {
+        checkEditable()
+        val merged = LinkedHashMap(customFieldValues())
+        values.forEach { (key, value) ->
+            if (value == null) merged.remove(key) else merged[key] = value
+        }
+        this.customFields = merged
     }
 
     private fun checkEditable() {

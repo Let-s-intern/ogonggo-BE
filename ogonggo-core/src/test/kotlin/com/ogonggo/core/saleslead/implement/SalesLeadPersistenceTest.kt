@@ -438,6 +438,34 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
         assertEquals(null, salesLeadReader.read(lead.requireId()).sourceOptionId)
     }
 
+    @Test
+    fun `사용자 속성 값은 JSON 칸에 저장해 다시 읽고 합칠 때 지운 키는 남지 않는다`() {
+        // given
+        val lead = append("클래스101")
+        salesLeadManager.mergeCustomFields(
+            lead,
+            mapOf("c_priority" to "o_high", "c_budget" to 1200000, "c_checked" to true, "c_tags" to listOf("o_a", "o_b")),
+        )
+        flush()
+
+        // when
+        val saved = salesLeadReader.read(lead.requireId())
+        val savedValues = saved.customFieldValues()
+        salesLeadManager.mergeCustomFields(saved, mapOf("c_checked" to null, "c_memo" to "예산 확인"))
+        flush()
+
+        // then
+        assertEquals(
+            mapOf("c_priority" to "o_high", "c_budget" to 1200000, "c_checked" to true, "c_tags" to listOf("o_a", "o_b")),
+            savedValues,
+        )
+        assertEquals(
+            mapOf("c_priority" to "o_high", "c_budget" to 1200000, "c_tags" to listOf("o_a", "o_b"), "c_memo" to "예산 확인"),
+            salesLeadReader.read(lead.requireId()).customFieldValues(),
+        )
+        assertEquals(emptyMap<String, Any>(), salesLeadReader.read(append("와디즈").requireId()).customFieldValues())
+    }
+
     private fun append(
         companyName: String,
         name: String? = "담당자",
