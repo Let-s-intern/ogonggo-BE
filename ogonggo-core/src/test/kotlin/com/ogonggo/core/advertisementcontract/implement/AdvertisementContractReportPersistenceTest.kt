@@ -794,6 +794,7 @@ internal class AdvertisementContractReportPersistenceTest @Autowired constructor
         // when
         val report = reportReader.read(contract, cardProductId, null, null, today)
         val narrowed = reportReader.read(contract, cardProductId, START.minusDays(20), END.plusDays(20), today)
+        val beforeAd = reportReader.read(contract, cardProductId, START.minusDays(5), START.minusDays(1), today)
         val total = report.targets.single().total
 
         // then
@@ -804,11 +805,16 @@ internal class AdvertisementContractReportPersistenceTest @Autowired constructor
         assertEquals(report.from to report.to, narrowed.from to narrowed.to)
         assertEquals(3L to 1L, total.impressions to total.views)
         assertEquals(1L to 0L, report.summary.impressions to report.summary.views)
+        assertEquals(START.datesUntil(END.plusDays(1)).toList(), report.daily.map { it.date })
         assertEquals(START.minusDays(5) to END.plusDays(3), report.settings.reportStartDate to report.settings.reportEndDate)
+        assertEquals(START.minusDays(5) to START.minusDays(1), beforeAd.from to beforeAd.to)
+        assertEquals(emptyList<LocalDate>(), beforeAd.daily.map { it.date })
+        assertEquals(0L, beforeAd.summary.impressions)
+        assertEquals(1L to 1L, beforeAd.targets.single().total.impressions to beforeAd.targets.single().total.views)
     }
 
     @Test
-    fun `집계 기간이 오늘 뒤로 가면 오늘까지 세고 합계와 진행 중 광고도 집계 기간으로 세며 남은 일수는 상품 종료일로 센다`() {
+    fun `집계 기간이 오늘 뒤로 가면 오늘까지이고 광고 구좌 숫자와 추이는 합계와 진행 중 광고까지 상품 기간 안만 세며 남은 일수는 상품 종료일로 센다`() {
         // given
         event(ContentEventType.IMPRESSION, START.minusDays(3).atTime(9, 0), "a", bannerExposureId, ContentEventSource.BANNER, target = false)
         event(ContentEventType.IMPRESSION, START.atTime(9, 0), "b", bannerExposureId, ContentEventSource.BANNER, target = false)
@@ -821,10 +827,11 @@ internal class AdvertisementContractReportPersistenceTest @Autowired constructor
 
         // then
         assertEquals(START.minusDays(5) to TODAY, report.from to report.to)
-        assertEquals(2L, report.summary.impressions)
-        assertEquals(2L, total.products.single { it.contractProductId == bannerProductId }.impressions)
-        assertEquals(2L, active.impressions)
-        assertEquals(START.minusDays(5).datesUntil(TODAY.plusDays(1)).toList(), active.daily.map { it.date })
+        assertEquals(1L, report.summary.impressions)
+        assertEquals(START.datesUntil(TODAY.plusDays(1)).toList(), report.daily.map { it.date })
+        assertEquals(1L, total.products.single { it.contractProductId == bannerProductId }.impressions)
+        assertEquals(1L, active.impressions)
+        assertEquals(START.datesUntil(TODAY.plusDays(1)).toList(), active.daily.map { it.date })
         assertEquals(ChronoUnit.DAYS.between(TODAY, END), active.daysLeft)
     }
 

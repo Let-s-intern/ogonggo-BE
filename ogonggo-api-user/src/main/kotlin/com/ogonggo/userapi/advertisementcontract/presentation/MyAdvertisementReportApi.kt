@@ -21,7 +21,7 @@ import java.time.LocalDate
 private const val REPORT_DESCRIPTION = """
     기업 회원이 자기 광고 계약에 붙은 상품 하나의 성과 리포트를 봅니다. 광고 신청 폼 계약과 비즈니스 공고 계약 모두 됩니다.
     summary·daily·exposures는 이 상품의 노출로 들어온 이벤트만 센 상품 몫이고, targets는 계약 대상 공고의 전체 숫자입니다.
-    전날까지는 일별 집계, 오늘은 원본에서 셉니다. from·to(yyyy-MM-dd, 포함)는 집계 기간 안으로 자르며 비우면 집계 기간 전체(오늘이 그 안이면 오늘까지)입니다. 집계 기간은 운영자가 정한 기간(settings.reportStartDate~reportEndDate)이고 없으면 상품 기간입니다.
+    전날까지는 일별 집계, 오늘은 원본에서 셉니다. from·to(yyyy-MM-dd, 포함)는 집계 기간 안으로 자르며 비우면 집계 기간 전체(오늘이 그 안이면 오늘까지)입니다. 집계 기간은 운영자가 정한 기간(settings.reportStartDate~reportEndDate)이고 없으면 상품 기간입니다. 광고 구좌 숫자(summary, daily, exposures, audience, CSV)는 그중 상품 기간 안의 날만 세고, 공고 전체(targets)는 from~to 전체를 셉니다.
     배너 상품은 스크롤 깊이·체류 시간이 null입니다. daily의 reach는 그날 광고를 본 서로 다른 사람 수이고 원본 보관 기간(365일)보다 앞날은 null입니다.
     운영자가 비즈니스 리포트를 숨긴 상품은 409 REPORT_HIDDEN_BY_ADMIN입니다. settings는 CSV, PDF 버튼 노출 설정입니다.
 """
@@ -86,7 +86,7 @@ interface MyAdvertisementReportApi {
         summary = "진행 중 광고 요약 조회",
         description = """
             대시보드 카드용입니다. 내 모든 계약에서 오늘이 상품 기간 안이고 리포트를 열 수 있는(운영자가 숨기지 않은) 상품을 끝나는 날이 가까운 순으로 줍니다.
-            숫자는 집계 기간 시작일부터 오늘까지의 상품 몫이며 상품 리포트의 summary와 같은 정의입니다. 없으면 빈 배열입니다.
+            숫자는 집계 기간 시작일과 상품 시작일 중 늦은 날부터 오늘까지의 상품 몫이며 상품 리포트의 summary와 같은 정의입니다. 없으면 빈 배열입니다.
         """,
     )
     @ApiResponses(

@@ -81,6 +81,8 @@ class AdvertisementContractReportReader internal constructor(
      * - 운영자가 비즈니스 리포트를 끈 상품은 [includeHidden]이 거짓이면 409 `REPORT_HIDDEN_BY_ADMIN`이다. 운영자는 참으로 부른다.
      *   CSV, PDF 설정은 막지 않고 응답의 [AdvertisementContractReportDto.settings]로만 알린다.
      * - 상품의 노출은 계약·상품이 같고 기간이 상품 기간과 겹치는 것이다. 같은 노출을 기간이 다른 두 계약 상품이 나눠 쓰면 날짜로 갈린다.
+     * - 광고 구좌 숫자(요약, 날짜별 추이, 광고물별, 오디언스, CSV)는 리포트 기간 중 상품 기간 안의 날만 센다. 공고 전체 숫자([AdvertisementContractReportDto.targets])는 리포트 기간 전체를 센다.
+     *   리포트 기간이 상품 기간과 겹치지 않으면 광고 구좌 숫자는 0이고 날짜별 추이는 비어 있다.
      */
     fun read(
         contract: AdvertisementContract,
@@ -97,8 +99,9 @@ class AdvertisementContractReportReader internal constructor(
         val byExposure = measure.sheet.cells.groupBy { it.exposureId }.mapValues { (_, cells) -> cells.sum() }
         val hidesScroll = measure.hidesScroll
         val scope = ContentMetricScope.Exposures(measure.exposureNames.keys)
-        val activities = contentMetricReader.readMemberActivities(scope, measure.from, measure.to, today)
-        val dailyReach = contentMetricReader.readAdReachByDate(scope, measure.from, measure.to, today)
+        val adRange = measure.adRange
+        val activities = adRange?.let { (adFrom, adTo) -> contentMetricReader.readMemberActivities(scope, adFrom, adTo, today) }.orEmpty()
+        val dailyReach = adRange?.let { (adFrom, adTo) -> contentMetricReader.readAdReachByDate(scope, adFrom, adTo, today) }.orEmpty()
 
         return AdvertisementContractReportDto(
             product = AdvertisementContractReportProductDto(
@@ -161,7 +164,7 @@ class AdvertisementContractReportReader internal constructor(
 
     /**
      * 대시보드의 진행 중 광고다. 오늘이 상품 기간 안이고 기업 회원에게 리포트를 열 수 있는(운영자가 숨기지 않은) 상품을 모두, 끝나는 날이 가까운 순으로 준다.
-     * 숫자는 집계 기간 시작일부터 오늘까지의 상품 몫이다. 남은 일수는 상품 종료일로 센다.
+     * 숫자는 집계 기간 시작일과 상품 시작일 중 늦은 날부터 오늘까지의 상품 몫이다. 남은 일수는 상품 종료일로 센다.
      */
     fun readActive(contracts: List<AdvertisementContract>, today: LocalDate): List<AdvertisementContractActiveReportDto> =
         reportableProductsOf(contracts, includeHidden = false)
@@ -193,7 +196,7 @@ class AdvertisementContractReportReader internal constructor(
             .sortedWith(compareBy({ it.endDate }, { it.contractProductId }))
 
     /**
-     * 계약 전체 합계다. 리포트를 열 수 있는 상품만 각 집계 기간 전체(오늘이 그 안이면 오늘까지)로 센 상품 몫을 더한다.
+     * 계약 전체 합계다. 리포트를 열 수 있는 상품만 각 집계 기간 전체(오늘이 그 안이면 오늘까지) 중 상품 기간 안의 날로 센 상품 몫을 더한다.
      * 집계 기간이 아직 시작하지 않은 상품은 0이다. 운영자가 숨긴 상품은 [includeHidden]이 거짓이면 뺀다(기업 회원용). 운영자는 참으로 부른다.
      */
     fun readTotal(contract: AdvertisementContract, today: LocalDate, includeHidden: Boolean = false): AdvertisementContractReportTotalDto {
@@ -290,12 +293,19 @@ class AdvertisementContractReportReader internal constructor(
             endDate,
         )
         val exposureNames = exposures.associate { checkNotNull(it.id) to nameOf(it) }
-        val sheet = contentMetricReader.read(ContentMetricScope.Exposures(exposureNames.keys), clippedFrom, clippedTo, today)
+        // 광고 구좌는 광고가 걸린 날만 센다. 집계 기간을 상품 기간 밖으로 넓혀도 광고 구좌 추이가 빈 날로 늘어나지 않게 한다(LC-3719).
+        val adFrom = maxOf(clippedFrom, startDate)
+        val adTo = minOf(clippedTo, endDate)
+        val adRange = if (adFrom.isAfter(adTo)) null else adFrom to adTo
+        val sheet = adRange?.let { (rangeFrom, rangeTo) ->
+            contentMetricReader.read(ContentMetricScope.Exposures(exposureNames.keys), rangeFrom, rangeTo, today)
+        } ?: ContentMetricSheetDto(emptyList(), ContentMetricDto.ZERO, uniqueCountsApproximate = false)
         return ProductMeasure(
             startDate = startDate,
             endDate = endDate,
             from = clippedFrom,
             to = clippedTo,
+            adRange = adRange,
             exposures = exposures,
             exposureNames = exposureNames,
             sheet = sheet,
@@ -364,7 +374,7 @@ class AdvertisementContractReportReader internal constructor(
         }
 
     private fun audienceOf(measure: ProductMeasure, scope: ContentMetricScope, activities: List<ContentMemberActivityDto>, today: LocalDate): AdvertisementContractReportAudienceDto {
-        val reach = contentMetricReader.readAdReach(scope, measure.from, measure.to, today)
+        val reach = measure.adRange?.let { (adFrom, adTo) -> contentMetricReader.readAdReach(scope, adFrom, adTo, today) }
         val targetFields = targetJobFieldsOf(measure.exposures)
         return AdvertisementContractReportAudienceDto(
             reach = reach?.impressionVisitors,
@@ -421,12 +431,14 @@ class AdvertisementContractReportReader internal constructor(
         val endDate: LocalDate,
         val from: LocalDate,
         val to: LocalDate,
+        /** 리포트 기간 중 상품 기간 안인 날(광고 구좌를 세는 날)이다. 겹치지 않으면 null이다. */
+        val adRange: Pair<LocalDate, LocalDate>?,
         val exposures: List<AdvertisementExposure>,
         val exposureNames: Map<Long, String>,
         val sheet: ContentMetricSheetDto,
         val hidesScroll: Boolean,
     ) {
-        val dates: List<LocalDate> = from.datesUntil(to.plusDays(1)).toList()
+        val dates: List<LocalDate> = adRange?.let { (adFrom, adTo) -> adFrom.datesUntil(adTo.plusDays(1)).toList() }.orEmpty()
 
         /** [dailyReach]에 없는 날의 도달은 null이다. 도달을 쓰지 않는 곳은 빈 맵을 넘긴다. */
         fun dailies(dailyReach: Map<LocalDate, Long> = emptyMap()): List<AdvertisementContractReportDailyDto> {
