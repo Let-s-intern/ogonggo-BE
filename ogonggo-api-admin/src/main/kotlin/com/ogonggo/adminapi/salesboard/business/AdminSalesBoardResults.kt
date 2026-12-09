@@ -68,6 +68,9 @@ data class AdminSalesBoardNoteResult(
     val type: SalesTimelineNoteType,
     val date: LocalDate,
     val content: String?,
+    /** 붙은 딜과 붙일 때의 딜 이름(2026-12-09, LC-3721). 없으면 null이다. */
+    val salesDealId: Long? = null,
+    val salesDealName: String? = null,
 )
 
 data class AdminSalesBoardScheduledNoteResult(
@@ -76,6 +79,9 @@ data class AdminSalesBoardScheduledNoteResult(
     val content: String?,
     /** 날짜가 오늘보다 앞이면 true. */
     val overdue: Boolean,
+    /** 붙은 딜과 붙일 때의 딜 이름(2026-12-09, LC-3721). 없으면 null이다. */
+    val salesDealId: Long? = null,
+    val salesDealName: String? = null,
 )
 
 data class AdminSalesBoardContractResult(
@@ -119,6 +125,9 @@ data class AdminSalesBoardCalendarNoteResult(
     /** 날짜가 오늘보다 앞인 예정 메모면 true. */
     val overdue: Boolean,
     val card: AdminSalesBoardCardRefResult,
+    /** 붙은 딜과 붙일 때의 딜 이름(2026-12-09, LC-3721). 없으면 null이다. */
+    val salesDealId: Long? = null,
+    val salesDealName: String? = null,
 )
 
 data class AdminSalesBoardAdvertisementPeriodResult(

@@ -2,7 +2,11 @@ package com.ogonggo.adminapi.salesdeal.business
 
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
 import com.ogonggo.adminapi.error.InvalidRequestFieldsException
+import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardSearchCondition
+import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardService
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadService
+import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesTimelineNoteCommand
+import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesTimelineNoteService
 import com.ogonggo.core.error.EntityNotFoundException
 import com.ogonggo.core.error.InvalidValueException
 import com.ogonggo.core.salesboardtable.domain.SalesBoardTableProperty
@@ -44,6 +48,8 @@ import java.time.LocalDateTime
 class AdminSalesDealServicePersistenceTest @Autowired constructor(
     private val service: AdminSalesDealService,
     private val salesLeadService: AdminSalesLeadService,
+    private val noteService: AdminSalesTimelineNoteService,
+    private val boardService: AdminSalesBoardService,
     private val salesTimelineNoteReader: SalesTimelineNoteReader,
     private val salesDealTableManager: SalesDealTableManager,
     private val userAppender: UserAppender,
@@ -326,6 +332,81 @@ class AdminSalesDealServicePersistenceTest @Autowired constructor(
         assertEquals("없는 리드·고객사입니다.", invalid.errors[2].second)
         assertEquals(emptyList<AdminSalesDealResult>(), service.getDeals().deals)
     }
+
+    @Test
+    fun `메모에 그 리드의 딜을 붙이면 그때 딜 이름도 남고, 보드 카드와 캘린더에도 실린다`() {
+        // given
+        val dealId = service.createDeal(admin, create())
+        val tomorrow = LocalDate.now(clock).plusDays(1)
+
+        // when
+        val note = noteService.createNote(classLead, admin, noteCommand(SalesTimelineNoteType.SCHEDULED, tomorrow, salesDealId = dealId))
+        service.updateDeal(admin, dealId, AdminSalesDealUpdateCommand(name = "새 이름"))
+
+        // then
+        assertEquals(dealId to "취업 특강", note.salesDealId to note.salesDealName)
+        val card = boardService.getCard(classLead)
+        // 최근 상황은 날짜가 가장 늦은 메모라 내일의 예정 메모이고, 붙일 때의 딜 이름이 그대로다.
+        assertEquals(dealId to "취업 특강", card.latestNote?.salesDealId to card.latestNote?.salesDealName)
+        assertEquals(dealId to "취업 특강", card.scheduledNote?.salesDealId to card.scheduledNote?.salesDealName)
+        val calendar = boardService.getCalendar(tomorrow, tomorrow, AdminSalesBoardSearchCondition()).notes.single()
+        assertEquals(dealId to "취업 특강", calendar.salesDealId to calendar.salesDealName)
+    }
+
+    @Test
+    fun `다른 리드의 딜이나 지운 딜은 붙일 수 없고, 고칠 때 딜을 보내지 않거나 같은 값이면 그대로이며 null 이면 뗀다`() {
+        // given
+        val dealId = service.createDeal(admin, create())
+        val otherDeal = service.createDeal(admin, create(salesLeadId = wadizLead))
+        val note = noteService.createNote(classLead, admin, noteCommand(SalesTimelineNoteType.RECORD, null, salesDealId = dealId))
+        service.deleteDeal(admin, dealId)
+
+        // when
+        val kept = noteService.replaceNote(classLead, note.id, noteCommand(SalesTimelineNoteType.RECORD, null, content = "고침"))
+        val sameDeleted = noteService.replaceNote(classLead, note.id, noteCommand(SalesTimelineNoteType.RECORD, null, salesDealId = dealId, sent = true))
+        val detached = noteService.replaceNote(classLead, note.id, noteCommand(SalesTimelineNoteType.RECORD, null, salesDealId = null, sent = true))
+
+        // then
+        assertEquals(dealId to "취업 특강", kept.salesDealId to kept.salesDealName)
+        assertEquals(dealId, sameDeleted.salesDealId)
+        assertEquals(null to null, detached.salesDealId to detached.salesDealName)
+        listOf(otherDeal, dealId, 999_999L).forEach { salesDealId ->
+            val invalid = assertThrows(InvalidRequestFieldException::class.java) {
+                noteService.createNote(classLead, admin, noteCommand(SalesTimelineNoteType.RECORD, null, salesDealId = salesDealId))
+            }
+            assertEquals("salesDealId" to "이 리드의 딜이 아닙니다.", invalid.fieldName to invalid.reason)
+        }
+    }
+
+    @Test
+    fun `딜 변경 메모는 사람이 만들거나 고치거나 지울 수 없다`() {
+        // given
+        service.createDeal(admin, create())
+        val dealChange = notes(classLead).single()
+
+        // when & then
+        val create = assertThrows(InvalidRequestFieldException::class.java) {
+            noteService.createNote(classLead, admin, noteCommand(SalesTimelineNoteType.DEAL_CHANGE, null))
+        }
+        val replace = assertThrows(InvalidRequestFieldException::class.java) {
+            noteService.replaceNote(classLead, checkNotNull(dealChange.id), noteCommand(SalesTimelineNoteType.DEAL_CHANGE, null))
+        }
+        val delete = assertThrows(InvalidRequestFieldException::class.java) {
+            noteService.deleteNote(classLead, checkNotNull(dealChange.id))
+        }
+        assertEquals("type" to "고를 수 없는 값입니다.", create.fieldName to create.reason)
+        assertEquals("type" to "딜 변경 메모는 고칠 수 없습니다.", replace.fieldName to replace.reason)
+        assertEquals("type" to "딜 변경 메모는 지울 수 없습니다.", delete.fieldName to delete.reason)
+        assertEquals(1, notes(classLead).size)
+    }
+
+    private fun noteCommand(
+        type: SalesTimelineNoteType,
+        date: LocalDate?,
+        content: String = "통화",
+        salesDealId: Long? = null,
+        sent: Boolean = salesDealId != null,
+    ) = AdminSalesTimelineNoteCommand(type, date, emptySet(), content, salesDealId, sent)
 
     private fun invalidCreate(command: AdminSalesDealCreateCommand): Pair<String, String> =
         assertThrows(InvalidRequestFieldException::class.java) { service.createDeal(admin, command) }

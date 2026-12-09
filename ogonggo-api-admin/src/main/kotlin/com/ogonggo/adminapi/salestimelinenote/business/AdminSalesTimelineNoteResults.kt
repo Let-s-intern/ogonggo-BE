@@ -21,6 +21,9 @@ data class AdminSalesTimelineNoteResult(
     val toStage: String?,
     /** 작성한 관리자. 컨택 기록에서 옮긴 메모는 null이다. */
     val author: AdminSalesTimelineNoteAuthorResult?,
+    /** 붙은 딜과 붙일 때(딜 변경은 남길 때)의 딜 이름. 딜을 지워도 남는다. */
+    val salesDealId: Long?,
+    val salesDealName: String?,
     val registeredAt: LocalDateTime,
     val updatedAt: LocalDateTime,
 ) {
@@ -39,6 +42,8 @@ data class AdminSalesTimelineNoteResult(
                 fromStage = note.fromStage,
                 toStage = note.toStage,
                 author = note.authorUserId?.let { AdminSalesTimelineNoteAuthorResult(it, authorNames[it]) },
+                salesDealId = note.salesDealId,
+                salesDealName = note.salesDealName,
                 registeredAt = note.createdAt,
                 updatedAt = note.updatedAt,
             )

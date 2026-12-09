@@ -123,6 +123,8 @@ class AdminSalesBoardService(
                         toStage = note.toStage,
                         overdue = note.noteType == SalesTimelineNoteType.SCHEDULED && note.noteDate.isBefore(today),
                         card = refOf(card, optionNames),
+                        salesDealId = note.salesDealId,
+                        salesDealName = note.salesDealName,
                     )
                 }
         }.sortedWith(compareBy<AdminSalesBoardCalendarNoteResult> { it.date }.thenBy { it.id })
@@ -190,11 +192,20 @@ class AdminSalesBoardService(
             category = optionNames.refOrNull(SalesOptionKind.CATEGORY, card.categoryOptionId),
             manager = card.managerUserId?.let { AdminSalesBoardManagerResult(it, managerNames[it]) },
             memberLinked = card.memberLinked,
-            latestNote = card.notes.firstOrNull()?.let { AdminSalesBoardNoteResult(it.requiredId(), it.noteType, it.noteDate, it.content) },
+            latestNote = card.notes.firstOrNull()?.let {
+                AdminSalesBoardNoteResult(it.requiredId(), it.noteType, it.noteDate, it.content, it.salesDealId, it.salesDealName)
+            },
             recordCount = card.notes.count { it.noteType == SalesTimelineNoteType.RECORD },
             lastContactedDate = card.notes.firstOrNull()?.noteDate,
             scheduledNote = scheduledNote?.let {
-                AdminSalesBoardScheduledNoteResult(it.requiredId(), it.noteDate, it.content, overdue = it.noteDate.isBefore(today))
+                AdminSalesBoardScheduledNoteResult(
+                    it.requiredId(),
+                    it.noteDate,
+                    it.content,
+                    overdue = it.noteDate.isBefore(today),
+                    salesDealId = it.salesDealId,
+                    salesDealName = it.salesDealName,
+                )
             },
             stageEnteredDate = stageEnteredDate,
             contract = contractResultOf(card, today),

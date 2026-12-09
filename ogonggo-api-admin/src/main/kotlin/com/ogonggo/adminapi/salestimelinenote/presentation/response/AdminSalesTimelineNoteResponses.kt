@@ -11,7 +11,7 @@ import java.time.LocalDateTime
 
 data class AdminSalesTimelineNoteResponse(
     val id: Long,
-    @Schema(description = "RECORD 기록, SCHEDULED 예정, STAGE_CHANGE 상태변경")
+    @Schema(description = "RECORD 기록, SCHEDULED 예정, STAGE_CHANGE 상태변경, DEAL_CHANGE 딜 변경")
     val type: SalesTimelineNoteType,
     @Schema(description = "메모 날짜. 기록은 한 날, 예정은 할 날, 상태변경은 바꾼 날입니다.")
     val date: LocalDate,
@@ -25,6 +25,10 @@ data class AdminSalesTimelineNoteResponse(
     val toStage: String?,
     @Schema(description = "작성한 관리자. 컨택 기록에서 옮긴 메모는 null입니다.")
     val author: AdminSalesTimelineNoteAuthorResponse?,
+    @Schema(description = "붙은 딜(sales_deal.id). 없으면 null입니다. 딜을 지워도 남습니다.")
+    val salesDealId: Long?,
+    @Schema(description = "붙일 때(딜 변경 메모는 남길 때)의 딜 이름. 딜이 없으면 null입니다.")
+    val salesDealName: String?,
     val registeredAt: LocalDateTime,
     val updatedAt: LocalDateTime,
 ) {
@@ -38,6 +42,8 @@ data class AdminSalesTimelineNoteResponse(
             fromStage = result.fromStage,
             toStage = result.toStage,
             author = result.author?.let(AdminSalesTimelineNoteAuthorResponse::from),
+            salesDealId = result.salesDealId,
+            salesDealName = result.salesDealName,
             registeredAt = result.registeredAt,
             updatedAt = result.updatedAt,
         )

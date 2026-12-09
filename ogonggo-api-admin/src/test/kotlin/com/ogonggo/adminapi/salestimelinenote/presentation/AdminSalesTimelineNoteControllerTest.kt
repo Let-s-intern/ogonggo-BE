@@ -109,6 +109,35 @@ class AdminSalesTimelineNoteControllerTest @Autowired constructor(
             .andExpect(jsonPath("$.code").value("SALES_OPTION_UNAVAILABLE"))
     }
 
+    @Test
+    fun `붙일 딜은 보냈는지와 값을 넘기고, 응답에 딜과 딜 이름을 준다`() {
+        // given
+        val received = mutableListOf<AdminSalesTimelineNoteCommand>()
+        Mockito.`when`(
+            adminSalesTimelineNoteService.replaceNote(Mockito.eq(1L), Mockito.eq(5L), Mockito.any(AdminSalesTimelineNoteCommand::class.java) ?: COMMAND),
+        ).thenAnswer { invocation ->
+            received += invocation.getArgument<AdminSalesTimelineNoteCommand>(2)
+            note(emptyList())
+        }
+        val bodies = listOf(
+            """{"type": "RECORD", "content": "통화"}""",
+            """{"type": "RECORD", "content": "통화", "salesDealId": null}""",
+            """{"type": "RECORD", "content": "통화", "salesDealId": 9}""",
+        )
+
+        // when & then
+        bodies.forEach { body ->
+            mockMvc.perform(admin(put("$PATH/5").contentType(MediaType.APPLICATION_JSON).content(body)))
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.data.salesDealId").value(9))
+                .andExpect(jsonPath("$.data.salesDealName").value("취업 특강"))
+        }
+        assertEquals(listOf(null to false, null to true, 9L to true), received.map { it.salesDealId to it.salesDealIdSent })
+        mockMvc.perform(admin(put("$PATH/5").contentType(MediaType.APPLICATION_JSON).content("""{"type": "RECORD", "content": "통화", "salesDealId": 0}""")))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.startsWith("[salesDealId]")))
+    }
+
     private fun note(channels: List<AdminSalesOptionRefResult>) = AdminSalesTimelineNoteResult(
         id = 5L,
         type = SalesTimelineNoteType.RECORD,
@@ -118,6 +147,8 @@ class AdminSalesTimelineNoteControllerTest @Autowired constructor(
         fromStage = null,
         toStage = null,
         author = null,
+        salesDealId = 9L,
+        salesDealName = "취업 특강",
         registeredAt = REGISTERED_AT,
         updatedAt = REGISTERED_AT,
     )

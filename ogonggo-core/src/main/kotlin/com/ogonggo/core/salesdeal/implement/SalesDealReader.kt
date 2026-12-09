@@ -17,6 +17,9 @@ class SalesDealReader internal constructor(
         salesDealRepository.findByIdAndDeletedAtIsNull(salesDealId)
             ?: throw EntityNotFoundException(SalesDealErrorCode.SALES_DEAL_NOT_FOUND)
 
+    /** 없거나 삭제한 딜이면 null이다. 타임라인 메모에 붙일 딜처럼 없는 딜을 404가 아닌 요청 칸 오류로 알릴 때 쓴다. */
+    fun readOrNull(salesDealId: Long): SalesDeal? = salesDealRepository.findByIdAndDeletedAtIsNull(salesDealId)
+
     fun readForUpdate(salesDealId: Long): SalesDeal =
         salesDealRepository.findByIdForUpdate(salesDealId)
             ?: throw EntityNotFoundException(SalesDealErrorCode.SALES_DEAL_NOT_FOUND)

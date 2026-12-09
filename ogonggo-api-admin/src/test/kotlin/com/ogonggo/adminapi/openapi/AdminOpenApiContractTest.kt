@@ -333,6 +333,29 @@ class AdminOpenApiContractTest @Autowired constructor(
     }
 
     @Test
+    fun `타임라인 메모와 보드 카드·캘린더 메모는 붙은 딜과 딜 이름을 명세한다`() {
+        val document = openApiDocument()
+
+        listOf(
+            "AdminSalesTimelineNoteResponse",
+            "AdminSalesBoardNoteResponse",
+            "AdminSalesBoardScheduledNoteResponse",
+            "AdminSalesBoardCalendarNoteResponse",
+        ).forEach { schema ->
+            val properties = document.at("/components/schemas/$schema/properties")
+            assertTrue(properties.has("salesDealId") && properties.has("salesDealName"), schema)
+        }
+        assertTrue(document.at("/components/schemas/AdminSalesTimelineNoteRequest/properties/salesDealId").isObject)
+        assertTrue(
+            document.at("/components/schemas/AdminSalesTimelineNoteResponse/properties/type/enum").map { it.asText() }.contains("DEAL_CHANGE"),
+        )
+        assertTrue(
+            document.at("/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1timeline-notes~1{noteId}/delete/responses/400/description")
+                .asText().startsWith("BAD_REQUEST"),
+        )
+    }
+
+    @Test
     fun `세일즈 옵션 API는 작업 이름과 쓰는 수가 담긴 항목과 옵션 오류를 명세한다`() {
         val document = openApiDocument()
 
