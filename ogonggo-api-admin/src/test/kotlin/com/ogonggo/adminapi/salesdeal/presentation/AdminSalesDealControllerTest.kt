@@ -17,7 +17,13 @@ import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealUpdateCommand
 import com.ogonggo.adminapi.salesdeal.business.Sent
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadManagerResult
 import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionRefResult
+import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardTableResult
 import com.ogonggo.core.error.EntityNotFoundException
+import com.ogonggo.core.error.InvalidValueException
+import com.ogonggo.core.salesboardtable.domain.SalesBoardTableProperty
+import com.ogonggo.core.salesboardtable.domain.SalesBoardTablePropertyType
+import com.ogonggo.core.salesdeal.domain.SalesDealOption
+import com.ogonggo.core.salesdeal.domain.SalesDealStage
 import com.ogonggo.core.salesdeal.error.SalesDealErrorCode
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.error.SalesLeadErrorCode
@@ -40,6 +46,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delet
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
@@ -206,6 +213,67 @@ class AdminSalesDealControllerTest @Autowired constructor(
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.message").value("[values.c_type] 표 문서에 없는 속성입니다."))
     }
+
+    @Test
+    fun `단계 선택지는 stages 로 주고, 저장은 목록 전체를 넘기며 쓰는 단계를 빼면 SALES_DEAL_STAGE_IN_USE 400이다`() {
+        // given
+        val saved = mutableListOf<List<SalesDealStage>>()
+        Mockito.`when`(adminSalesDealService.getStages()).thenReturn(SalesDealOption.defaultStages())
+        Mockito.doAnswer { invocation -> saved.add(invocation.getArgument(0)) }
+            .`when`(adminSalesDealService).replaceStages(listOf(SalesDealStage("DONE", "완료", false)))
+        Mockito.doThrow(InvalidValueException(SalesDealErrorCode.SALES_DEAL_STAGE_IN_USE))
+            .`when`(adminSalesDealService).replaceStages(listOf(SalesDealStage("FAIL", "Fail", true)))
+        Mockito.doThrow(InvalidRequestFieldException("stages[0].name", "1~30자여야 합니다."))
+            .`when`(adminSalesDealService).replaceStages(listOf(SalesDealStage("DONE", " ", false)))
+
+        // when & then
+        mockMvc.perform(admin(get("$PATH/options")))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.stages.length()").value(8))
+            .andExpect(jsonPath("$.data.stages[0].id").value("NOT_STARTED"))
+            .andExpect(jsonPath("$.data.stages[6].name").value("Drop"))
+            .andExpect(jsonPath("$.data.stages[6].excludeFromUnpaid").value(true))
+        mockMvc.perform(admin(put("$PATH/options").contentType(MediaType.APPLICATION_JSON).content(stages("DONE", "완료", "false"))))
+            .andExpect(status().isOk)
+        assertEquals(listOf(listOf(SalesDealStage("DONE", "완료", false))), saved)
+        mockMvc.perform(admin(put("$PATH/options").contentType(MediaType.APPLICATION_JSON).content(stages("FAIL", "Fail", "true"))))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.code").value("SALES_DEAL_STAGE_IN_USE"))
+        mockMvc.perform(admin(put("$PATH/options").contentType(MediaType.APPLICATION_JSON).content(stages("DONE", " ", "false"))))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value("[stages[0].name] 1~30자여야 합니다."))
+        mockMvc.perform(admin(put("$PATH/options").contentType(MediaType.APPLICATION_JSON).content(stages("DONE", "완료", "null"))))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.startsWith("[stages[0].excludeFromUnpaid]")))
+    }
+
+    @Test
+    fun `딜 표 문서는 리드 표 문서와 같은 모양으로 주고 받는다`() {
+        // given
+        val property = SalesBoardTableProperty("c_type", "유형", SalesBoardTablePropertyType.SELECT, emptyList())
+        Mockito.`when`(adminSalesDealService.getTable()).thenReturn(AdminSalesBoardTableResult(listOf(property), mapOf("order" to listOf("c_type"))))
+        Mockito.doThrow(InvalidRequestFieldException("properties[0].name", "1~50자여야 합니다."))
+            .`when`(adminSalesDealService).replaceTable(listOf(property.copy(name = " ")), emptyMap())
+
+        // when & then
+        mockMvc.perform(admin(get("$PATH/table")))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.properties[0].id").value("c_type"))
+            .andExpect(jsonPath("$.data.properties[0].type").value("SELECT"))
+            .andExpect(jsonPath("$.data.view.order[0]").value("c_type"))
+        val table = """{"properties": [{"id": "c_type", "name": "유형", "type": "SELECT"}], "view": {}}"""
+        mockMvc.perform(admin(put("$PATH/table").contentType(MediaType.APPLICATION_JSON).content(table)))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.properties[0].name").value("유형"))
+        Mockito.verify(adminSalesDealService).replaceTable(listOf(property), emptyMap())
+        val blank = """{"properties": [{"id": "c_type", "name": " ", "type": "SELECT"}], "view": {}}"""
+        mockMvc.perform(admin(put("$PATH/table").contentType(MediaType.APPLICATION_JSON).content(blank)))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value("[properties[0].name] 1~50자여야 합니다."))
+    }
+
+    private fun stages(id: String, name: String, excludeFromUnpaid: String) =
+        """{"stages": [{"id": "$id", "name": "$name", "excludeFromUnpaid": $excludeFromUnpaid}]}"""
 
     private fun deal() = AdminSalesDealResult(
         id = 5L,

@@ -1,14 +1,18 @@
 package com.ogonggo.adminapi.salesdeal.presentation
 
 import com.ogonggo.adminapi.response.SuccessResponse
+import com.ogonggo.adminapi.salesboard.presentation.request.AdminSalesBoardTableRequest
+import com.ogonggo.adminapi.salesboard.presentation.response.AdminSalesBoardTableResponse
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealService
 import com.ogonggo.adminapi.salesdeal.presentation.request.AdminSalesDealBulkDeleteRequest
 import com.ogonggo.adminapi.salesdeal.presentation.request.AdminSalesDealCustomFieldsRequest
+import com.ogonggo.adminapi.salesdeal.presentation.request.AdminSalesDealOptionsRequest
 import com.ogonggo.adminapi.salesdeal.presentation.request.CreateAdminSalesDealRequest
 import com.ogonggo.adminapi.salesdeal.presentation.request.UpdateAdminSalesDealRequest
 import com.ogonggo.adminapi.salesdeal.presentation.response.AdminSalesDealBulkDeleteResponse
 import com.ogonggo.adminapi.salesdeal.presentation.response.AdminSalesDealCustomFieldsResponse
 import com.ogonggo.adminapi.salesdeal.presentation.response.AdminSalesDealListResponse
+import com.ogonggo.adminapi.salesdeal.presentation.response.AdminSalesDealOptionsResponse
 import com.ogonggo.adminapi.salesdeal.presentation.response.AdminSalesDealResponse
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -18,6 +22,7 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
@@ -82,4 +87,30 @@ class AdminSalesDealController(
         SuccessResponse.ok(
             AdminSalesDealCustomFieldsResponse.from(adminSalesDealService.mergeCustomFields(adminUserId, salesDealId, request.values)),
         )
+
+    @GetMapping("/options")
+    override fun getOptions(): ResponseEntity<SuccessResponse<AdminSalesDealOptionsResponse>> =
+        SuccessResponse.ok(AdminSalesDealOptionsResponse.from(adminSalesDealService.getStages()))
+
+    /** 저장이 커밋된 뒤의 목록을 다시 읽어 응답한다. */
+    @PutMapping("/options")
+    override fun replaceOptions(
+        @RequestBody request: AdminSalesDealOptionsRequest,
+    ): ResponseEntity<SuccessResponse<AdminSalesDealOptionsResponse>> {
+        adminSalesDealService.replaceStages(request.toStages())
+        return SuccessResponse.ok(AdminSalesDealOptionsResponse.from(adminSalesDealService.getStages()))
+    }
+
+    @GetMapping("/table")
+    override fun getTable(): ResponseEntity<SuccessResponse<AdminSalesBoardTableResponse>> =
+        SuccessResponse.ok(AdminSalesBoardTableResponse.from(adminSalesDealService.getTable()))
+
+    /** 저장이 커밋된 뒤의 문서를 다시 읽어 응답한다. */
+    @PutMapping("/table")
+    override fun replaceTable(
+        @RequestBody request: AdminSalesBoardTableRequest,
+    ): ResponseEntity<SuccessResponse<AdminSalesBoardTableResponse>> {
+        adminSalesDealService.replaceTable(request.toProperties(), request.view)
+        return SuccessResponse.ok(AdminSalesBoardTableResponse.from(adminSalesDealService.getTable()))
+    }
 }

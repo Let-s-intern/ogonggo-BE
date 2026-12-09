@@ -5,6 +5,8 @@ import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealCreateCommand
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealUpdateCommand
 import com.ogonggo.adminapi.salesdeal.business.Sent
 import com.ogonggo.core.salesdeal.domain.SalesDeal
+import com.ogonggo.core.salesdeal.domain.SalesDealOption
+import com.ogonggo.core.salesdeal.domain.SalesDealStage
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
@@ -227,6 +229,30 @@ data class AdminSalesDealBulkDeleteRequest(
         id?.takeIf { it > 0 } ?: throw InvalidRequestFieldException("salesDealIds", "딜 식별자는 양수여야 합니다.")
     }
 }
+
+/**
+ * 딜 단계 선택지 목록 전체. 순서가 보이는 순서이고 맨 앞 단계가 새 딜의 기본 단계다.
+ * 길이·겹침은 core가 본다([SalesDealOption.validate]).
+ */
+data class AdminSalesDealOptionsRequest(
+    @Schema(description = "단계 목록 전체. 비울 수 없고 50개까지입니다.")
+    @field:Valid
+    val stages: List<AdminSalesDealStageRequest>,
+) {
+    fun toStages(): List<SalesDealStage> = stages.map {
+        SalesDealStage(it.id, it.name, checkNotNull(it.excludeFromUnpaid) { "검증을 거친 미결제 제외 표시가 없습니다." })
+    }
+}
+
+data class AdminSalesDealStageRequest(
+    @Schema(description = "단계 id. 화면이 정합니다. 1~40자이고 목록 안에서 겹치지 않습니다. 딜은 이 id를 가집니다.")
+    val id: String,
+    @Schema(description = "단계 이름. 앞뒤 공백을 빼고 1~30자이고 겹치지 않습니다. 앞뒤 공백을 지워 저장합니다.")
+    val name: String,
+    @Schema(description = "미결제 금액에서 뺄지. Drop·Fail처럼 매출이 되지 않을 딜의 단계입니다.")
+    @field:NotNull
+    val excludeFromUnpaid: Boolean?,
+)
 
 private const val REQUIRED = "비울 수 없습니다."
 

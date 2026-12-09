@@ -8,6 +8,7 @@ import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealPaymentResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealResult
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadManagerResponse
 import com.ogonggo.adminapi.salesoption.presentation.response.AdminSalesOptionRefResponse
+import com.ogonggo.core.salesdeal.domain.SalesDealStage
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.LocalDate
@@ -130,5 +131,26 @@ data class AdminSalesDealBulkDeleteResponse(
 ) {
     companion object {
         fun from(result: AdminSalesDealBulkDeleteResult) = AdminSalesDealBulkDeleteResponse(result.deletedCount, result.skippedCount)
+    }
+}
+
+data class AdminSalesDealOptionsResponse(
+    @Schema(description = "딜 단계 선택지. 보이는 순서이고 맨 앞 단계가 새 딜의 기본 단계입니다.")
+    val stages: List<AdminSalesDealStageResponse>,
+) {
+    companion object {
+        fun from(stages: List<SalesDealStage>) = AdminSalesDealOptionsResponse(stages.map(AdminSalesDealStageResponse::from))
+    }
+}
+
+data class AdminSalesDealStageResponse(
+    @Schema(description = "단계 id. 딜의 stageId 값입니다.")
+    val id: String,
+    val name: String,
+    @Schema(description = "미결제 금액에서 뺄지. 매출(결제 완료 딜의 금액)과는 상관없습니다.")
+    val excludeFromUnpaid: Boolean,
+) {
+    companion object {
+        fun from(stage: SalesDealStage) = AdminSalesDealStageResponse(stage.id, stage.name, stage.excludeFromUnpaid)
     }
 }

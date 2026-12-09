@@ -366,6 +366,10 @@ PATCH  /api/v1/admin/sales-deals/{salesDealId}                고치기(보낸 �
 DELETE /api/v1/admin/sales-deals/{salesDealId}                지우기
 POST   /api/v1/admin/sales-deals/deletions                    여러 건 지우기
 PATCH  /api/v1/admin/sales-deals/{salesDealId}/custom-fields  사용자 속성 값 합치기(딜 표)
+GET    /api/v1/admin/sales-deals/options                      딜 단계 선택지
+PUT    /api/v1/admin/sales-deals/options                      딜 단계 선택지 통째로 저장
+GET    /api/v1/admin/sales-deals/table                        딜 표 문서
+PUT    /api/v1/admin/sales-deals/table                        딜 표 문서 통째로 저장
 ```
 
 - 결정일: 2026-12-09 (LC-3721) / 리뷰 상태: 팀 리뷰 필요
@@ -374,6 +378,8 @@ PATCH  /api/v1/admin/sales-deals/{salesDealId}/custom-fields  사용자 속성 �
 - 고치기는 화면이 칸 하나씩 고치므로 `PATCH`이고 보낸 칸만 바꿉니다. `null`을 보낸 칸은 비우고, 리드·이름·단계와 `payment.paid`는 비울 수 없습니다(400). `payment`는 보낸 칸끼리 합칩니다. 바꾼 뒤의 리드가 없거나 지웠으면 404 `SALES_LEAD_NOT_FOUND`입니다. 지운 리드에 붙은 딜을 다른 리드로 옮기지 않고 고치는 것도 같습니다. 200과 고친 딜을 돌려줍니다.
 - 지우기는 소프트 삭제이고 이미 지운 딜이어도 200입니다. 여러 건 지우기는 [영업 리드](#영업-리드)와 같이 `{ "salesDealIds": [...] }` 500개까지이고 없거나 이미 지운 식별자는 건너뛰어 `skippedCount`로 셉니다.
 - 사용자 속성 값 합치기는 [영업 리드](#영업-리드)의 `PATCH .../custom-fields`와 규칙이 같고 키는 딜 표 문서의 속성 id입니다.
+- 딜 단계 선택지는 `{ "stages": [{ "id": "DONE", "name": "완료", "excludeFromUnpaid": false }] }` 목록 하나이고, 화면이 단계를 더하고 이름·순서를 고치고 빼는 것을 한 번에 저장하므로 [세일즈 옵션](#세일즈-옵션)처럼 옵션마다 경로를 두지 않고 `PUT`으로 통째로 바꿉니다. 순서가 보이는 순서이고 맨 앞이 새 딜의 기본 단계입니다. id는 화면이 정하는 1~40자 글자, 이름은 앞뒤 공백을 지운 1~30자이고 둘 다 겹치지 않으며 비울 수 없습니다(50개까지, `[stages[0].name]`). 지우지 않은 딜이 쓰는 단계를 빼면 400 `SALES_DEAL_STAGE_IN_USE`이고, 메시지는 고정이라 어느 단계인지는 화면이 딜 목록으로 셉니다. `excludeFromUnpaid`는 미결제 금액에서 뺄 단계(Drop·Fail)입니다. 저장은 `sales_deal_option`의 식별자 1인 한 행이고, 행이 없으면 옛 세일즈 대시보드의 8개로 읽습니다. 리드의 세일즈 단계 옵션과는 따로입니다.
+- 딜 표 문서는 [세일즈 보드](#세일즈-보드)의 목록 표 문서와 본문·응답·규칙이 같고 저장만 `sales_deal_table` 행으로 따로 둡니다.
 - 만들기·고치기(사용자 속성 포함)·지우기(여러 건 포함)는 그 딜의 리드 타임라인에 오늘 날짜의 딜 변경 메모(`DEAL_CHANGE`)를 남깁니다. 내용은 `딜 '<이름>' 만듦`·`지움`이거나 바뀐 칸을 한 줄씩(`단계: 시작 전 → 완료`) 적은 것이고, 바뀐 칸이 없으면 남기지 않습니다. 리드를 옮기면 옛 리드와 새 리드 둘 다에 남깁니다. 규칙은 core의 `SalesDealChangeNote`에 있습니다.
 
 ### 세일즈 옵션

@@ -3,9 +3,11 @@ package com.ogonggo.adminapi.salesdeal.business
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadService
 import com.ogonggo.core.error.EntityNotFoundException
+import com.ogonggo.core.error.InvalidValueException
 import com.ogonggo.core.salesboardtable.domain.SalesBoardTableProperty
 import com.ogonggo.core.salesboardtable.domain.SalesBoardTablePropertyOption
 import com.ogonggo.core.salesboardtable.domain.SalesBoardTablePropertyType
+import com.ogonggo.core.salesdeal.domain.SalesDealStage
 import com.ogonggo.core.salesdeal.error.SalesDealErrorCode
 import com.ogonggo.core.salesdeal.implement.SalesDealTableManager
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
@@ -60,6 +62,7 @@ class AdminSalesDealServicePersistenceTest @Autowired constructor(
         jdbcTemplate.update("delete from sales_deal")
         jdbcTemplate.update("delete from sales_deal_option")
         jdbcTemplate.update("delete from sales_deal_table")
+        jdbcTemplate.update("delete from sales_board_table")
         jdbcTemplate.update("delete from sales_lead")
         jdbcTemplate.update("delete from sales_option")
         jdbcTemplate.update("delete from users")
@@ -231,6 +234,47 @@ class AdminSalesDealServicePersistenceTest @Autowired constructor(
             service.updateDeal(admin, dealId, AdminSalesDealUpdateCommand(name = "새 이름"))
         }
         assertEquals(SalesLeadErrorCode.SALES_LEAD_NOT_FOUND, update.errorCode)
+    }
+
+    @Test
+    fun `단계 선택지는 처음에 시작 값 8개이고, 쓰는 딜이 있는 단계는 뺄 수 없으며 이름을 바꾸면 메모에 새 이름이 적힌다`() {
+        // given
+        val dealId = service.createDeal(admin, create())
+        val kept = service.getStages().filter { it.id in setOf("NOT_STARTED", "DONE") }
+
+        // when
+        val inUse = assertThrows(InvalidValueException::class.java) {
+            service.replaceStages(service.getStages().filterNot { it.id == "NOT_STARTED" })
+        }
+        service.replaceStages(kept.map { if (it.id == "DONE") it.copy(name = " 끝 ") else it })
+        service.updateDeal(admin, dealId, AdminSalesDealUpdateCommand(stageId = "DONE"))
+
+        // then
+        assertEquals(SalesDealErrorCode.SALES_DEAL_STAGE_IN_USE, inUse.errorCode)
+        assertEquals(listOf(SalesDealStage("NOT_STARTED", "시작 전", false), SalesDealStage("DONE", "끝", false)), service.getStages())
+        assertEquals("딜 '취업 특강' 단계: 시작 전 → 끝", notes(classLead).first().content)
+        val invalid = assertThrows(InvalidRequestFieldException::class.java) { service.replaceStages(emptyList()) }
+        assertEquals("stages", invalid.fieldName)
+    }
+
+    @Test
+    fun `딜 표 문서는 저장한 적이 없으면 빈 문서이고, 리드 표 문서와 따로 저장한다`() {
+        // given
+        val empty = service.getTable()
+
+        // when
+        typeTable()
+        service.replaceTable(service.getTable().properties.map { it.copy(name = " 유형 ") }, mapOf("order" to listOf("c_type")))
+
+        // then
+        assertEquals(emptyList<SalesBoardTableProperty>() to emptyMap<String, Any?>(), empty.properties to empty.view)
+        assertEquals(listOf("유형"), service.getTable().properties.map { it.name })
+        assertEquals(mapOf("order" to listOf("c_type")), service.getTable().view)
+        assertEquals(0, jdbcTemplate.queryForObject("select count(*) from sales_board_table", Int::class.java))
+        val invalid = assertThrows(InvalidRequestFieldException::class.java) {
+            service.replaceTable(listOf(SalesBoardTableProperty("c_x", " ", SalesBoardTablePropertyType.TEXT, emptyList())), emptyMap())
+        }
+        assertEquals("properties[0].name", invalid.fieldName)
     }
 
     private fun invalidCreate(command: AdminSalesDealCreateCommand): Pair<String, String> =

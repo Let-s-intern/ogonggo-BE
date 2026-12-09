@@ -3,13 +3,17 @@ package com.ogonggo.adminapi.salesdeal.presentation
 import com.ogonggo.adminapi.config.ADMIN_BEARER_AUTH_SCHEME
 import com.ogonggo.adminapi.response.ErrorResponse
 import com.ogonggo.adminapi.response.SuccessResponse
+import com.ogonggo.adminapi.salesboard.presentation.request.AdminSalesBoardTableRequest
+import com.ogonggo.adminapi.salesboard.presentation.response.AdminSalesBoardTableResponse
 import com.ogonggo.adminapi.salesdeal.presentation.request.AdminSalesDealBulkDeleteRequest
 import com.ogonggo.adminapi.salesdeal.presentation.request.AdminSalesDealCustomFieldsRequest
+import com.ogonggo.adminapi.salesdeal.presentation.request.AdminSalesDealOptionsRequest
 import com.ogonggo.adminapi.salesdeal.presentation.request.CreateAdminSalesDealRequest
 import com.ogonggo.adminapi.salesdeal.presentation.request.UpdateAdminSalesDealRequest
 import com.ogonggo.adminapi.salesdeal.presentation.response.AdminSalesDealBulkDeleteResponse
 import com.ogonggo.adminapi.salesdeal.presentation.response.AdminSalesDealCustomFieldsResponse
 import com.ogonggo.adminapi.salesdeal.presentation.response.AdminSalesDealListResponse
+import com.ogonggo.adminapi.salesdeal.presentation.response.AdminSalesDealOptionsResponse
 import com.ogonggo.adminapi.salesdeal.presentation.response.AdminSalesDealResponse
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
@@ -187,4 +191,72 @@ interface AdminSalesDealApi {
         @Positive salesDealId: Long,
         @Valid request: AdminSalesDealCustomFieldsRequest,
     ): ResponseEntity<SuccessResponse<AdminSalesDealCustomFieldsResponse>>
+
+    @Operation(
+        operationId = "getSalesDealOptions",
+        summary = "딜 단계 선택지 조회",
+        description = """
+            딜 단계 선택지 목록을 보이는 순서로 반환합니다. 맨 앞 단계가 새 딜의 기본 단계입니다.
+            excludeFromUnpaid는 미결제 금액에서 뺄 단계(Drop·Fail처럼 매출이 되지 않을 딜)입니다. 저장한 적이 없으면 시작 값 8개입니다.
+        """,
+    )
+    @ApiResponses(value = [ApiResponse(responseCode = "200", description = "조회 성공", useReturnTypeSchema = true)])
+    fun getOptions(): ResponseEntity<SuccessResponse<AdminSalesDealOptionsResponse>>
+
+    @Operation(
+        operationId = "replaceSalesDealOptions",
+        summary = "딜 단계 선택지 저장",
+        description = """
+            단계 목록 전체를 받아 통째로 바꾸고 저장한 목록을 반환합니다. 순서가 곧 보이는 순서입니다.
+            id는 화면이 정하는 1~40자 글자이고 겹치지 않으며, 이름은 앞뒤 공백을 지운 1~30자로 겹치지 않습니다. 비울 수 없고 50개까지입니다.
+            지우지 않은 딜이 쓰는 단계를 빼면 아무것도 바꾸지 않고 400 SALES_DEAL_STAGE_IN_USE입니다. 이름을 바꿔도 딜은 그대로입니다.
+        """,
+    )
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "200", description = "저장 성공. 저장한 목록", useReturnTypeSchema = true),
+            ApiResponse(
+                responseCode = "400",
+                description = "BAD_REQUEST: 목록이 비었거나 id·이름이 규칙에 맞지 않습니다. message가 [stages[0].name]처럼 칸을 알립니다. " +
+                    "SALES_DEAL_STAGE_IN_USE: 쓰는 딜이 있는 단계를 뺐습니다. 그 딜의 단계를 먼저 바꿔야 합니다.",
+                content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+            ),
+        ],
+    )
+    fun replaceOptions(
+        @Valid request: AdminSalesDealOptionsRequest,
+    ): ResponseEntity<SuccessResponse<AdminSalesDealOptionsResponse>>
+
+    @Operation(
+        operationId = "getSalesDealTable",
+        summary = "딜 표 문서 조회",
+        description = """
+            딜 표(노션식)의 팀 공용 표 문서입니다. 운영자가 만든 속성 정의와 뷰 설정을 반환합니다. 저장한 적이 없으면 빈 문서입니다.
+            모양과 규칙은 세일즈 보드 목록 표 문서(GET /sales-board/table)와 같고, 속성 값은 딜의 customFields에 있습니다.
+        """,
+    )
+    @ApiResponses(value = [ApiResponse(responseCode = "200", description = "조회 성공", useReturnTypeSchema = true)])
+    fun getTable(): ResponseEntity<SuccessResponse<AdminSalesBoardTableResponse>>
+
+    @Operation(
+        operationId = "replaceSalesDealTable",
+        summary = "딜 표 문서 저장",
+        description = """
+            딜 표 문서를 통째로 바꾸고 저장한 문서를 반환합니다. 마지막 저장이 이깁니다. 규칙은 세일즈 보드 목록 표 문서와 같습니다.
+            속성을 지우거나 타입을 바꿔도 딜에 남은 값은 지우지 않습니다.
+        """,
+    )
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "200", description = "저장 성공. 저장한 문서", useReturnTypeSchema = true),
+            ApiResponse(
+                responseCode = "400",
+                description = "BAD_REQUEST: 속성·선택지·뷰 설정이 규칙에 맞지 않습니다. message가 [properties[0].name]처럼 칸을 알립니다.",
+                content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+            ),
+        ],
+    )
+    fun replaceTable(
+        @Valid request: AdminSalesBoardTableRequest,
+    ): ResponseEntity<SuccessResponse<AdminSalesBoardTableResponse>>
 }

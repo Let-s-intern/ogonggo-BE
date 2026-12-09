@@ -138,6 +138,10 @@ class AdminOpenApiContractTest @Autowired constructor(
             "/paths/~1api~1v1~1admin~1sales-deals~1{salesDealId}/delete",
             "/paths/~1api~1v1~1admin~1sales-deals~1deletions/post",
             "/paths/~1api~1v1~1admin~1sales-deals~1{salesDealId}~1custom-fields/patch",
+            "/paths/~1api~1v1~1admin~1sales-deals~1options/get",
+            "/paths/~1api~1v1~1admin~1sales-deals~1options/put",
+            "/paths/~1api~1v1~1admin~1sales-deals~1table/get",
+            "/paths/~1api~1v1~1admin~1sales-deals~1table/put",
             "/paths/~1api~1v1~1admin~1ec2-instances/get",
             "/paths/~1api~1v1~1admin~1ec2-instances~1{instance}~1start/post",
             "/paths/~1api~1v1~1admin~1ec2-instances~1{instance}~1stop/post",
@@ -270,6 +274,10 @@ class AdminOpenApiContractTest @Autowired constructor(
             "/paths/~1api~1v1~1admin~1sales-deals~1{salesDealId}/delete" to "deleteSalesDeal",
             "/paths/~1api~1v1~1admin~1sales-deals~1deletions/post" to "deleteSalesDeals",
             "/paths/~1api~1v1~1admin~1sales-deals~1{salesDealId}~1custom-fields/patch" to "updateSalesDealCustomFields",
+            "/paths/~1api~1v1~1admin~1sales-deals~1options/get" to "getSalesDealOptions",
+            "/paths/~1api~1v1~1admin~1sales-deals~1options/put" to "replaceSalesDealOptions",
+            "/paths/~1api~1v1~1admin~1sales-deals~1table/get" to "getSalesDealTable",
+            "/paths/~1api~1v1~1admin~1sales-deals~1table/put" to "replaceSalesDealTable",
         ).forEach { (pointer, operationId) ->
             assertEquals(operationId, document.at("$pointer/operationId").asText(), pointer)
         }
@@ -303,6 +311,18 @@ class AdminOpenApiContractTest @Autowired constructor(
                 .startsWith("SALES_DEAL_NOT_FOUND"),
         )
         assertEquals(500, document.at("/components/schemas/AdminSalesDealBulkDeleteRequest/properties/salesDealIds/maxItems").asInt())
+        assertEquals(
+            setOf("id", "name", "excludeFromUnpaid"),
+            document.at("/components/schemas/AdminSalesDealStageResponse/properties").fieldNames().asSequence().toSet(),
+        )
+        assertTrue(
+            document.at("/paths/~1api~1v1~1admin~1sales-deals~1options/put/responses/400/description").asText()
+                .contains("SALES_DEAL_STAGE_IN_USE"),
+        )
+        assertEquals(
+            "#/components/schemas/AdminSalesBoardTableRequest",
+            document.at("/paths/~1api~1v1~1admin~1sales-deals~1table/put/requestBody/content/application~1json/schema/\$ref").asText(),
+        )
     }
 
     @Test

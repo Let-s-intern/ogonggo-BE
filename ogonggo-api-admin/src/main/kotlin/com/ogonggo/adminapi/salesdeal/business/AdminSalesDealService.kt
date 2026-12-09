@@ -1,16 +1,20 @@
 package com.ogonggo.adminapi.salesdeal.business
 
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
+import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardTableResult
 import com.ogonggo.adminapi.salesdeal.implement.SalesDealChangeNoteAppender
 import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionNames
 import com.ogonggo.adminapi.salestimelinenote.implement.SalesTimelineNoteResultReader
+import com.ogonggo.core.salesboardtable.domain.SalesBoardTableProperty
 import com.ogonggo.core.salesdeal.domain.SalesDeal
 import com.ogonggo.core.salesdeal.domain.SalesDealStage
 import com.ogonggo.core.salesdeal.domain.SalesDealTable
 import com.ogonggo.core.salesdeal.implement.SalesDealAppender
 import com.ogonggo.core.salesdeal.implement.SalesDealManager
+import com.ogonggo.core.salesdeal.implement.SalesDealOptionManager
 import com.ogonggo.core.salesdeal.implement.SalesDealOptionReader
 import com.ogonggo.core.salesdeal.implement.SalesDealReader
+import com.ogonggo.core.salesdeal.implement.SalesDealTableManager
 import com.ogonggo.core.salesdeal.implement.SalesDealTableReader
 import com.ogonggo.core.salesdeal.implement.dto.SalesDealAppendDto
 import com.ogonggo.core.salesdeal.implement.dto.SalesDealFieldsDto
@@ -36,7 +40,9 @@ class AdminSalesDealService(
     private val salesDealAppender: SalesDealAppender,
     private val salesDealManager: SalesDealManager,
     private val salesDealOptionReader: SalesDealOptionReader,
+    private val salesDealOptionManager: SalesDealOptionManager,
     private val salesDealTableReader: SalesDealTableReader,
+    private val salesDealTableManager: SalesDealTableManager,
     private val salesDealChangeNoteAppender: SalesDealChangeNoteAppender,
     private val salesLeadReader: SalesLeadReader,
     private val salesOptionReader: SalesOptionReader,
@@ -141,6 +147,27 @@ class AdminSalesDealService(
             .filter { it.deletedAt == null }
             .onEach { delete(it, adminUserId, now) }
         return AdminSalesDealBulkDeleteResult(deletedCount = deleted.size, skippedCount = ids.size - deleted.size)
+    }
+
+    /** 딜 단계 선택지. 저장한 적이 없으면 시작 값 8개(시작 전 ~ Fail)다. */
+    fun getStages(): List<SalesDealStage> = salesDealOptionReader.read().stages
+
+    /**
+     * 단계 목록을 통째로 바꾼다. 규칙을 어기면 400 `BAD_REQUEST`(`[stages[0].name]`), 지우지 않은 딜이 쓰는 단계를 빼면
+     * 400 `SALES_DEAL_STAGE_IN_USE`다. 이름을 바꿔도 딜은 단계 id를 가지므로 그대로다.
+     */
+    @Transactional
+    fun replaceStages(stages: List<SalesDealStage>) {
+        salesDealOptionManager.replace(stages) { field, reason -> throw InvalidRequestFieldException(field, reason) }
+    }
+
+    /** 딜 표의 팀 공용 표 문서. 저장한 적이 없으면 빈 문서다. 리드 표 문서와 모양이 같다. */
+    fun getTable(): AdminSalesBoardTableResult = salesDealTableReader.read().let { AdminSalesBoardTableResult(it.properties, it.viewSettings) }
+
+    /** 딜 표 문서를 통째로 바꾼다. 규칙은 리드 표 문서와 같다(`[properties[0].name]`). 딜에 남은 값은 지우지 않는다. */
+    @Transactional
+    fun replaceTable(properties: List<SalesBoardTableProperty>, view: Map<String, Any?>) {
+        salesDealTableManager.replace(properties, view) { field, reason -> throw InvalidRequestFieldException(field, reason) }
     }
 
     private fun delete(deal: SalesDeal, adminUserId: Long, now: LocalDateTime) {
