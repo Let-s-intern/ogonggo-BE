@@ -16,6 +16,12 @@ class SalesTimelineNoteManager internal constructor(
         salesTimelineNoteRepository.save(note)
     }
 
+    /** 붙은 딜을 바꾼다. 둘 다 null이면 뗀다. */
+    fun changeSalesDeal(note: SalesTimelineNote, salesDealId: Long?, salesDealName: String?) {
+        note.changeSalesDeal(salesDealId, salesDealName)
+        salesTimelineNoteRepository.save(note)
+    }
+
     fun delete(note: SalesTimelineNote, now: LocalDateTime) {
         note.delete(now)
         salesTimelineNoteRepository.save(note)

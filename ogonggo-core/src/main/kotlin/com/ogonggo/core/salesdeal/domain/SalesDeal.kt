@@ -149,6 +149,21 @@ class SalesDeal internal constructor(
         this.customFields = merged
     }
 
+    /** 딜 변경 메모([SalesDealChangeNote])가 견주는 지금 값. */
+    fun state(): SalesDealState = SalesDealState(
+        salesLeadId = salesLeadId,
+        name = name,
+        stageId = stageId,
+        periodStartDate = periodStartDate,
+        periodEndDate = periodEndDate,
+        managerUserId = managerUserId,
+        memo = memo,
+        paymentAmount = paymentAmount,
+        paid = paid,
+        paidDate = paidDate,
+        customFields = LinkedHashMap(customFields),
+    )
+
     /** 삭제는 반복해도 최초 삭제 일시를 유지한다. */
     fun delete(now: LocalDateTime) {
         if (deletedAt == null) {

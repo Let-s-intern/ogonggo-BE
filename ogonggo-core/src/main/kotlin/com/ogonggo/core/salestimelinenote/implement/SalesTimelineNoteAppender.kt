@@ -26,4 +26,6 @@ private fun SalesTimelineNoteAppendDto.toNote(): SalesTimelineNote = SalesTimeli
     fromStage = fromStage,
     toStage = toStage,
     authorUserId = authorUserId,
+    salesDealId = salesDealId,
+    salesDealName = salesDealName,
 )

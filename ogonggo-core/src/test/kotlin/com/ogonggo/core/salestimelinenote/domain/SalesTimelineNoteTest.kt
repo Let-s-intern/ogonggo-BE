@@ -47,11 +47,41 @@ class SalesTimelineNoteTest {
         assertThrows(IllegalStateException::class.java) { note.replace(LocalDate.of(2025, 11, 26), emptySet(), "다시") }
     }
 
+    @Test
+    fun `딜 변경 메모는 딜이 붙어야 하고 고치거나 지울 수 없다`() {
+        // given
+        val note = note(SalesTimelineNoteType.DEAL_CHANGE, content = "딜 '특강' 만듦", salesDeal = 5L to "특강")
+
+        // when & then
+        assertThrows(IllegalArgumentException::class.java) { note(SalesTimelineNoteType.DEAL_CHANGE, content = "딜 '특강' 만듦") }
+        assertThrows(IllegalArgumentException::class.java) { note(SalesTimelineNoteType.DEAL_CHANGE, content = null, salesDeal = 5L to "특강") }
+        assertThrows(IllegalStateException::class.java) { note.replace(LocalDate.of(2025, 11, 26), emptySet(), "다시") }
+        assertThrows(IllegalStateException::class.java) { note.changeSalesDeal(null, null) }
+        assertThrows(IllegalStateException::class.java) { note.delete(FIRST_DELETED_AT) }
+    }
+
+    @Test
+    fun `기록·예정에 딜을 붙이고 바꾸고 뗄 수 있고, 딜과 이름은 함께 있거나 함께 없다`() {
+        // given
+        val note = note(SalesTimelineNoteType.SCHEDULED, salesDeal = 5L to "특강")
+
+        // when
+        note.changeSalesDeal(6L, "채용 연계")
+        val changed = note.salesDealId to note.salesDealName
+        note.changeSalesDeal(null, null)
+
+        // then
+        assertEquals(6L to "채용 연계", changed)
+        assertEquals(null to null, note.salesDealId to note.salesDealName)
+        assertThrows(IllegalArgumentException::class.java) { note.changeSalesDeal(6L, null) }
+    }
+
     private fun note(
         type: SalesTimelineNoteType,
         content: String? = "통화",
         stages: Pair<String, String>? = null,
         channelOptionIds: Set<Long> = emptySet(),
+        salesDeal: Pair<Long, String>? = null,
     ) = SalesTimelineNote(
         targetId = 1L,
         noteType = type,
@@ -61,6 +91,8 @@ class SalesTimelineNoteTest {
         fromStage = stages?.first,
         toStage = stages?.second,
         authorUserId = 7L,
+        salesDealId = salesDeal?.first,
+        salesDealName = salesDeal?.second,
     )
 
     private companion object {
