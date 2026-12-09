@@ -49,12 +49,7 @@ class SalesBoardTable internal constructor(
     /** 문서를 통째로 바꾼다. 이름은 앞뒤 공백을 지워 저장한다. 규칙을 어기면 호출한 쪽이 먼저 [validate]로 걸렀어야 한다. */
     fun replace(properties: List<SalesBoardTableProperty>, viewSettings: Map<String, Any?>) {
         validate(properties, viewSettings) { _, reason -> throw IllegalArgumentException(reason) }
-        this.properties = properties.map { property ->
-            property.copy(
-                name = property.name.trim(),
-                options = property.options.map { it.copy(name = it.name.trim()) },
-            )
-        }
+        this.properties = trimNames(properties)
         this.viewSettings = viewSettings.toMap()
     }
 
@@ -65,17 +60,8 @@ class SalesBoardTable internal constructor(
      * `null`은 그 키를 지우는 것이라 정의에 없는 키여도 받는다. 속성을 지우거나 타입을 바꿔도 행에 남은 값은
      * 서버가 지우지 않으므로, 남은 값을 화면이 지울 수 있게 하려는 것이다.
      */
-    fun validateCustomFieldValues(values: Map<String, Any?>, invalid: (field: String, reason: String) -> Nothing) {
-        val propertiesById = properties.associateBy { it.id }
-        values.forEach { (key, value) ->
-            if (value == null) return@forEach
-            val field = "values.$key"
-            val property = propertiesById[key] ?: invalid(field, "표 문서에 없는 속성입니다.")
-            if (!property.accepts(value)) {
-                invalid(field, "${property.type.desc} 속성에 맞지 않는 값입니다. ${property.type.valueRule()}")
-            }
-        }
-    }
+    fun validateCustomFieldValues(values: Map<String, Any?>, invalid: (field: String, reason: String) -> Nothing) =
+        validateCustomFieldValues(properties, values, invalid)
 
     companion object {
         /** 하나뿐인 표 문서 행의 식별자다. */
@@ -106,6 +92,35 @@ class SalesBoardTable internal constructor(
 
         /** 저장한 적이 없을 때의 문서다. 속성도 뷰 설정도 비어 있다. 저장하지 않는다. */
         fun empty(): SalesBoardTable = SalesBoardTable(emptyList(), emptyMap())
+
+        /** 속성·선택지 이름의 앞뒤 공백을 지운다. 저장하는 값이다. 딜 표 문서(LC-3721)도 같은 규칙으로 저장한다. */
+        fun trimNames(properties: List<SalesBoardTableProperty>): List<SalesBoardTableProperty> =
+            properties.map { property ->
+                property.copy(
+                    name = property.name.trim(),
+                    options = property.options.map { it.copy(name = it.name.trim()) },
+                )
+            }
+
+        /**
+         * 행에 합칠 사용자 속성 값이 [properties] 정의에 맞는지 본다. 처음 어긴 값을 [invalid]에 칸 이름(`values.c_priority` 모양)과
+         * 이유로 넘긴다. `null`은 그 키를 지우는 것이라 정의에 없는 키여도 받는다. 딜 표 문서(LC-3721)도 같은 규칙을 쓴다.
+         */
+        fun validateCustomFieldValues(
+            properties: List<SalesBoardTableProperty>,
+            values: Map<String, Any?>,
+            invalid: (field: String, reason: String) -> Nothing,
+        ) {
+            val propertiesById = properties.associateBy { it.id }
+            values.forEach { (key, value) ->
+                if (value == null) return@forEach
+                val field = "values.$key"
+                val property = propertiesById[key] ?: invalid(field, "표 문서에 없는 속성입니다.")
+                if (!property.accepts(value)) {
+                    invalid(field, "${property.type.desc} 속성에 맞지 않는 값입니다. ${property.type.valueRule()}")
+                }
+            }
+        }
 
         /**
          * 저장할 문서가 규칙에 맞는지 본다. 처음 어긴 규칙을 [invalid]에 칸 이름(`properties[0].name` 모양)과 이유로 넘긴다.

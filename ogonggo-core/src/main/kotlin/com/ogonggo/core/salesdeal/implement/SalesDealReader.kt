@@ -43,6 +43,14 @@ class SalesDealReader internal constructor(
             .mapNotNull { it.legacyId }
             .toSet()
 
+    /** 넘긴 단계 id마다 그 단계인 삭제되지 않은 딜 수. 넘긴 id가 모두 맵에 있고 딜이 없으면 0이다. */
+    fun countByStage(stageIds: Collection<String>): Map<String, Long> {
+        val counts = stageIds.distinct().chunked(CHUNK_SIZE)
+            .flatMap { salesDealRepository.countByStageIds(it) }
+            .associate { it.stageId to it.dealCount }
+        return stageIds.associateWith { counts[it] ?: 0L }
+    }
+
     private companion object {
         const val CHUNK_SIZE = 500
     }
