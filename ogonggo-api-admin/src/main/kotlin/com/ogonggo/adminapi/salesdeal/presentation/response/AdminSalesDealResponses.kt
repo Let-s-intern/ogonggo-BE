@@ -1,0 +1,134 @@
+package com.ogonggo.adminapi.salesdeal.presentation.response
+
+import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealBulkDeleteResult
+import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealCustomFieldsResult
+import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealLeadResult
+import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealListResult
+import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealPaymentResult
+import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealResult
+import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadManagerResponse
+import com.ogonggo.adminapi.salesoption.presentation.response.AdminSalesOptionRefResponse
+import com.ogonggo.core.saleslead.domain.SalesLeadKind
+import io.swagger.v3.oas.annotations.media.Schema
+import java.time.LocalDate
+import java.time.LocalDateTime
+
+private const val CUSTOM_FIELDS_DESCRIPTION =
+    "딜 표의 사용자 속성 값. 키는 속성 id(GET /sales-deals/table), 값은 그 속성 타입의 값입니다. 없으면 빈 객체입니다. " +
+        "속성을 지우거나 타입을 바꿔도 남은 값은 그대로 오므로 정의에 없거나 타입이 맞지 않는 값은 빈 값으로 봅니다."
+
+data class AdminSalesDealListResponse(
+    @Schema(description = "지우지 않은 딜 전부. 등록 순입니다. 지운 리드·고객사에 붙은 딜은 빠집니다.")
+    val deals: List<AdminSalesDealResponse>,
+) {
+    companion object {
+        fun from(result: AdminSalesDealListResult) = AdminSalesDealListResponse(result.deals.map(AdminSalesDealResponse::from))
+    }
+}
+
+data class AdminSalesDealResponse(
+    @Schema(description = "딜 식별자(sales_deal.id)")
+    val id: Long,
+    @Schema(description = "붙은 리드·고객사 행(sales_lead.id)")
+    val salesLeadId: Long,
+    @Schema(description = "붙은 리드·고객사 행의 요약. 딜 표의 리드 칸이 읽습니다.")
+    val salesLead: AdminSalesDealLeadResponse,
+    val name: String,
+    @Schema(description = "딜 단계 id(GET /sales-deals/options 의 stages[].id)")
+    val stageId: String,
+    val periodStartDate: LocalDate?,
+    val periodEndDate: LocalDate?,
+    @Schema(description = "딜 담당 관리자")
+    val manager: AdminSalesLeadManagerResponse?,
+    val memo: String?,
+    @Schema(description = "옛 세일즈 대시보드의 딜 id. 옮겨 온 딜만 있습니다.")
+    val legacyId: String?,
+    val payment: AdminSalesDealPaymentResponse,
+    @Schema(description = CUSTOM_FIELDS_DESCRIPTION)
+    val customFields: Map<String, Any>,
+    val createdAt: LocalDateTime,
+) {
+    companion object {
+        fun from(result: AdminSalesDealResult) = AdminSalesDealResponse(
+            id = result.id,
+            salesLeadId = result.salesLeadId,
+            salesLead = AdminSalesDealLeadResponse.from(result.salesLead),
+            name = result.name,
+            stageId = result.stageId,
+            periodStartDate = result.periodStartDate,
+            periodEndDate = result.periodEndDate,
+            manager = result.manager?.let(AdminSalesLeadManagerResponse::from),
+            memo = result.memo,
+            legacyId = result.legacyId,
+            payment = AdminSalesDealPaymentResponse.from(result.payment),
+            customFields = result.customFields,
+            createdAt = result.createdAt,
+        )
+    }
+}
+
+data class AdminSalesDealLeadResponse(
+    val id: Long,
+    @Schema(description = "LEAD 리드, CUSTOMER 고객사")
+    val kind: SalesLeadKind,
+    val companyName: String,
+    val name: String?,
+    val title: String?,
+    val email: String?,
+    @Schema(description = "리드의 세일즈 단계 옵션")
+    val stage: AdminSalesOptionRefResponse,
+    @Schema(description = "카테고리 옵션")
+    val category: AdminSalesOptionRefResponse?,
+    @Schema(description = "리드 담당 관리자")
+    val manager: AdminSalesLeadManagerResponse?,
+    @Schema(description = "세일즈 보드 목록 표(GET /sales-board/table)의 사용자 속성 값. 없으면 빈 객체입니다.")
+    val customFields: Map<String, Any>,
+) {
+    companion object {
+        fun from(result: AdminSalesDealLeadResult) = AdminSalesDealLeadResponse(
+            id = result.id,
+            kind = result.kind,
+            companyName = result.companyName,
+            name = result.name,
+            title = result.title,
+            email = result.email,
+            stage = AdminSalesOptionRefResponse.from(result.stage),
+            category = result.category?.let(AdminSalesOptionRefResponse::from),
+            manager = result.manager?.let(AdminSalesLeadManagerResponse::from),
+            customFields = result.customFields,
+        )
+    }
+}
+
+data class AdminSalesDealPaymentResponse(
+    @Schema(description = "금액(원). 없으면 null입니다.")
+    val amount: Long?,
+    @Schema(description = "결제 완료. 결제 완료인 딜의 금액이 매출입니다.")
+    val paid: Boolean,
+    val paidDate: LocalDate?,
+) {
+    companion object {
+        fun from(result: AdminSalesDealPaymentResult) = AdminSalesDealPaymentResponse(result.amount, result.paid, result.paidDate)
+    }
+}
+
+data class AdminSalesDealCustomFieldsResponse(
+    val salesDealId: Long,
+    @Schema(description = CUSTOM_FIELDS_DESCRIPTION)
+    val customFields: Map<String, Any>,
+) {
+    companion object {
+        fun from(result: AdminSalesDealCustomFieldsResult) = AdminSalesDealCustomFieldsResponse(result.salesDealId, result.customFields)
+    }
+}
+
+data class AdminSalesDealBulkDeleteResponse(
+    @Schema(description = "지운 딜 수")
+    val deletedCount: Int,
+    @Schema(description = "없거나 이미 지운 식별자 수. 같은 식별자가 여러 번 와도 한 번만 셉니다.")
+    val skippedCount: Int,
+) {
+    companion object {
+        fun from(result: AdminSalesDealBulkDeleteResult) = AdminSalesDealBulkDeleteResponse(result.deletedCount, result.skippedCount)
+    }
+}
