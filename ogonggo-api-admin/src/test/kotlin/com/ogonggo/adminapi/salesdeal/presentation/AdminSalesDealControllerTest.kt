@@ -5,9 +5,11 @@ import com.ogonggo.adminapi.auth.presentation.AdminAuthenticationFilter.Companio
 import com.ogonggo.adminapi.config.AdminSecurityConfiguration
 import com.ogonggo.adminapi.error.AdminApiExceptionHandler
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
+import com.ogonggo.adminapi.error.InvalidRequestFieldsException
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealBulkDeleteResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealCreateCommand
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealCustomFieldsResult
+import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealImportResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealLeadResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealListResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealPaymentResult
@@ -271,6 +273,38 @@ class AdminSalesDealControllerTest @Autowired constructor(
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.message").value("[properties[0].name] 1~50자여야 합니다."))
     }
+
+    @Test
+    fun `가져오기는 행마다 만들기 본문을 받아 건수와 건너뛴 옛 딜 id를 주고, 틀린 행은 줄마다 알린다`() {
+        // given
+        Mockito.`when`(adminSalesDealService.importDeals(listOf(CREATE.copy(legacyId = "L1"))))
+            .thenReturn(AdminSalesDealImportResult(createdCount = 0, skippedCount = 1, skippedLegacyIds = listOf("L1")))
+        Mockito.`when`(adminSalesDealService.importDeals(listOf(CREATE.copy(stageId = "GONE"))))
+            .thenThrow(
+                InvalidRequestFieldsException(
+                    listOf("rows[0].stageId" to "GONE는 고를 수 없는 값입니다.", "rows[0].salesLeadId" to "없는 리드·고객사입니다."),
+                ),
+            )
+
+        // when & then
+        mockMvc.perform(admin(post("$PATH/imports").contentType(MediaType.APPLICATION_JSON).content(rows("""{"salesLeadId": 3, "name": "취업 특강", "legacyId": "L1"}"""))))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.createdCount").value(0))
+            .andExpect(jsonPath("$.data.skippedCount").value(1))
+            .andExpect(jsonPath("$.data.skippedLegacyIds[0]").value("L1"))
+        mockMvc.perform(admin(post("$PATH/imports").contentType(MediaType.APPLICATION_JSON).content(rows("""{"salesLeadId": 3, "name": "취업 특강", "stageId": "GONE"}"""))))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+            .andExpect(jsonPath("$.message").value("[rows[0].stageId] GONE는 고를 수 없는 값입니다.\n[rows[0].salesLeadId] 없는 리드·고객사입니다."))
+        mockMvc.perform(admin(post("$PATH/imports").contentType(MediaType.APPLICATION_JSON).content(rows())))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.startsWith("[rows]")))
+        mockMvc.perform(admin(post("$PATH/imports").contentType(MediaType.APPLICATION_JSON).content(rows("""{"salesLeadId": 3}"""))))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.startsWith("[rows[0].name]")))
+    }
+
+    private fun rows(vararg rows: String) = """{"rows": [${rows.joinToString(",")}]}"""
 
     private fun stages(id: String, name: String, excludeFromUnpaid: String) =
         """{"stages": [{"id": "$id", "name": "$name", "excludeFromUnpaid": $excludeFromUnpaid}]}"""

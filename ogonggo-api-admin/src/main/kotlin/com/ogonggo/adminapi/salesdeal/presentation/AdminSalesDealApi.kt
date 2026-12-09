@@ -7,11 +7,13 @@ import com.ogonggo.adminapi.salesboard.presentation.request.AdminSalesBoardTable
 import com.ogonggo.adminapi.salesboard.presentation.response.AdminSalesBoardTableResponse
 import com.ogonggo.adminapi.salesdeal.presentation.request.AdminSalesDealBulkDeleteRequest
 import com.ogonggo.adminapi.salesdeal.presentation.request.AdminSalesDealCustomFieldsRequest
+import com.ogonggo.adminapi.salesdeal.presentation.request.AdminSalesDealImportRequest
 import com.ogonggo.adminapi.salesdeal.presentation.request.AdminSalesDealOptionsRequest
 import com.ogonggo.adminapi.salesdeal.presentation.request.CreateAdminSalesDealRequest
 import com.ogonggo.adminapi.salesdeal.presentation.request.UpdateAdminSalesDealRequest
 import com.ogonggo.adminapi.salesdeal.presentation.response.AdminSalesDealBulkDeleteResponse
 import com.ogonggo.adminapi.salesdeal.presentation.response.AdminSalesDealCustomFieldsResponse
+import com.ogonggo.adminapi.salesdeal.presentation.response.AdminSalesDealImportResponse
 import com.ogonggo.adminapi.salesdeal.presentation.response.AdminSalesDealListResponse
 import com.ogonggo.adminapi.salesdeal.presentation.response.AdminSalesDealOptionsResponse
 import com.ogonggo.adminapi.salesdeal.presentation.response.AdminSalesDealResponse
@@ -259,4 +261,29 @@ interface AdminSalesDealApi {
     fun replaceTable(
         @Valid request: AdminSalesBoardTableRequest,
     ): ResponseEntity<SuccessResponse<AdminSalesBoardTableResponse>>
+
+    @Operation(
+        operationId = "importSalesDeals",
+        summary = "딜 CSV 가져오기",
+        description = """
+            옛 세일즈 대시보드의 딜을 한꺼번에 넣습니다. 화면이 CSV를 읽어 행마다 만들기 본문과 같은 모양으로 보냅니다. 2,000행까지입니다.
+            행마다 만들기와 같은 검사를 하고, 한 행이라도 틀리면 아무것도 만들지 않고 400으로 알립니다. 없거나 지운 리드도 그 행의 문제입니다.
+            단계·담당자·기간·리드·사용자 속성 문제는 message에 행 순서대로 [rows[3].stageId] 처럼 한 줄씩(줄바꿈) 모두 담습니다.
+            길이·필수 칸 같은 형식 문제는 다른 400처럼 칸 이름 순으로 쉼표로 잇습니다.
+            legacyId가 지우지 않은 딜에 이미 있거나 앞 행과 겹치는 행은 건너뛰고 skippedLegacyIds에 담습니다. 딜 변경 메모는 남기지 않습니다.
+        """,
+    )
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "200", description = "가져오기 성공", useReturnTypeSchema = true),
+            ApiResponse(
+                responseCode = "400",
+                description = "BAD_REQUEST: 행이 없거나 2,000행을 넘었거나 잘못된 행이 있습니다. message가 [rows[0].salesLeadId] 처럼 행과 칸을 알립니다.",
+                content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+            ),
+        ],
+    )
+    fun importDeals(
+        @Valid request: AdminSalesDealImportRequest,
+    ): ResponseEntity<SuccessResponse<AdminSalesDealImportResponse>>
 }

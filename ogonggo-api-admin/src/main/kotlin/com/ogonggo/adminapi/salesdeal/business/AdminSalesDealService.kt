@@ -1,6 +1,7 @@
 package com.ogonggo.adminapi.salesdeal.business
 
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
+import com.ogonggo.adminapi.error.InvalidRequestFieldsException
 import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardTableResult
 import com.ogonggo.adminapi.salesdeal.implement.SalesDealChangeNoteAppender
 import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionNames
@@ -106,6 +107,7 @@ class AdminSalesDealService(
             managerUserId = command.managerUserId?.value,
             periodStartDate = fields.periodStartDate,
             periodEndDate = fields.periodEndDate,
+            missingLead = false,
             customFields = emptyMap(),
         ).firstOrNull()?.let { (field, reason) -> throw InvalidRequestFieldException(field, reason) }
         salesLeadReader.read(fields.salesLeadId)
@@ -170,6 +172,34 @@ class AdminSalesDealService(
         salesDealTableManager.replace(properties, view) { field, reason -> throw InvalidRequestFieldException(field, reason) }
     }
 
+    /**
+     * CSV 가져오기. 행마다 만들기와 같은 검사를 하고, 한 행이라도 틀리면 아무것도 만들지 않고 모든 문제를 행 순서대로
+     * `[rows[3].stageId] ...` 한 줄씩 400으로 알린다. 없거나 지운 리드는 404가 아니라 그 행의 문제(`[rows[0].salesLeadId]`)다.
+     * 옛 딜 id가 지우지 않은 딜에 이미 있거나 앞 행과 겹치는 행은 건너뛴다. 옛 데이터 이전이라 딜 변경 메모는 남기지 않는다.
+     */
+    @Transactional
+    fun importDeals(rows: List<AdminSalesDealCreateCommand>): AdminSalesDealImportResult {
+        val rules = readRules(rows.mapNotNull { it.managerUserId })
+        val activeLeadIds = salesLeadReader.readAllActive().mapNotNull { it.id }.toSet()
+        val problems = rows.flatMapIndexed { index, row ->
+            rules.problemsOf(row, missingLead = row.salesLeadId !in activeLeadIds).map { (field, reason) -> "rows[$index].$field" to reason }
+        }
+        if (problems.isNotEmpty()) throw InvalidRequestFieldsException(problems)
+
+        val legacyIds = salesDealReader.readExistingLegacyIds(rows.mapNotNull { it.legacyId }).toMutableSet()
+        val skippedLegacyIds = mutableListOf<String>()
+        val toAppend = rows.filter { row ->
+            val legacyId = row.legacyId ?: return@filter true
+            legacyIds.add(legacyId).also { added -> if (!added) skippedLegacyIds += legacyId }
+        }
+        salesDealAppender.appendAll(toAppend.map(rules::appendDtoOf))
+        return AdminSalesDealImportResult(
+            createdCount = toAppend.size,
+            skippedCount = skippedLegacyIds.size,
+            skippedLegacyIds = skippedLegacyIds,
+        )
+    }
+
     private fun delete(deal: SalesDeal, adminUserId: Long, now: LocalDateTime) {
         salesDealManager.delete(deal, now)
         salesDealChangeNoteAppender.appendDeleted(deal, adminUserId)
@@ -195,25 +225,29 @@ class AdminSalesDealService(
         val table: SalesDealTable,
         val adminUserIds: Set<Long>,
     ) {
-        fun problemsOf(command: AdminSalesDealCreateCommand): List<Pair<String, String>> = problemsOf(
+        /** [missingLead]는 가져오기에서 리드가 없거나 지웠는지다. 만들기는 칸 검사 뒤에 리드를 읽어 404로 알린다. */
+        fun problemsOf(command: AdminSalesDealCreateCommand, missingLead: Boolean = false): List<Pair<String, String>> = problemsOf(
             stageId = command.stageId,
             managerUserId = command.managerUserId,
             periodStartDate = command.periodStartDate,
             periodEndDate = command.periodEndDate,
+            missingLead = missingLead,
             customFields = command.customFields,
         )
 
-        /** 어긴 칸과 이유를 단계·담당자·기간·사용자 속성 순으로 모두 준다. 넘기지 않은(null) 단계·담당자는 보지 않는다. */
+        /** 어긴 칸과 이유를 단계·담당자·기간·리드·사용자 속성 순으로 모두 준다. 넘기지 않은(null) 단계·담당자는 보지 않는다. */
         fun problemsOf(
             stageId: String?,
             managerUserId: Long?,
             periodStartDate: LocalDate?,
             periodEndDate: LocalDate?,
+            missingLead: Boolean,
             customFields: Map<String, Any?>,
         ): List<Pair<String, String>> = listOfNotNull(
             stageId?.takeIf { id -> stages.none { it.id == id } }?.let { "stageId" to "${it}는 고를 수 없는 값입니다." },
             managerUserId?.takeIf { it !in adminUserIds }?.let { "managerUserId" to "관리자 회원이 아닙니다." },
             if (SalesDeal.isPeriodOrdered(periodStartDate, periodEndDate)) null else "periodEndDate" to PERIOD_REVERSED,
+            if (missingLead) "salesLeadId" to "없는 리드·고객사입니다." else null,
             customFieldProblemOf(customFields),
         )
 

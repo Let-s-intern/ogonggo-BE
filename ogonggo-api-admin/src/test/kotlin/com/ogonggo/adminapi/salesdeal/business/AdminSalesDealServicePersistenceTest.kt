@@ -1,6 +1,7 @@
 package com.ogonggo.adminapi.salesdeal.business
 
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
+import com.ogonggo.adminapi.error.InvalidRequestFieldsException
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadService
 import com.ogonggo.core.error.EntityNotFoundException
 import com.ogonggo.core.error.InvalidValueException
@@ -277,6 +278,55 @@ class AdminSalesDealServicePersistenceTest @Autowired constructor(
         assertEquals("properties[0].name", invalid.fieldName)
     }
 
+    @Test
+    fun `가져오기는 옛 딜 id가 이미 있거나 앞 행과 겹치는 행을 건너뛰고 나머지를 만들며 메모를 남기지 않는다`() {
+        // given
+        service.createDeal(admin, create(legacyId = "L1"))
+        val notesBefore = notes(classLead).size
+
+        // when
+        val result = service.importDeals(
+            listOf(
+                create(name = "이미 있음", legacyId = "L1"),
+                create(name = "새 딜", legacyId = "L2", salesLeadId = wadizLead),
+                create(name = "파일 안 중복", legacyId = "L2"),
+                create(name = "옛 id 없음"),
+            ),
+        )
+
+        // then
+        assertEquals(AdminSalesDealImportResult(createdCount = 2, skippedCount = 2, skippedLegacyIds = listOf("L1", "L2")), result)
+        assertEquals(listOf("취업 특강", "새 딜", "옛 id 없음"), service.getDeals().deals.map { it.name })
+        assertEquals(notesBefore, notes(classLead).size)
+        assertEquals(emptyList<SalesTimelineNote>(), notes(wadizLead))
+    }
+
+    @Test
+    fun `가져오기는 한 행이라도 틀리면 아무것도 만들지 않고 모든 문제를 행 순서대로 알린다`() {
+        // given
+        typeTable()
+        salesLeadService.deleteSalesLead(wadizLead)
+
+        // when
+        val invalid = assertThrows(InvalidRequestFieldsException::class.java) {
+            service.importDeals(
+                listOf(
+                    create(name = "맞는 행"),
+                    create(stageId = "GONE", periodStartDate = LocalDate.of(2026, 7, 2), periodEndDate = LocalDate.of(2026, 7, 1)),
+                    create(salesLeadId = wadizLead, customFields = mapOf("c_type" to "o_nope")),
+                ),
+            )
+        }
+
+        // then
+        assertEquals(
+            listOf("rows[1].stageId", "rows[1].periodEndDate", "rows[2].salesLeadId", "rows[2].customFields.c_type"),
+            invalid.errors.map { it.first },
+        )
+        assertEquals("없는 리드·고객사입니다.", invalid.errors[2].second)
+        assertEquals(emptyList<AdminSalesDealResult>(), service.getDeals().deals)
+    }
+
     private fun invalidCreate(command: AdminSalesDealCreateCommand): Pair<String, String> =
         assertThrows(InvalidRequestFieldException::class.java) { service.createDeal(admin, command) }
             .let { it.fieldName to it.reason }
@@ -291,6 +341,7 @@ class AdminSalesDealServicePersistenceTest @Autowired constructor(
         periodEndDate: LocalDate? = null,
         managerUserId: Long? = null,
         memo: String? = null,
+        legacyId: String? = null,
         paymentAmount: Long? = null,
         customFields: Map<String, Any?> = emptyMap(),
     ): AdminSalesDealCreateCommand {
@@ -303,7 +354,7 @@ class AdminSalesDealServicePersistenceTest @Autowired constructor(
             periodEndDate = periodEndDate,
             managerUserId = managerUserId,
             memo = memo,
-            legacyId = null,
+            legacyId = legacyId,
             paymentAmount = paymentAmount,
             paid = false,
             paidDate = null,

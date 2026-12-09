@@ -74,6 +74,8 @@ Bean Validation 오류는 필드명 순으로 정렬하고 `, `로 연결한다.
 
 요청 본문 필드의 규칙 중 Bean Validation으로 선언할 수 없는 것은 각 API가 소유한 `InvalidRequestFieldException(fieldName, reason)`으로 전달하고, 같은 `[필드명] 검증 메시지` 형식의 400으로 응답한다. 채용공고 모집 시작·종료 일시의 관계, 모집글·공지 본문(`content`)의 에디터 JSON 형식이 이 경우다. 본문 형식 검사는 core의 `LexicalEditorStateValidator`가 하지만, 실패를 어떤 예외로 알릴지는 응답 형식을 정하는 API가 넘겨준다.
 
+여러 행을 한 번에 받아 한 행이라도 틀리면 전부 거절하는 요청은 관리자 API의 `InvalidRequestFieldsException(errors)`로 모든 문제를 한꺼번에 알린다. 형식은 같은 `[필드명] 검증 메시지`이지만 정렬하지 않고 행 순서대로 줄바꿈(`\n`)으로 잇는다. 화면이 줄마다 나눠 행 번호로 바꿔 보여 주기 때문이다. 딜 CSV 가져오기(`POST /api/v1/admin/sales-deals/imports`)가 이 경우이고, 필드명은 `rows[3].stageId`처럼 행 순번(0부터)을 담는다(2026-12-09, LC-3721). 같은 요청의 Bean Validation 오류는 이 예외가 아니라 위 규칙(정렬, `, `)을 따른다.
+
 ## 5. require와 check
 
 - `require`와 `check`는 프로그래밍 계약과 도메인 불변식의 방어 수단으로 유지할 수 있다.

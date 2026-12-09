@@ -142,6 +142,7 @@ class AdminOpenApiContractTest @Autowired constructor(
             "/paths/~1api~1v1~1admin~1sales-deals~1options/put",
             "/paths/~1api~1v1~1admin~1sales-deals~1table/get",
             "/paths/~1api~1v1~1admin~1sales-deals~1table/put",
+            "/paths/~1api~1v1~1admin~1sales-deals~1imports/post",
             "/paths/~1api~1v1~1admin~1ec2-instances/get",
             "/paths/~1api~1v1~1admin~1ec2-instances~1{instance}~1start/post",
             "/paths/~1api~1v1~1admin~1ec2-instances~1{instance}~1stop/post",
@@ -278,6 +279,7 @@ class AdminOpenApiContractTest @Autowired constructor(
             "/paths/~1api~1v1~1admin~1sales-deals~1options/put" to "replaceSalesDealOptions",
             "/paths/~1api~1v1~1admin~1sales-deals~1table/get" to "getSalesDealTable",
             "/paths/~1api~1v1~1admin~1sales-deals~1table/put" to "replaceSalesDealTable",
+            "/paths/~1api~1v1~1admin~1sales-deals~1imports/post" to "importSalesDeals",
         ).forEach { (pointer, operationId) ->
             assertEquals(operationId, document.at("$pointer/operationId").asText(), pointer)
         }
@@ -318,6 +320,11 @@ class AdminOpenApiContractTest @Autowired constructor(
         assertTrue(
             document.at("/paths/~1api~1v1~1admin~1sales-deals~1options/put/responses/400/description").asText()
                 .contains("SALES_DEAL_STAGE_IN_USE"),
+        )
+        assertEquals(2000, document.at("/components/schemas/AdminSalesDealImportRequest/properties/rows/maxItems").asInt())
+        assertEquals(
+            setOf("createdCount", "skippedCount", "skippedLegacyIds"),
+            document.at("/components/schemas/AdminSalesDealImportResponse/properties").fieldNames().asSequence().toSet(),
         )
         assertEquals(
             "#/components/schemas/AdminSalesBoardTableRequest",

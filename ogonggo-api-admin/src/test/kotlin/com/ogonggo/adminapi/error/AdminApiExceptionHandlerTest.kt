@@ -49,6 +49,17 @@ class AdminApiExceptionHandlerTest {
     }
 
     @Test
+    fun `여러 행의 필드 오류는 정렬하지 않고 받은 순서대로 줄바꿈으로 잇는다`() {
+        val response = handler.handleInvalidRequestFields(
+            InvalidRequestFieldsException(listOf("rows[1].stageId" to "고를 수 없는 값입니다.", "rows[0].salesLeadId" to "없는 리드·고객사입니다.")),
+        )
+
+        assertEquals(400, response.statusCode.value())
+        assertEquals("BAD_REQUEST", response.body?.code)
+        assertEquals("[rows[1].stageId] 고를 수 없는 값입니다.\n[rows[0].salesLeadId] 없는 리드·고객사입니다.", response.body?.message)
+    }
+
+    @Test
     fun `낙관적 락과 예상하지 못한 예외를 구분한다`() {
         val optimistic = handler.handleOptimisticLockingFailure(
             ObjectOptimisticLockingFailureException(Any::class.java, 1L),

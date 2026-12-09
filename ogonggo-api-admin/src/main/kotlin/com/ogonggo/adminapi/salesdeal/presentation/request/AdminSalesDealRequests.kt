@@ -230,6 +230,19 @@ data class AdminSalesDealBulkDeleteRequest(
     }
 }
 
+/** 한 번에 가져올 수 있는 행 수. 리드 CSV 업로드와 같다. */
+private const val MAX_IMPORT_ROWS = 2000
+
+/** 딜 CSV 가져오기. 화면이 CSV를 읽어 행마다 만들기 본문과 같은 모양으로 보낸다. */
+data class AdminSalesDealImportRequest(
+    @Schema(description = "가져올 딜. 만들기 본문과 같은 모양이고 1~2,000행입니다.")
+    @field:Size(min = 1, max = MAX_IMPORT_ROWS)
+    @field:Valid
+    val rows: List<CreateAdminSalesDealRequest>,
+) {
+    fun toCommands(): List<AdminSalesDealCreateCommand> = rows.map(CreateAdminSalesDealRequest::toCommand)
+}
+
 /**
  * 딜 단계 선택지 목록 전체. 순서가 보이는 순서이고 맨 앞 단계가 새 딜의 기본 단계다.
  * 길이·겹침은 core가 본다([SalesDealOption.validate]).

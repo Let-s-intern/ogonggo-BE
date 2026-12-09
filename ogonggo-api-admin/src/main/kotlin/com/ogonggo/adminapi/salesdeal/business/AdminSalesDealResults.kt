@@ -103,4 +103,11 @@ data class AdminSalesDealBulkDeleteResult(
     val skippedCount: Int,
 )
 
+/** CSV 가져오기 결과. 건너뛴 옛 딜 id는 파일 순서다. */
+data class AdminSalesDealImportResult(
+    val createdCount: Int,
+    val skippedCount: Int,
+    val skippedLegacyIds: List<String>,
+)
+
 internal fun SalesDeal.requiredId(): Long = checkNotNull(id) { "딜 식별자가 없습니다." }

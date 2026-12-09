@@ -2,6 +2,7 @@ package com.ogonggo.adminapi.salesdeal.presentation.response
 
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealBulkDeleteResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealCustomFieldsResult
+import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealImportResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealLeadResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealListResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealPaymentResult
@@ -152,5 +153,19 @@ data class AdminSalesDealStageResponse(
 ) {
     companion object {
         fun from(stage: SalesDealStage) = AdminSalesDealStageResponse(stage.id, stage.name, stage.excludeFromUnpaid)
+    }
+}
+
+data class AdminSalesDealImportResponse(
+    @Schema(description = "만든 딜 수")
+    val createdCount: Int,
+    @Schema(description = "건너뛴 행 수. 옛 딜 id가 이미 있거나 앞 행과 겹치는 행입니다.")
+    val skippedCount: Int,
+    @Schema(description = "건너뛴 행의 옛 딜 id. 파일 순서입니다.")
+    val skippedLegacyIds: List<String>,
+) {
+    companion object {
+        fun from(result: AdminSalesDealImportResult) =
+            AdminSalesDealImportResponse(result.createdCount, result.skippedCount, result.skippedLegacyIds)
     }
 }

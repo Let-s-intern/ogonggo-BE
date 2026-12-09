@@ -6,11 +6,13 @@ import com.ogonggo.adminapi.salesboard.presentation.response.AdminSalesBoardTabl
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealService
 import com.ogonggo.adminapi.salesdeal.presentation.request.AdminSalesDealBulkDeleteRequest
 import com.ogonggo.adminapi.salesdeal.presentation.request.AdminSalesDealCustomFieldsRequest
+import com.ogonggo.adminapi.salesdeal.presentation.request.AdminSalesDealImportRequest
 import com.ogonggo.adminapi.salesdeal.presentation.request.AdminSalesDealOptionsRequest
 import com.ogonggo.adminapi.salesdeal.presentation.request.CreateAdminSalesDealRequest
 import com.ogonggo.adminapi.salesdeal.presentation.request.UpdateAdminSalesDealRequest
 import com.ogonggo.adminapi.salesdeal.presentation.response.AdminSalesDealBulkDeleteResponse
 import com.ogonggo.adminapi.salesdeal.presentation.response.AdminSalesDealCustomFieldsResponse
+import com.ogonggo.adminapi.salesdeal.presentation.response.AdminSalesDealImportResponse
 import com.ogonggo.adminapi.salesdeal.presentation.response.AdminSalesDealListResponse
 import com.ogonggo.adminapi.salesdeal.presentation.response.AdminSalesDealOptionsResponse
 import com.ogonggo.adminapi.salesdeal.presentation.response.AdminSalesDealResponse
@@ -113,4 +115,11 @@ class AdminSalesDealController(
         adminSalesDealService.replaceTable(request.toProperties(), request.view)
         return SuccessResponse.ok(AdminSalesBoardTableResponse.from(adminSalesDealService.getTable()))
     }
+
+    /** 여러 건을 만들지만 하나를 가리킬 식별자가 없어 201이 아니라 200으로 건수를 돌려준다. */
+    @PostMapping("/imports")
+    override fun importDeals(
+        @RequestBody request: AdminSalesDealImportRequest,
+    ): ResponseEntity<SuccessResponse<AdminSalesDealImportResponse>> =
+        SuccessResponse.ok(AdminSalesDealImportResponse.from(adminSalesDealService.importDeals(request.toCommands())))
 }
