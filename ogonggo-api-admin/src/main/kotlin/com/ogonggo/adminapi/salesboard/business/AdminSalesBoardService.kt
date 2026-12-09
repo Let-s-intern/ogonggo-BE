@@ -8,6 +8,9 @@ import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionNames
 import com.ogonggo.adminapi.salestimelinenote.business.requiredId
 import com.ogonggo.adminapi.salestimelinenote.implement.SalesTimelineNoteResultReader
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
+import com.ogonggo.core.salesboardtable.domain.SalesBoardTableProperty
+import com.ogonggo.core.salesboardtable.implement.SalesBoardTableManager
+import com.ogonggo.core.salesboardtable.implement.SalesBoardTableReader
 import com.ogonggo.core.saleslead.domain.SalesLeadContractMatcher
 import com.ogonggo.core.salesoption.domain.SalesOptionKind
 import com.ogonggo.core.salesoption.implement.SalesOptionReader
@@ -29,6 +32,8 @@ class AdminSalesBoardService(
     private val salesLeadStageManager: SalesLeadStageManager,
     private val salesOptionReader: SalesOptionReader,
     private val salesTimelineNoteResultReader: SalesTimelineNoteResultReader,
+    private val salesBoardTableReader: SalesBoardTableReader,
+    private val salesBoardTableManager: SalesBoardTableManager,
     private val clock: Clock,
 ) {
 
@@ -59,6 +64,18 @@ class AdminSalesBoardService(
             },
             cards = results,
         )
+    }
+
+    /** 목록 표의 팀 공용 표 문서(속성 정의와 뷰 설정). 저장한 적이 없으면 빈 문서다(2026-12-08, LC-3712). */
+    fun getTable(): AdminSalesBoardTableResult = AdminSalesBoardTableResult.from(salesBoardTableReader.read())
+
+    /**
+     * 표 문서를 통째로 바꾼다. 마지막 저장이 이긴다. 속성을 지우거나 타입을 바꿔도 행에 남은 값은 지우지 않는다.
+     * 규칙을 어기면 400 `BAD_REQUEST`이고 message가 `[properties[0].name]`처럼 칸을 알린다.
+     */
+    @Transactional
+    fun replaceTable(properties: List<SalesBoardTableProperty>, view: Map<String, Any?>) {
+        salesBoardTableManager.replace(properties, view) { field, reason -> throw InvalidRequestFieldException(field, reason) }
     }
 
     /** 카드 한 장. 칸을 옮긴 뒤 다시 읽을 때 쓴다. */
@@ -182,6 +199,7 @@ class AdminSalesBoardService(
             stageEnteredDate = stageEnteredDate,
             contract = contractResultOf(card, today),
             registeredAt = card.registeredAt,
+            customFields = card.customFields,
         )
     }
 

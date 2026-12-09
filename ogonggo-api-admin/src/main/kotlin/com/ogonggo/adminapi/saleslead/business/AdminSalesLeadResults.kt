@@ -123,6 +123,8 @@ data class AdminSalesLeadManagerResult(
 data class AdminSalesLeadResult(
     val summary: AdminSalesLeadSummary,
     val memo: String?,
+    /** 세일즈 보드 목록 표의 사용자 속성 값. 키는 속성 id이고 없으면 빈 객체다. */
+    val customFields: Map<String, Any>,
     /** 날짜가 늦은 순이다. */
     val timelineNotes: List<AdminSalesTimelineNoteResult>,
     /** 이 사람의 광고 계약 전부(상태 무관). 등록 역순이다. */
@@ -248,6 +250,12 @@ data class AdminSalesLeadStageCount(
     val stageOptionId: Long,
     val name: String,
     val count: Long,
+)
+
+/** 사용자 속성 값을 합친 뒤의 값 전부. */
+data class AdminSalesLeadCustomFieldsResult(
+    val salesLeadId: Long,
+    val customFields: Map<String, Any>,
 )
 
 /** 여러 건 삭제 결과. */

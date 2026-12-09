@@ -4,9 +4,11 @@ import com.ogonggo.adminapi.config.ADMIN_BEARER_AUTH_SCHEME
 import com.ogonggo.adminapi.response.ErrorResponse
 import com.ogonggo.adminapi.response.SuccessResponse
 import com.ogonggo.adminapi.salesboard.presentation.request.AdminSalesBoardStageRequest
+import com.ogonggo.adminapi.salesboard.presentation.request.AdminSalesBoardTableRequest
 import com.ogonggo.adminapi.salesboard.presentation.response.AdminSalesBoardCalendarResponse
 import com.ogonggo.adminapi.salesboard.presentation.response.AdminSalesBoardCardResponse
 import com.ogonggo.adminapi.salesboard.presentation.response.AdminSalesBoardResponse
+import com.ogonggo.adminapi.salesboard.presentation.response.AdminSalesBoardTableResponse
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
@@ -123,4 +125,39 @@ interface AdminSalesBoardApi {
         @Parameter(description = "분기. 예: 2026-Q4") quarter: String?,
         @Size(max = 100) keyword: String?,
     ): ResponseEntity<SuccessResponse<AdminSalesBoardCalendarResponse>>
+
+    @Operation(
+        operationId = "getSalesBoardTable",
+        summary = "세일즈 보드 목록 표 문서 조회",
+        description = """
+            목록 표(노션식)의 팀 공용 표 문서입니다. 운영자가 만든 속성(컬럼) 정의와 뷰 설정(순서·숨김·정렬·필터·폭)을 줍니다.
+            저장한 적이 없으면 properties는 빈 배열, view는 빈 객체입니다. 리드·고객사의 값은 카드와 상세의 customFields에 있습니다.
+        """,
+    )
+    fun getTable(): ResponseEntity<SuccessResponse<AdminSalesBoardTableResponse>>
+
+    @Operation(
+        operationId = "replaceSalesBoardTable",
+        summary = "세일즈 보드 목록 표 문서 저장",
+        description = """
+            표 문서를 통째로 바꾸고 저장한 문서를 반환합니다. 마지막 저장이 이깁니다.
+            속성을 지우거나 타입을 바꿔도 리드·고객사에 남은 값은 지우지 않습니다. 화면은 정의에 없거나 타입이 맞지 않는 값을 빈 값으로 봅니다.
+            속성: id는 c_로 시작하는 42자 이하의 영문·숫자·_·-이고 겹치지 않음, name은 앞뒤 공백을 빼고 1~50자, 50개까지.
+            선택지: id는 o_로 시작하는 42자 이하의 영문·숫자·_·-, name은 1~30자, 둘 다 그 속성 안에서 겹치지 않음, 100개까지.
+            view는 JSON 객체이고 직렬화한 크기가 64KB 이하여야 합니다.
+        """,
+    )
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "200", description = "저장 성공. 저장한 문서", useReturnTypeSchema = true),
+            ApiResponse(
+                responseCode = "400",
+                description = "BAD_REQUEST: 속성·선택지·뷰 설정이 규칙에 맞지 않습니다. message가 [properties[0].name]처럼 칸을 알립니다.",
+                content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+            ),
+        ],
+    )
+    fun replaceTable(
+        @Valid request: AdminSalesBoardTableRequest,
+    ): ResponseEntity<SuccessResponse<AdminSalesBoardTableResponse>>
 }

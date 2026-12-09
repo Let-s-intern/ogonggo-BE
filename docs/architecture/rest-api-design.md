@@ -2,7 +2,7 @@
 
 - 상태: Accepted
 - 결정일: 2026-08-27
-- 최종 변경일: 2026-12-07
+- 최종 변경일: 2026-12-08
 - 적용 범위: `ogonggo-api-user`, `ogonggo-api-admin`
 - 예상 독자: 사용자·관리자 API를 개발하거나 연동하는 팀원
 - 리뷰 상태: 팀 리뷰 필요
@@ -285,6 +285,7 @@ DELETE /api/v1/admin/sales-leads/{salesLeadId}                     삭제
 POST   /api/v1/admin/sales-leads/deletions                         여러 건 삭제
 PATCH  /api/v1/admin/sales-leads/{salesLeadId}/stage               단계 변경(상태변경 메모를 남김)
 PATCH  /api/v1/admin/sales-leads/{salesLeadId}/kind                구분 바꾸기(리드 ↔ 고객사, 기록 메모를 남김)
+PATCH  /api/v1/admin/sales-leads/{salesLeadId}/custom-fields       사용자 속성 값 합치기(세일즈 보드 목록 표)
 POST   /api/v1/admin/sales-leads/{salesLeadId}/timeline-notes      타임라인 메모 추가
 PUT    /api/v1/admin/sales-leads/{salesLeadId}/timeline-notes/{noteId}  타임라인 메모 수정
 DELETE /api/v1/admin/sales-leads/{salesLeadId}/timeline-notes/{noteId}  타임라인 메모 삭제
@@ -308,6 +309,9 @@ POST   /api/v1/admin/sales-leads/member-imports                    비즈니스 
 - 추가는 회사명이 필수이고 구분(`kind`)을 비우면 리드, 단계(`stageOptionId`)를 비우면 고정 첫 단계(`시작 전`)입니다. 수정은 CSV로 만든 회사만 있는 행을 고칠 수 있게 이름을 비울 수 있습니다. 추가는 같은 추가 연락처·이메일의 행이 있어도 막지 않습니다. 추가할 때의 단계는 상태변경 메모를 남기지 않습니다.
 - 첫 연락 수단(2026-12-07 LC-3706 전 이름 출처)과 카테고리(같은 날 enum 에서 옮김)는 [세일즈 옵션](#세일즈-옵션) id(`sourceOptionId`, `categoryOptionId`)로 받고 비울 수 있습니다. 고를 수 없는 옵션이면 400 `SALES_OPTION_UNAVAILABLE`입니다. 이메일(`email`)과 전화(`phone`)는 각 칸에 둡니다. 2026-12-07 마이그레이션에서 연락 수단이 이메일·전화인 리드의 `contact`를 각 칸으로 옮겼습니다.
 - 그 밖의 연락처는 추가 연락수단 `additionalContacts`(`[{ channelOptionId, value }]`, 20줄까지, 값 1~255자)로 받습니다(2026-12-07, LC-3706). 한 사람이 링크드인·카카오톡처럼 여러 수단을 가져 칸 하나(`contact`)와 연락 수단 하나(`contactChannelOptionId`)로는 담을 수 없어 줄 목록으로 바꿨고, 두 칸은 요청·응답에서 뺐습니다. 종류가 없거나 지웠거나 다른 종류의 옵션이면 400 `SALES_OPTION_UNAVAILABLE`입니다. PUT은 전체 교체지만 이 목록만은 보내지 않거나 `null`이면 그대로 둡니다. 백엔드를 먼저 배포하므로 이 목록을 모르는 예전 화면의 수정이 옮겨 둔 줄을 지우지 않게 하려는 것입니다. 빈 배열은 모두 지웁니다. 예전 필드(`contact`, `contactChannelOptionId`)를 보내도 모르는 필드라 400 없이 무시합니다.
+- 사용자 속성 값(결정일: 2026-12-08, LC-3712 / 리뷰 상태: 팀 리뷰 필요). [세일즈 보드](#세일즈-보드) 목록 표에서 운영자가 만든 속성의 값은 행의 JSON 칸 `sales_lead.custom_fields`에 둡니다. 속성을 더하거나 지워도 스키마가 바뀌지 않게 하려는 것입니다. `PATCH .../custom-fields`(`{ "values": { "c_priority": "o_high", "c_budget": null } }`)는 보낸 키만 합치고 `null`은 그 키를 지우며 보내지 않은 키는 그대로 둡니다. 화면이 칸 하나씩 고치므로 전체 교체가 아니라 부분 수정이고, 같은 요청을 반복해도 결과가 같습니다. 응답은 200과 `{ salesLeadId, customFields }`(합친 뒤의 값 전부)입니다.
+  - 값은 표 문서의 속성 정의에 맞아야 합니다. `TEXT`는 2000자 이하 글자, `URL`은 2048자 이하 글자, `NUMBER`는 유한한 수, `DATE`는 `YYYY-MM-DD`, `SELECT`는 그 속성 선택지 id 하나, `MULTI_SELECT`는 그 속성 선택지 id의 겹치지 않는 배열(50개 이하), `CHECKBOX`는 참·거짓입니다. 표 문서에 없는 속성이거나 타입이 맞지 않으면 아무것도 바꾸지 않고 400 `BAD_REQUEST`(`[values.c_priority]`)입니다. 없거나 지운 행은 404 `SALES_LEAD_NOT_FOUND`입니다.
+  - `null`(지우기)은 표 문서에 없는 키도 받습니다. 속성을 지우거나 타입을 바꿔도 서버는 행에 남은 값을 지우지 않으므로, 남은 값을 화면이 지울 수 있게 하려는 것입니다.
 - 타임라인 메모는 아래 [세일즈 타임라인 메모](#세일즈-타임라인-메모)를 따릅니다.
 - CSV 업로드는 정해진 양식만 받습니다. 한 행이라도 잘못되면 아무것도 넣지 않고 400 `BAD_REQUEST`의 message에 `[file] 3행 단계: ...`처럼 모든 문제를 담습니다(앞 50건, 나머지는 건수만). 가져오기 내역과 되돌리기가 없어 일부만 들어가는 일을 막기 위해서입니다. 같은 사람(이메일이 같거나, 법인 표기를 뺀 회사명과 이름이 같음)인 행은 multipart 필드 `duplicatePolicy`(`SKIP` 기본, `OVERWRITE`, `CREATE`)대로 건너뛰거나 덮어쓰거나 새로 만들고, 파일 안에서 같은 사람인 뒤 행은 늘 건너뜁니다(2026-12-07, LC-3707). 다시 넣을 때 사람이 고르게 하려고 정책을 요청에 두었고, 기본값은 이전 동작에 가까운 건너뛰기입니다. 여러 건을 만들지만 하나를 가리킬 식별자가 없어 201이 아니라 200과 `{ createdCount, overwrittenCount, skippedCount, skippedRowNumbers }`로 응답합니다. 양식은 [API 성공 응답의 영업 리드](api-response.md#영업-리드)에 있습니다.
 - 업로드 파일 크기는 관리자 API의 multipart 기본 한도(1MB)를 따르며 넘으면 400 `BAD_REQUEST`입니다. 2,000행을 넣기에 충분하다고 보았습니다.
@@ -337,6 +341,8 @@ DELETE /api/v1/admin/sales-leads/{salesLeadId}/timeline-notes/{noteId}   삭제
 GET    /api/v1/admin/sales-board/cards                                  칸반·목록 카드(필터·@ 검색 포함)
 PATCH  /api/v1/admin/sales-board/cards/{salesLeadId}/stage              카드 옮기기
 GET    /api/v1/admin/sales-board/calendar?from=&to=                     캘린더(예정·상태변경 메모, 광고 기간)
+GET    /api/v1/admin/sales-board/table                                  목록 표 문서(사용자 속성 정의·뷰 설정)
+PUT    /api/v1/admin/sales-board/table                                  목록 표 문서 통째로 저장
 ```
 
 - 결정일: 2026-12-05 (LC-3684), 칸을 단계 옵션으로 2026-12-07 (LC-3705) / 리뷰 상태: 팀 리뷰 필요
@@ -345,6 +351,10 @@ GET    /api/v1/admin/sales-board/calendar?from=&to=                     캘린�
 - 필터는 `stageOptionId`, `kind`, `sourceOptionId`(첫 연락 수단 옵션 id), `categoryOptionId`(카테고리 옵션 id), `managerUserId`, `quarter`(`2026-Q4` 모양, 아니면 400 `[quarter]`), `keyword`입니다. 분기는 그 분기에 등록됐거나 그 분기 날짜의 메모가 있는 카드입니다. 행·메모·계약을 모두 읽어 메모리에서 거르며 쪽을 나누지 않습니다. 수백 건이라 충분하다고 보았습니다.
 - 카드 옮기기는 단계 변경과 같이 상태변경 메모를 남기는 명령이라 `PATCH .../stage`(`{ "stageOptionId": 3, "content": "..." }`)이고 [영업 리드](#영업-리드)의 단계 변경과 같습니다. 같은 칸이면 메모 없이 200이고, 응답은 200과 옮긴 뒤의 카드입니다. 칸을 옮겨도 구분은 바뀌지 않습니다. 2026-12-05에는 리드를 첫 칸 밖으로 옮기면 고객사로 보냈는데, 고객사로 바꾸기는 상세의 버튼으로만 하기로 해(2026-12-07 사용자 결정) 없앴습니다. 없거나 지운 행은 404 `SALES_LEAD_NOT_FOUND`, 고를 수 없는 단계는 400 `SALES_OPTION_UNAVAILABLE`입니다.
 - 캘린더는 `from`·`to`(당일 포함)가 필수이고 `to`가 `from`보다 앞이거나 62일을 넘으면 400 `[to]`입니다. 월 보기에 앞뒤 주를 붙여도 들어가는 길이입니다. 칸반과 같은 필터를 받습니다.
+- 목록 표 문서(결정일: 2026-12-08, LC-3712 / 리뷰 상태: 팀 리뷰 필요). 목록 보기를 노션처럼 고치는 표의 팀 공용 문서 하나이며, 운영자가 만든 속성(컬럼) 정의와 뷰 설정(순서·숨김·정렬·필터·폭)을 둡니다. 운영자마다 다른 뷰나 여러 뷰는 없습니다. 문서가 하나뿐인 단일 리소스라 `PUT`으로 통째로 바꾸고 반복해도 결과가 같으며, 200과 저장한 문서를 돌려줍니다. 동시 편집은 마지막 저장이 이깁니다. 저장은 `sales_board_table`의 식별자 1인 한 행이고 처음 저장할 때 만들며, 행이 없으면 빈 문서입니다.
+  - 속성은 50개까지이고 `id`(`c_`로 시작하는 42자 이하의 영문·숫자·`_`·`-`, 문서 안에서 겹치지 않음), `name`(앞뒤 공백을 빼고 1~50자, 지운 값으로 저장), `type`(`SalesBoardTablePropertyType`), `options`를 받습니다. 선택지는 속성마다 100개까지이고 `id`(`o_`로 시작하는 같은 모양)와 `name`(1~30자)이 그 속성 안에서 겹치지 않습니다. 선택지는 선택·다중 선택에서만 쓰지만 타입을 바꿨다 되돌려도 남도록 다른 타입이어도 저장합니다. id는 화면이 정합니다.
+  - `view`는 화면만 해석하는 설정이라 서버는 JSON 객체인지와 직렬화한 크기(64KB 이하)만 봅니다. 화면이 뷰 모양을 바꿀 때마다 서버를 배포하지 않게 하려는 것입니다.
+  - 규칙을 어기면 400 `BAD_REQUEST`이고 message가 `[properties[0].name]`처럼 칸을 알립니다. 속성을 지우거나 타입을 바꿔도 리드·고객사에 남은 값은 지우지 않습니다. 화면은 정의에 없거나 타입이 맞지 않는 값을 빈 값으로 봅니다.
 - 상단 AI 입력줄(문장으로 메모·예정·단계 이동), 결제 방식·세금계산서·결과 리포트 발송 표시는 이번에 넣지 않았습니다(2026-12-05 사용자 결정, 다음 작업). 예정 메모에 완료 표시도 두지 않아, 오늘보다 앞 날짜의 예정은 기한 지남입니다. 응답 계약은 [API 성공 응답의 세일즈 보드](api-response.md#세일즈-보드)에 있습니다.
 
 ### 세일즈 옵션

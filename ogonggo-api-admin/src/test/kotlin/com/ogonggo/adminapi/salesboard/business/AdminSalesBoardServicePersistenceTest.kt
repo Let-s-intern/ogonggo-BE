@@ -23,6 +23,9 @@ import com.ogonggo.core.advertisementproduct.implement.AdvertisementProductReade
 import com.ogonggo.core.advertisementproduct.implement.dto.AdvertisementProductSaveDto
 import com.ogonggo.core.error.EntityNotFoundException
 import com.ogonggo.core.error.InvalidValueException
+import com.ogonggo.core.salesboardtable.domain.SalesBoardTableProperty
+import com.ogonggo.core.salesboardtable.domain.SalesBoardTablePropertyOption
+import com.ogonggo.core.salesboardtable.domain.SalesBoardTablePropertyType
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.error.SalesLeadErrorCode
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
@@ -87,6 +90,7 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
         jdbcTemplate.update("delete from sales_lead_member_link")
         jdbcTemplate.update("delete from sales_lead")
         jdbcTemplate.update("delete from sales_option")
+        jdbcTemplate.update("delete from sales_board_table")
         // 넣는 순서와 정렬 순서를 다르게 두어 칸이 정렬 순서를 따르는지 본다.
         meeting = stageOption("미팅·제안", 2)
         contacted = stageOption("컨택", 1)
@@ -334,6 +338,78 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
         assertEquals("to", calendarError(from, from.minusDays(1)))
         assertEquals("to", calendarError(from, from.plusDays(62)))
         service.getCalendar(from, from.plusDays(61), AdminSalesBoardSearchCondition())
+    }
+
+    @Test
+    fun `표 문서는 저장한 적이 없으면 빈 문서이고, 저장하면 이름의 앞뒤 공백을 지워 다시 읽으며 다시 저장하면 통째로 바뀐다`() {
+        // given
+        val empty = service.getTable()
+        val priority = SalesBoardTableProperty(
+            "c_priority",
+            " 우선순위 ",
+            SalesBoardTablePropertyType.SELECT,
+            listOf(SalesBoardTablePropertyOption("o_high", "높음 ")),
+        )
+        val view = mapOf("order" to listOf("c_priority"), "filters" to listOf(mapOf("id" to "f_1", "key" to "c_priority", "operator" to "isEmpty")))
+
+        // when
+        service.replaceTable(listOf(priority), view)
+        val saved = service.getTable()
+        service.replaceTable(emptyList(), emptyMap())
+
+        // then
+        assertEquals(AdminSalesBoardTableResult(emptyList(), emptyMap()), empty)
+        assertEquals("우선순위", saved.properties.single().name)
+        assertEquals("높음", saved.properties.single().options.single().name)
+        assertEquals(view, saved.view)
+        assertEquals(AdminSalesBoardTableResult(emptyList(), emptyMap()), service.getTable())
+    }
+
+    @Test
+    fun `표 문서 규칙을 어기면 칸 이름을 담은 400 이고 저장한 문서는 그대로다`() {
+        // given
+        val property = SalesBoardTableProperty("c_a", "속성", SalesBoardTablePropertyType.TEXT, emptyList())
+        service.replaceTable(listOf(property), emptyMap())
+
+        // when
+        val exception = assertThrows(InvalidRequestFieldException::class.java) {
+            service.replaceTable(listOf(property, property.copy(name = "다른 속성")), emptyMap())
+        }
+
+        // then
+        assertEquals("properties[1].id", exception.fieldName)
+        assertEquals(listOf(property), service.getTable().properties)
+    }
+
+    @Test
+    fun `카드는 사용자 속성 값을 customFields 로 주고 값이 없는 카드는 빈 객체이며 옮긴 뒤의 카드도 같다`() {
+        // given
+        service.replaceTable(
+            listOf(
+                SalesBoardTableProperty(
+                    "c_priority",
+                    "우선순위",
+                    SalesBoardTablePropertyType.SELECT,
+                    listOf(SalesBoardTablePropertyOption("o_high", "높음")),
+                ),
+                SalesBoardTableProperty("c_checked", "예산 확인", SalesBoardTablePropertyType.CHECKBOX, emptyList()),
+            ),
+            emptyMap(),
+        )
+        val admin = adminMember()
+        val withValues = salesLeadService.createSalesLead(fields("클래스101", "김하늘"), SalesLeadKind.LEAD, null)
+        val withoutValues = salesLeadService.createSalesLead(fields("와디즈", "이도윤"), SalesLeadKind.CUSTOMER, null)
+        salesLeadService.mergeCustomFields(withValues, mapOf("c_priority" to "o_high", "c_checked" to true))
+
+        // when
+        val cards = service.getBoard(AdminSalesBoardSearchCondition()).cards.associateBy { it.id }
+        service.moveCard(withValues, admin, contacted, null)
+        val moved = service.getCard(withValues)
+
+        // then
+        assertEquals(mapOf("c_priority" to "o_high", "c_checked" to true), cards.getValue(withValues).customFields)
+        assertEquals(emptyMap<String, Any>(), cards.getValue(withoutValues).customFields)
+        assertEquals(mapOf("c_priority" to "o_high", "c_checked" to true), moved.customFields)
     }
 
     private fun calendarError(from: LocalDate, to: LocalDate): String =

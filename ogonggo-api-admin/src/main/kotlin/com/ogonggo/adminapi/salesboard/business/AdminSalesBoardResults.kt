@@ -3,6 +3,8 @@ package com.ogonggo.adminapi.salesboard.business
 import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionRefResult
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
+import com.ogonggo.core.salesboardtable.domain.SalesBoardTable
+import com.ogonggo.core.salesboardtable.domain.SalesBoardTableProperty
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.salestimelinenote.domain.SalesTimelineNoteType
 import java.time.LocalDate
@@ -52,6 +54,8 @@ data class AdminSalesBoardCardResult(
     /** 대표 계약. 유료 광고 신청 중 반려를 뺀 가장 최근 계약이다. */
     val contract: AdminSalesBoardContractResult?,
     val registeredAt: LocalDateTime,
+    /** 세일즈 보드 목록 표의 사용자 속성 값. 키는 속성 id이고 없으면 빈 맵이다. */
+    val customFields: Map<String, Any>,
 )
 
 data class AdminSalesBoardManagerResult(
@@ -127,3 +131,13 @@ data class AdminSalesBoardAdvertisementPeriodResult(
     val endDate: LocalDate,
     val card: AdminSalesBoardCardRefResult,
 )
+
+/** 목록 표의 팀 공용 표 문서. [view]는 화면만 해석하는 뷰 설정 그대로다. */
+data class AdminSalesBoardTableResult(
+    val properties: List<SalesBoardTableProperty>,
+    val view: Map<String, Any?>,
+) {
+    companion object {
+        fun from(table: SalesBoardTable) = AdminSalesBoardTableResult(table.properties, table.viewSettings)
+    }
+}

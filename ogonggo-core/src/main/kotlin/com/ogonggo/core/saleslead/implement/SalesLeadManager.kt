@@ -1,5 +1,6 @@
 package com.ogonggo.core.saleslead.implement
 
+import com.ogonggo.core.salesboardtable.domain.SalesBoardTable
 import com.ogonggo.core.saleslead.domain.SalesLead
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.implement.dto.SalesLeadFieldsDto
@@ -41,6 +42,21 @@ class SalesLeadManager internal constructor(
         val previous = salesLead.changeKind(kind)
         salesLeadRepository.save(salesLead)
         return previous
+    }
+
+    /**
+     * 사용자 속성 값을 합친다. 값이 `null`인 키는 지우고 넘기지 않은 키는 그대로 둔다.
+     * 값은 표 문서의 속성 정의에 맞아야 하고, 맞지 않으면 아무것도 바꾸지 않고 [invalid]에 칸 이름과 이유를 넘긴다.
+     */
+    fun mergeCustomFields(
+        salesLead: SalesLead,
+        values: Map<String, Any?>,
+        table: SalesBoardTable,
+        invalid: (field: String, reason: String) -> Nothing,
+    ) {
+        table.validateCustomFieldValues(values, invalid)
+        salesLead.mergeCustomFields(values)
+        salesLeadRepository.save(salesLead)
     }
 
     /** 리드를 지운다. 타임라인 메모는 리드 없이 보이지 않으므로 따로 지우지 않는다. */

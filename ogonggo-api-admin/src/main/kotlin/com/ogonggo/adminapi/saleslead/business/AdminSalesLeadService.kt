@@ -8,6 +8,7 @@ import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesScheduledNoteRe
 import com.ogonggo.adminapi.salestimelinenote.implement.SalesTimelineNoteResultReader
 import com.ogonggo.core.advertisementcontract.implement.AdvertisementContractReader
 import com.ogonggo.core.error.EntityNotFoundException
+import com.ogonggo.core.salesboardtable.implement.SalesBoardTableReader
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.domain.SalesLeadContact
 import com.ogonggo.core.saleslead.domain.SalesLeadManagementSearchCondition
@@ -57,6 +58,7 @@ class AdminSalesLeadService(
     private val salesTimelineNoteResultReader: SalesTimelineNoteResultReader,
     private val userReader: UserReader,
     private val advertisementContractReader: AdvertisementContractReader,
+    private val salesBoardTableReader: SalesBoardTableReader,
     private val clock: Clock,
 ) {
 
@@ -138,6 +140,7 @@ class AdminSalesLeadService(
                 productsByContract = products,
             ),
             memo = salesLead.memo,
+            customFields = salesLead.customFieldValues(),
             timelineNotes = notes,
             advertisementContracts = overview.contracts.map { AdminSalesLeadContractResult.from(it, products) },
             activeDeals = overview.activeDeals.map { AdminSalesLeadContractResult.from(it, products) },
@@ -233,6 +236,20 @@ class AdminSalesLeadService(
                 authorUserId = adminUserId,
             ),
         )
+    }
+
+    /**
+     * 세일즈 보드 목록 표의 사용자 속성 값을 합치고 합친 뒤의 값 전부를 준다(2026-12-08, LC-3712).
+     * 보낸 키만 합치고 `null`은 그 키를 지운다. 값은 표 문서의 속성 정의에 맞아야 하고, 표 문서에 없는 속성이거나
+     * 타입이 맞지 않으면 아무것도 바꾸지 않고 400 `BAD_REQUEST`(`[values.c_priority]`)다. 없거나 지운 행이면 404다.
+     */
+    @Transactional
+    fun mergeCustomFields(salesLeadId: Long, values: Map<String, Any?>): AdminSalesLeadCustomFieldsResult {
+        val salesLead = salesLeadReader.readForUpdate(salesLeadId)
+        salesLeadManager.mergeCustomFields(salesLead, values, salesBoardTableReader.read()) { field, reason ->
+            throw InvalidRequestFieldException(field, reason)
+        }
+        return AdminSalesLeadCustomFieldsResult(salesLeadId, salesLead.customFieldValues())
     }
 
     @Transactional
