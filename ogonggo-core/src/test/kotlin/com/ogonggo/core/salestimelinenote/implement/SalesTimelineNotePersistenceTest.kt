@@ -95,6 +95,49 @@ internal class SalesTimelineNotePersistenceTest @Autowired constructor(
         assertEquals(setOf(MEETING), salesTimelineNoteReader.read(LEAD_ID, checkNotNull(note.id)).channelOptionIds)
     }
 
+    @Test
+    fun `메모에 붙은 딜과 그때 딜 이름을 저장하고, 딜을 바꾸거나 떼면 그대로 남는다`() {
+        // given
+        val change = salesTimelineNoteAppender.append(
+            SalesTimelineNoteAppendDto(
+                targetId = LEAD_ID,
+                noteType = SalesTimelineNoteType.DEAL_CHANGE,
+                noteDate = LocalDate.of(2026, 12, 9),
+                channelOptionIds = emptySet(),
+                content = "딜 '취업 특강' 만듦",
+                authorUserId = 7L,
+                salesDealId = 5L,
+                salesDealName = "취업 특강",
+            ),
+        )
+        val scheduled = salesTimelineNoteAppender.append(
+            SalesTimelineNoteAppendDto(
+                targetId = LEAD_ID,
+                noteType = SalesTimelineNoteType.SCHEDULED,
+                noteDate = LocalDate.of(2026, 12, 10),
+                channelOptionIds = emptySet(),
+                content = "제안서",
+                authorUserId = 7L,
+                salesDealId = 5L,
+                salesDealName = "취업 특강",
+            ),
+        )
+        entityManager.flush()
+        entityManager.clear()
+
+        // when
+        salesTimelineNoteManager.changeSalesDeal(salesTimelineNoteReader.read(LEAD_ID, checkNotNull(scheduled.id)), null, null)
+        entityManager.flush()
+        entityManager.clear()
+
+        // then
+        val savedChange = salesTimelineNoteReader.read(LEAD_ID, checkNotNull(change.id))
+        val savedScheduled = salesTimelineNoteReader.read(LEAD_ID, checkNotNull(scheduled.id))
+        assertEquals(SalesTimelineNoteType.DEAL_CHANGE, savedChange.noteType)
+        assertEquals(5L to "취업 특강", savedChange.salesDealId to savedChange.salesDealName)
+        assertEquals(null to null, savedScheduled.salesDealId to savedScheduled.salesDealName)
+    }
+
     private companion object {
         const val LEAD_ID = 1L
         const val PHONE = 11L

@@ -28,6 +28,9 @@ import org.hibernate.annotations.BatchSize
  *
  * 상태변경 메모는 단계를 바꿀 때 서버가 만들며, 이전·이후 단계는 그때 단계 옵션의 이름 글자로 남긴다.
  * 옵션 이름을 바꿔도 옛 메모는 그대로다.
+ *
+ * 메모에 그 리드의 딜 하나를 [salesDealId]로 붙일 수 있다(2026-12-09, LC-3721). 붙일 때 딜 이름을 [salesDealName]에 함께 남겨
+ * 딜을 지운 뒤에도 어떤 딜이었는지 보인다. 딜 변경 메모는 딜을 만들고 고치고 지울 때 서버가 만들며 늘 그 딜이 붙는다.
  */
 @Entity
 @Table(
@@ -56,6 +59,9 @@ class SalesTimelineNote internal constructor(
 
     @Column(name = "author_user_id")
     val authorUserId: Long?, /* 작성한 관리자(users.id). 컨택 기록에서 옮긴 메모는 없다 */
+
+    salesDealId: Long? = null,
+    salesDealName: String? = null,
 ) : BaseTimeEntity() {
 
     @Id
@@ -83,6 +89,14 @@ class SalesTimelineNote internal constructor(
     var content: String? = content /* 내용. 상태변경 메모는 없을 수 있다 */
         protected set
 
+    @Column(name = "sales_deal_id")
+    var salesDealId: Long? = salesDealId /* 붙은 딜(sales_deal.id). 딜을 지워도 남는다 */
+        protected set
+
+    @Column(name = "sales_deal_name", length = MAX_SALES_DEAL_NAME_LENGTH)
+    var salesDealName: String? = salesDealName /* 붙일 때(딜 변경은 남길 때)의 딜 이름 */
+        protected set
+
     @Column(name = "deleted_at")
     var deletedAt: LocalDateTime? = null /* 삭제 일시 */
         protected set
@@ -93,11 +107,14 @@ class SalesTimelineNote internal constructor(
         val isStageChange = noteType == SalesTimelineNoteType.STAGE_CHANGE
         require(isStageChange == (fromStage != null && toStage != null)) { "상태변경 메모만 이전·이후 단계를 가집니다." }
         requireContent(noteType, content)
+        requireSalesDeal(salesDealId, salesDealName)
+        require(noteType != SalesTimelineNoteType.DEAL_CHANGE || salesDealId != null) { "딜 변경 메모는 딜이 붙어야 합니다." }
     }
 
-    /** 날짜·채널·내용을 통째로 바꾼다. 구분은 바꾸지 않는다. */
+    /** 날짜·채널·내용을 통째로 바꾼다. 구분은 바꾸지 않는다. 딜 변경 메모는 고칠 수 없다. */
     fun replace(noteDate: LocalDate, channelOptionIds: Set<Long>, content: String?) {
         check(deletedAt == null) { "삭제된 타임라인 메모는 수정할 수 없습니다." }
+        checkNotDealChange()
         requireChannelOptionIds(channelOptionIds)
         requireContent(noteType, content)
         this.noteDate = noteDate
@@ -105,21 +122,46 @@ class SalesTimelineNote internal constructor(
         this.content = content
     }
 
-    /** 삭제는 반복해도 최초 삭제 일시를 유지한다. 상태변경 메모를 지워도 대상의 단계는 그대로다. */
+    /** 붙은 딜을 바꾼다. 둘 다 null이면 뗀다. 딜 변경 메모는 바꿀 수 없다. */
+    fun changeSalesDeal(salesDealId: Long?, salesDealName: String?) {
+        check(deletedAt == null) { "삭제된 타임라인 메모는 수정할 수 없습니다." }
+        checkNotDealChange()
+        requireSalesDeal(salesDealId, salesDealName)
+        this.salesDealId = salesDealId
+        this.salesDealName = salesDealName
+    }
+
+    /** 삭제는 반복해도 최초 삭제 일시를 유지한다. 상태변경 메모를 지워도 대상의 단계는 그대로다. 딜 변경 메모는 지울 수 없다. */
     fun delete(now: LocalDateTime) {
+        checkNotDealChange()
         if (deletedAt == null) {
             deletedAt = now
         }
     }
 
+    private fun checkNotDealChange() {
+        check(noteType != SalesTimelineNoteType.DEAL_CHANGE) { "딜 변경 메모는 고치거나 지울 수 없습니다." }
+    }
+
     companion object {
-        /** 기록·예정은 내용이 있어야 한다. 상태변경은 단계가 곧 내용이라 비워도 된다. */
+        /** 딜 이름의 상한(sales_deal.name)과 같다. */
+        const val MAX_SALES_DEAL_NAME_LENGTH = 200
+
+        /** 기록·예정·딜 변경은 내용이 있어야 한다. 상태변경은 단계가 곧 내용이라 비워도 된다. */
         fun isContentRequired(noteType: SalesTimelineNoteType): Boolean = noteType != SalesTimelineNoteType.STAGE_CHANGE
     }
 }
 
 private fun requireChannelOptionIds(channelOptionIds: Set<Long>) {
     require(channelOptionIds.all { it > 0 }) { "메모 채널 옵션 식별자는 양수여야 합니다." }
+}
+
+private fun requireSalesDeal(salesDealId: Long?, salesDealName: String?) {
+    require((salesDealId == null) == (salesDealName == null)) { "붙은 딜과 딜 이름은 함께 있거나 함께 없어야 합니다." }
+    require(salesDealId == null || salesDealId > 0) { "딜 식별자는 양수여야 합니다." }
+    require(salesDealName == null || salesDealName.length <= SalesTimelineNote.MAX_SALES_DEAL_NAME_LENGTH) {
+        "딜 이름은 ${SalesTimelineNote.MAX_SALES_DEAL_NAME_LENGTH}자 이하여야 합니다."
+    }
 }
 
 private fun requireContent(noteType: SalesTimelineNoteType, content: String?) {

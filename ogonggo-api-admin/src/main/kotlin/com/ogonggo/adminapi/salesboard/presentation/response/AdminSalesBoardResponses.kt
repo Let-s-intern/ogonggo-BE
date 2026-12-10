@@ -130,9 +130,14 @@ data class AdminSalesBoardNoteResponse(
     val type: SalesTimelineNoteType,
     val date: LocalDate,
     val content: String?,
+    @Schema(description = "붙은 딜(sales_deal.id). 없으면 null입니다.")
+    val salesDealId: Long?,
+    @Schema(description = "붙일 때(딜 변경 메모는 남길 때)의 딜 이름. 딜이 없으면 null입니다.")
+    val salesDealName: String?,
 ) {
     companion object {
-        fun from(result: AdminSalesBoardNoteResult) = AdminSalesBoardNoteResponse(result.id, result.type, result.date, result.content)
+        fun from(result: AdminSalesBoardNoteResult) =
+            AdminSalesBoardNoteResponse(result.id, result.type, result.date, result.content, result.salesDealId, result.salesDealName)
     }
 }
 
@@ -142,10 +147,20 @@ data class AdminSalesBoardScheduledNoteResponse(
     val content: String?,
     @Schema(description = "날짜가 오늘보다 앞이면 true(기한 지남)")
     val overdue: Boolean,
+    @Schema(description = "붙은 딜(sales_deal.id). 없으면 null입니다.")
+    val salesDealId: Long?,
+    @Schema(description = "붙일 때(딜 변경 메모는 남길 때)의 딜 이름. 딜이 없으면 null입니다.")
+    val salesDealName: String?,
 ) {
     companion object {
-        fun from(result: AdminSalesBoardScheduledNoteResult) =
-            AdminSalesBoardScheduledNoteResponse(result.id, result.date, result.content, result.overdue)
+        fun from(result: AdminSalesBoardScheduledNoteResult) = AdminSalesBoardScheduledNoteResponse(
+            result.id,
+            result.date,
+            result.content,
+            result.overdue,
+            result.salesDealId,
+            result.salesDealName,
+        )
     }
 }
 
@@ -228,6 +243,10 @@ data class AdminSalesBoardCalendarNoteResponse(
     @Schema(description = "날짜가 오늘보다 앞인 예정 메모면 true(기한 지남)")
     val overdue: Boolean,
     val card: AdminSalesBoardCardRefResponse,
+    @Schema(description = "붙은 딜(sales_deal.id). 없으면 null입니다.")
+    val salesDealId: Long?,
+    @Schema(description = "붙일 때(딜 변경 메모는 남길 때)의 딜 이름. 딜이 없으면 null입니다.")
+    val salesDealName: String?,
 ) {
     companion object {
         fun from(result: AdminSalesBoardCalendarNoteResult) = AdminSalesBoardCalendarNoteResponse(
@@ -239,6 +258,8 @@ data class AdminSalesBoardCalendarNoteResponse(
             toStage = result.toStage,
             overdue = result.overdue,
             card = AdminSalesBoardCardRefResponse.from(result.card),
+            salesDealId = result.salesDealId,
+            salesDealName = result.salesDealName,
         )
     }
 }

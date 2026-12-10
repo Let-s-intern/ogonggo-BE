@@ -58,6 +58,13 @@ class AdminApiExceptionHandler {
         return badRequest(validationMessage(listOf(exception.fieldName to exception.reason)))
     }
 
+    /** 여러 행의 문제를 보낸 순서대로 한 줄씩 알린다. 화면이 줄마다 나눠 보여 준다. */
+    @ExceptionHandler(InvalidRequestFieldsException::class)
+    fun handleInvalidRequestFields(exception: InvalidRequestFieldsException): ResponseEntity<ErrorResponse> {
+        log.error("handle: InvalidRequestFieldsException", exception)
+        return badRequest(exception.errors.joinToString("\n") { (field, reason) -> "[$field] $reason" })
+    }
+
     @ExceptionHandler(ConstraintViolationException::class)
     fun handleConstraintViolation(exception: ConstraintViolationException): ResponseEntity<ErrorResponse> {
         log.error("handle: ConstraintViolationException", exception)
@@ -137,3 +144,15 @@ class InvalidRequestFieldException(
     val fieldName: String,
     val reason: String,
 ) : RuntimeException(reason)
+
+/**
+ * 한 요청에 담긴 여러 행의 필드 규칙 위반을 한꺼번에 알린다. Bean Validation과 같은 `[필드명] 검증 메시지` 400이지만 정렬하지 않고
+ * 받은 순서대로 줄바꿈(`\n`)으로 잇는다. 딜 CSV 가져오기처럼 한 행이라도 틀리면 전부 거절하고 모든 문제를 알려야 할 때 쓴다.
+ */
+class InvalidRequestFieldsException(
+    val errors: List<Pair<String, String>>,
+) : RuntimeException(errors.joinToString("\n") { (field, reason) -> "[$field] $reason" }) {
+    init {
+        require(errors.isNotEmpty()) { "알릴 필드 오류가 없습니다." }
+    }
+}

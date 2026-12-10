@@ -132,6 +132,17 @@ class AdminOpenApiContractTest @Autowired constructor(
             "/paths/~1api~1v1~1admin~1sales-options~1{salesOptionId}/patch",
             "/paths/~1api~1v1~1admin~1sales-options~1{salesOptionId}/delete",
             "/paths/~1api~1v1~1admin~1sales-options~1order/put",
+            "/paths/~1api~1v1~1admin~1sales-deals/get",
+            "/paths/~1api~1v1~1admin~1sales-deals/post",
+            "/paths/~1api~1v1~1admin~1sales-deals~1{salesDealId}/patch",
+            "/paths/~1api~1v1~1admin~1sales-deals~1{salesDealId}/delete",
+            "/paths/~1api~1v1~1admin~1sales-deals~1deletions/post",
+            "/paths/~1api~1v1~1admin~1sales-deals~1{salesDealId}~1custom-fields/patch",
+            "/paths/~1api~1v1~1admin~1sales-deals~1options/get",
+            "/paths/~1api~1v1~1admin~1sales-deals~1options/put",
+            "/paths/~1api~1v1~1admin~1sales-deals~1table/get",
+            "/paths/~1api~1v1~1admin~1sales-deals~1table/put",
+            "/paths/~1api~1v1~1admin~1sales-deals~1imports/post",
             "/paths/~1api~1v1~1admin~1ec2-instances/get",
             "/paths/~1api~1v1~1admin~1ec2-instances~1{instance}~1start/post",
             "/paths/~1api~1v1~1admin~1ec2-instances~1{instance}~1stop/post",
@@ -251,6 +262,97 @@ class AdminOpenApiContractTest @Autowired constructor(
             document.at("/components/schemas/AdminSalesLeadCustomFieldsResponse/properties").fieldNames().asSequence().toSet(),
         )
         assertEquals("object", document.at("/components/schemas/AdminSalesLeadDetailResponse/properties/customFields/type").asText())
+    }
+
+    @Test
+    fun `세일즈 딜 API는 작업 이름과 딜·결제·리드 요약 항목, 보낸 칸만 받는 고치기 본문과 오류를 명세한다`() {
+        val document = openApiDocument()
+
+        mapOf(
+            "/paths/~1api~1v1~1admin~1sales-deals/get" to "listSalesDeals",
+            "/paths/~1api~1v1~1admin~1sales-deals/post" to "createSalesDeal",
+            "/paths/~1api~1v1~1admin~1sales-deals~1{salesDealId}/patch" to "updateSalesDeal",
+            "/paths/~1api~1v1~1admin~1sales-deals~1{salesDealId}/delete" to "deleteSalesDeal",
+            "/paths/~1api~1v1~1admin~1sales-deals~1deletions/post" to "deleteSalesDeals",
+            "/paths/~1api~1v1~1admin~1sales-deals~1{salesDealId}~1custom-fields/patch" to "updateSalesDealCustomFields",
+            "/paths/~1api~1v1~1admin~1sales-deals~1options/get" to "getSalesDealOptions",
+            "/paths/~1api~1v1~1admin~1sales-deals~1options/put" to "replaceSalesDealOptions",
+            "/paths/~1api~1v1~1admin~1sales-deals~1table/get" to "getSalesDealTable",
+            "/paths/~1api~1v1~1admin~1sales-deals~1table/put" to "replaceSalesDealTable",
+            "/paths/~1api~1v1~1admin~1sales-deals~1imports/post" to "importSalesDeals",
+        ).forEach { (pointer, operationId) ->
+            assertEquals(operationId, document.at("$pointer/operationId").asText(), pointer)
+        }
+        assertEquals(
+            setOf(
+                "id", "salesLeadId", "salesLead", "name", "stageId", "periodStartDate", "periodEndDate", "manager", "memo",
+                "legacyId", "payment", "customFields", "createdAt",
+            ),
+            document.at("/components/schemas/AdminSalesDealResponse/properties").fieldNames().asSequence().toSet(),
+        )
+        assertEquals(
+            setOf("amount", "paid", "paidDate"),
+            document.at("/components/schemas/AdminSalesDealPaymentResponse/properties").fieldNames().asSequence().toSet(),
+        )
+        assertEquals(
+            setOf("id", "kind", "companyName", "name", "title", "email", "stage", "category", "manager", "customFields"),
+            document.at("/components/schemas/AdminSalesDealLeadResponse/properties").fieldNames().asSequence().toSet(),
+        )
+        assertEquals(
+            setOf(
+                "salesLeadId", "name", "stageId", "periodStartDate", "periodEndDate", "managerUserId", "memo", "legacyId", "payment",
+            ),
+            document.at("/components/schemas/UpdateAdminSalesDealRequest/properties").fieldNames().asSequence().toSet(),
+        )
+        assertTrue(document.at("/paths/~1api~1v1~1admin~1sales-deals/post/responses/201/content/application~1json/schema").isObject)
+        assertTrue(
+            document.at("/paths/~1api~1v1~1admin~1sales-deals/post/responses/404/description").asText().startsWith("SALES_LEAD_NOT_FOUND"),
+        )
+        assertTrue(
+            document.at("/paths/~1api~1v1~1admin~1sales-deals~1{salesDealId}/patch/responses/404/description").asText()
+                .startsWith("SALES_DEAL_NOT_FOUND"),
+        )
+        assertEquals(500, document.at("/components/schemas/AdminSalesDealBulkDeleteRequest/properties/salesDealIds/maxItems").asInt())
+        assertEquals(
+            setOf("id", "name", "excludeFromUnpaid"),
+            document.at("/components/schemas/AdminSalesDealStageResponse/properties").fieldNames().asSequence().toSet(),
+        )
+        assertTrue(
+            document.at("/paths/~1api~1v1~1admin~1sales-deals~1options/put/responses/400/description").asText()
+                .contains("SALES_DEAL_STAGE_IN_USE"),
+        )
+        assertEquals(2000, document.at("/components/schemas/AdminSalesDealImportRequest/properties/rows/maxItems").asInt())
+        assertEquals(
+            setOf("createdCount", "skippedCount", "skippedLegacyIds"),
+            document.at("/components/schemas/AdminSalesDealImportResponse/properties").fieldNames().asSequence().toSet(),
+        )
+        assertEquals(
+            "#/components/schemas/AdminSalesBoardTableRequest",
+            document.at("/paths/~1api~1v1~1admin~1sales-deals~1table/put/requestBody/content/application~1json/schema/\$ref").asText(),
+        )
+    }
+
+    @Test
+    fun `타임라인 메모와 보드 카드·캘린더 메모는 붙은 딜과 딜 이름을 명세한다`() {
+        val document = openApiDocument()
+
+        listOf(
+            "AdminSalesTimelineNoteResponse",
+            "AdminSalesBoardNoteResponse",
+            "AdminSalesBoardScheduledNoteResponse",
+            "AdminSalesBoardCalendarNoteResponse",
+        ).forEach { schema ->
+            val properties = document.at("/components/schemas/$schema/properties")
+            assertTrue(properties.has("salesDealId") && properties.has("salesDealName"), schema)
+        }
+        assertTrue(document.at("/components/schemas/AdminSalesTimelineNoteRequest/properties/salesDealId").isObject)
+        assertTrue(
+            document.at("/components/schemas/AdminSalesTimelineNoteResponse/properties/type/enum").map { it.asText() }.contains("DEAL_CHANGE"),
+        )
+        assertTrue(
+            document.at("/paths/~1api~1v1~1admin~1sales-leads~1{salesLeadId}~1timeline-notes~1{noteId}/delete/responses/400/description")
+                .asText().startsWith("BAD_REQUEST"),
+        )
     }
 
     @Test
