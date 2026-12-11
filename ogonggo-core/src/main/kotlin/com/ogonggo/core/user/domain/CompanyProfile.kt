@@ -9,6 +9,7 @@ import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
 import jakarta.persistence.Table
+import java.time.LocalDateTime
 
 @Entity
 @Table(name = "company_profiles")
@@ -32,6 +33,8 @@ internal class CompanyProfile(
     managerTitle: String? = null,
     managerDuty: CompanyManagerDuty? = null,
     recommender: String? = null,
+    marketingAgreed: Boolean? = null,
+    marketingAgreedAt: LocalDateTime? = null,
 ) : BaseTimeEntity() {
 
     init {
@@ -44,6 +47,7 @@ internal class CompanyProfile(
         requireNotBlankIfPresent(homepageUrl, "홈페이지")
         requireNotBlankIfPresent(managerTitle, "담당자 직책")
         requireNotBlankIfPresent(recommender, "추천인")
+        validateMarketingConsent(marketingAgreed, marketingAgreedAt)
     }
 
     @Id
@@ -119,6 +123,16 @@ internal class CompanyProfile(
 
     @Column(name = "recommender", length = 100)
     var recommender: String? = recommender /* 추천인 */
+        protected set
+
+    // 마케팅 수신 동의는 가입할 때 받는다. 묻기 전에 가입한 회원은 null이라 동의하지 않은 회원(false)과 구분된다.
+
+    @Column(name = "marketing_agreed")
+    var marketingAgreed: Boolean? = marketingAgreed /* 마케팅 수신 동의 여부 */
+        protected set
+
+    @Column(name = "marketing_agreed_at")
+    var marketingAgreedAt: LocalDateTime? = marketingAgreedAt /* 마케팅 수신 동의 일시. 동의했을 때만 있다 */
         protected set
 
     /**
@@ -207,6 +221,11 @@ private fun validateBusinessNumber(type: CompanyBusinessNumberType?, number: Str
         return
     }
     require(type.accepts(number)) { "${type.desc}의 형식이 아닙니다." }
+}
+
+/** 수신 동의 일시는 정보통신망법의 동의 일자 기록이라 동의했을 때만 둔다. */
+private fun validateMarketingConsent(agreed: Boolean?, agreedAt: LocalDateTime?) {
+    require((agreed == true) == (agreedAt != null)) { "마케팅 수신 동의 일시는 동의했을 때만 있어야 합니다." }
 }
 
 private fun requireNotBlankIfPresent(value: String?, label: String) {

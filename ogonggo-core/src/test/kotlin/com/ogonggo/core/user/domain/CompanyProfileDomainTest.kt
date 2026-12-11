@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
+import java.time.LocalDateTime
 
 class CompanyProfileDomainTest {
 
@@ -118,6 +119,47 @@ class CompanyProfileDomainTest {
             profile.updateBusinessDetails(CompanyBusinessNumberType.CORPORATE_REGISTRATION, "1234567890", null, null, null, null, null)
         }
     }
+
+    @Test
+    fun `마케팅 수신에 동의하면 동의 일시를 함께 둔다`() {
+        val agreedAt = LocalDateTime.of(2026, 12, 11, 10, 0)
+
+        val agreed = profileWithConsent(true, agreedAt)
+
+        assertEquals(true, agreed.marketingAgreed)
+        assertEquals(agreedAt, agreed.marketingAgreedAt)
+        assertThrows(IllegalArgumentException::class.java) { profileWithConsent(true, null) }
+    }
+
+    @Test
+    fun `마케팅 수신을 거부하면 동의 일시를 둘 수 없다`() {
+        val declined = profileWithConsent(false, null)
+
+        assertEquals(false, declined.marketingAgreed)
+        assertNull(declined.marketingAgreedAt)
+        assertThrows(IllegalArgumentException::class.java) {
+            profileWithConsent(false, LocalDateTime.of(2026, 12, 11, 10, 0))
+        }
+    }
+
+    @Test
+    fun `마케팅 수신 동의를 묻지 않은 가입은 여부와 일시를 모두 비워 둔다`() {
+        val notAsked = profileWithConsent(null, null)
+
+        assertNull(notAsked.marketingAgreed)
+        assertNull(notAsked.marketingAgreedAt)
+        assertThrows(IllegalArgumentException::class.java) {
+            profileWithConsent(null, LocalDateTime.of(2026, 12, 11, 10, 0))
+        }
+    }
+
+    private fun profileWithConsent(agreed: Boolean?, agreedAt: LocalDateTime?): CompanyProfile = CompanyProfile(
+        userId = 1L,
+        organizationName = "렛츠커리어",
+        managerName = "김담당",
+        marketingAgreed = agreed,
+        marketingAgreedAt = agreedAt,
+    )
 
     private fun profile(type: CompanyBusinessNumberType?, number: String?): CompanyProfile = CompanyProfile(
         userId = 1L,

@@ -31,6 +31,8 @@ class CompanyProfileAppender internal constructor(
                     managerTitle = command.managerTitle,
                     managerDuty = command.managerDuty,
                     recommender = command.recommender,
+                    marketingAgreed = command.marketingAgreed,
+                    marketingAgreedAt = command.marketingAgreedAt,
                 ),
             )
         } catch (exception: DataIntegrityViolationException) {

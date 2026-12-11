@@ -134,6 +134,25 @@ class CompanyAuthControllerTest @Autowired constructor(
     }
 
     @Test
+    fun `마케팅 수신 동의는 보낸 값을 가입 명령에 담고 보내지 않으면 비워 둔다`() {
+        listOf(
+            signUpBody(""""marketingAgreed":true""") to SIGN_UP_COMMAND.copy(marketingAgreed = true),
+            signUpBody(""""marketingAgreed":false""") to SIGN_UP_COMMAND.copy(marketingAgreed = false),
+            SIGN_UP_BODY to SIGN_UP_COMMAND,
+        ).forEach { (body, command) ->
+            Mockito.`when`(companyAuthService.signUp(command)).thenReturn(TOKENS)
+
+            mockMvc.perform(
+                post("/api/v1/auth/company/signup")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(body),
+            )
+                .andExpect(status().isCreated)
+                .andExpect(jsonPath("$.data.accessToken").value("og-access"))
+        }
+    }
+
+    @Test
     fun `해외 기업은 사업자 번호 없이 가입한다`() {
         val command = SIGN_UP_COMMAND.copy(businessNumberType = CompanyBusinessNumberType.OVERSEAS)
         Mockito.`when`(companyAuthService.signUp(command)).thenReturn(TOKENS)

@@ -608,7 +608,9 @@ class AdminOpenApiContractTest @Autowired constructor(
         listOf("userId", "nickname", "role", "bookmarkedJobs", "bookmarkedBootcamps", "authoredSideStudies").forEach { field ->
             assertTrue(generalDetail.has(field), field)
         }
-        listOf("userId", "organizationName", "businessNumber", "recommender", "jobs").forEach { field ->
+        listOf(
+            "userId", "organizationName", "businessNumber", "recommender", "marketingAgreed", "marketingAgreedAt", "jobs",
+        ).forEach { field ->
             assertTrue(companyDetail.has(field), field)
         }
         assertFalse(generalDetail.has("member"))

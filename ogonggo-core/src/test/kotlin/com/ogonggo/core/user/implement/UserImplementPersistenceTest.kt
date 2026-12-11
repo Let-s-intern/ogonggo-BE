@@ -408,6 +408,53 @@ internal class UserImplementPersistenceTest @Autowired constructor(
     }
 
     @Test
+    fun `가입할 때 받은 마케팅 수신 동의와 동의 일시를 저장하고 묻지 않은 가입은 비워 둔다`() {
+        // given
+        val agreed = userAppender.appendCompany(
+            CompanyAccountAppendDto(email = "agreed@example.com", encodedPassword = "encoded-password", joinedAt = NOW),
+        )
+        val declined = userAppender.appendCompany(
+            CompanyAccountAppendDto(email = "declined@example.com", encodedPassword = "encoded-password", joinedAt = NOW),
+        )
+        val notAsked = userAppender.appendCompany(
+            CompanyAccountAppendDto(email = "legacy@example.com", encodedPassword = "encoded-password", joinedAt = NOW),
+        )
+
+        // when
+        companyProfileAppender.append(
+            CompanyProfileAppendDto(
+                userId = agreed.userId,
+                organizationName = "렛츠커리어",
+                managerName = "김담당",
+                marketingAgreed = true,
+                marketingAgreedAt = NOW,
+            ),
+        )
+        companyProfileAppender.append(
+            CompanyProfileAppendDto(
+                userId = declined.userId,
+                organizationName = "렛츠커리어",
+                managerName = "김담당",
+                marketingAgreed = false,
+            ),
+        )
+        companyProfileAppender.append(
+            CompanyProfileAppendDto(userId = notAsked.userId, organizationName = "렛츠커리어", managerName = "김담당"),
+        )
+
+        // then
+        val agreedProfile = companyProfileReader.read(agreed.userId)
+        assertEquals(true, agreedProfile?.marketingAgreed)
+        assertEquals(NOW, agreedProfile?.marketingAgreedAt)
+        val declinedProfile = companyProfileReader.read(declined.userId)
+        assertEquals(false, declinedProfile?.marketingAgreed)
+        assertNull(declinedProfile?.marketingAgreedAt)
+        val notAskedProfile = companyProfileReader.read(notAsked.userId)
+        assertNull(notAskedProfile?.marketingAgreed)
+        assertNull(notAskedProfile?.marketingAgreedAt)
+    }
+
+    @Test
     fun `같은 이메일로 두 번 가입하면 충돌로 처리한다`() {
         val command = CompanyAccountAppendDto(
             email = "company@example.com",

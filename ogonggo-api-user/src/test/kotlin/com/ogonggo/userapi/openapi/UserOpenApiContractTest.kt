@@ -960,9 +960,11 @@ class UserOpenApiContractTest @Autowired constructor(
         assertEquals(setOf("email", "password", "organizationName", "managerName"), companySignUpRequired)
         listOf(
             "businessNumberType", "businessNumber", "companyType", "employeeCountRange", "industry", "address",
-            "homepageUrl", "managerTitle", "managerDuty", "managerPhone", "recommender",
+            "homepageUrl", "managerTitle", "managerDuty", "managerPhone", "recommender", "marketingAgreed",
         ).forEach { field -> assertTrue(companySignUpRequest.at("/properties/$field").isObject, field) }
         assertEquals(13, companySignUpRequest.at("/properties/businessNumber/maxLength").asInt())
+        // 마케팅 수신 동의는 선택 항목이라 보내지 않아도 가입한다.
+        assertEquals("boolean", companySignUpRequest.at("/properties/marketingAgreed/type").asText())
 
         val companySignIn = document.at("/paths/~1api~1v1~1auth~1company~1signin/post")
         assertFalse(companySignIn.has("security"))
