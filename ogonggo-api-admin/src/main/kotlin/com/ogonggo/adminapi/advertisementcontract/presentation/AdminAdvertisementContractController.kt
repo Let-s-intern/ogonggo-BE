@@ -8,9 +8,11 @@ import com.ogonggo.adminapi.advertisementcontract.presentation.request.AddAdminA
 import com.ogonggo.adminapi.advertisementcontract.presentation.request.ChangeAdminAdvertisementContractPaymentAmountRequest
 import com.ogonggo.adminapi.advertisementcontract.presentation.request.ChangeAdminAdvertisementContractProductEndDateRequest
 import com.ogonggo.adminapi.advertisementcontract.presentation.request.ChangeAdminAdvertisementContractStatusRequest
+import com.ogonggo.adminapi.advertisementcontract.presentation.request.CreateAdminAdvertisementContractRequest
 import com.ogonggo.adminapi.advertisementcontract.presentation.response.AdminAdvertisementContractDetailResponse
 import com.ogonggo.adminapi.advertisementcontract.presentation.response.AdminAdvertisementContractSummaryResponse
 import com.ogonggo.adminapi.advertisementcontract.presentation.response.CreateAdminAdvertisementContractProductResponse
+import com.ogonggo.adminapi.advertisementcontract.presentation.response.CreateAdminAdvertisementContractResponse
 import com.ogonggo.adminapi.error.InvalidRequestParameterException
 import com.ogonggo.adminapi.response.PageResponse
 import com.ogonggo.adminapi.response.SuccessResponse
@@ -21,6 +23,7 @@ import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.advertisementproduct.domain.AdvertisementProductCategory
 import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.http.ResponseEntity
+import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.validation.annotation.Validated
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -45,7 +48,7 @@ class AdminAdvertisementContractController(
     override fun getContracts(
         @RequestParam(name = "page", defaultValue = "1") page: Int,
         @RequestParam(name = "size", defaultValue = "20") size: Int,
-        @RequestParam(name = "source", required = false) source: AdvertisementContractSource?,
+        @RequestParam(name = "source", required = false) sources: List<AdvertisementContractSource>?,
         @RequestParam(name = "status", required = false) statuses: List<AdvertisementContractStatus>?,
         @RequestParam(name = "promotionTarget", required = false) promotionTarget: AdvertisementContractPromotionTarget?,
         @RequestParam(name = "category", required = false) category: AdvertisementProductCategory?,
@@ -61,7 +64,7 @@ class AdminAdvertisementContractController(
 
         val result = adminAdvertisementContractService.getContracts(
             condition = AdvertisementContractSearchCondition(
-                source = source,
+                sources = sources.orEmpty().toSet(),
                 statuses = statuses.orEmpty().toSet(),
                 promotionTarget = promotionTarget,
                 category = category,
@@ -82,6 +85,15 @@ class AdminAdvertisementContractController(
             ),
         )
     }
+
+    @PostMapping
+    override fun createContract(
+        @AuthenticationPrincipal adminUserId: Long,
+        @RequestBody request: CreateAdminAdvertisementContractRequest,
+    ): ResponseEntity<SuccessResponse<CreateAdminAdvertisementContractResponse>> =
+        SuccessResponse.created(
+            CreateAdminAdvertisementContractResponse(adminAdvertisementContractService.createContract(adminUserId, request.toCommand())),
+        )
 
     @GetMapping("/{contractId}")
     override fun getContract(

@@ -197,6 +197,11 @@ data class CreateAdminAdvertisementContractProductResponse(
     val id: Long,
 )
 
+data class CreateAdminAdvertisementContractResponse(
+    @field:Schema(description = "만든 광고 계약 식별자")
+    val id: Long,
+)
+
 data class AdminBusinessAccountIssueResponse(
     @field:Schema(description = "신청을 연결한 비즈니스 회원 식별자")
     val userId: Long,

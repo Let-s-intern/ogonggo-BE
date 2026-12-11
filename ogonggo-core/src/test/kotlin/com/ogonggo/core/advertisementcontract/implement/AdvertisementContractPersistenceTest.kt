@@ -10,6 +10,7 @@ import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPurpos
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractReportSettings
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
+import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractAdminAppendDto
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractCompanyPostingAppendDto
 import com.ogonggo.core.advertisementcontract.persistence.AdvertisementContractJpaRepository
 import com.ogonggo.core.advertisementproduct.domain.AdvertisementProductCategory
@@ -226,6 +227,43 @@ internal class AdvertisementContractPersistenceTest @Autowired constructor(
     }
 
     @Test
+    fun `어드민 계약은 승인 상태로 저장하고 선택 칸과 결제 금액을 다시 읽으며 신청 폼 값은 비워 둔다`() {
+        // given
+        val contractId = appender.appendForAdmin(adminAppendDto(userId = 7L, paymentAmount = 3_000_000))
+        repository.flush()
+        entityManager.clear()
+
+        // when
+        val found = reader.read(contractId)
+
+        // then
+        assertEquals(AdvertisementContractSource.ADMIN, found.source)
+        assertEquals(AdvertisementContractStatus.APPROVED, found.status)
+        assertEquals(7L, found.userId)
+        assertEquals("렛츠커리어", found.companyName)
+        assertEquals("12월 배너 광고", found.recruitmentTitle)
+        assertEquals("https://example.com/recruit", found.recruitmentUrl)
+        assertEquals("김담당", found.managerName)
+        assertEquals(3_000_000, found.paymentAmount)
+        assertEquals(null, found.targetId)
+        assertEquals(null, found.recruitmentDeadline)
+        assertEquals(null, found.purpose)
+        assertEquals(emptySet<AdvertisementProductCategory>(), found.categories)
+        assertEquals(null, found.formAnswers)
+    }
+
+    @Test
+    fun `어드민 계약은 공고를 가리키지 않아 같은 홍보 유형으로 여러 개 저장한다`() {
+        // when
+        val first = appender.appendForAdmin(adminAppendDto(userId = null, paymentAmount = null))
+        val second = appender.appendForAdmin(adminAppendDto(userId = null, paymentAmount = null))
+        repository.flush()
+
+        // then
+        assertNotEquals(first, second)
+    }
+
+    @Test
     fun `협의 금액은 0 이상으로 저장하고 null로 해제한다`() {
         // given
         val contractId = appendForm(setOf(AdvertisementProductCategory.BANNER))
@@ -300,6 +338,7 @@ internal class AdvertisementContractPersistenceTest @Autowired constructor(
         val banner = appendForm(setOf(AdvertisementProductCategory.BANNER), companyName = "렛츠커리어")
         val kakao = appendForm(setOf(AdvertisementProductCategory.KAKAO_1, AdvertisementProductCategory.BANNER), companyName = "코드스테이션")
         val posting = appendContract(jobAppender.append(companyJob()))
+        val admin = appender.appendForAdmin(adminAppendDto(userId = null, paymentAmount = null))
         manager.changeStatus(reader.readForUpdate(kakao), AdvertisementContractStatus.NEGOTIATING)
         repository.flush()
         entityManager.clear()
@@ -308,8 +347,12 @@ internal class AdvertisementContractPersistenceTest @Autowired constructor(
             reader.readPage(condition, page = 0, size = 10).advertisementContracts.map { it.id }
 
         // when & then
-        assertEquals(listOf(posting, kakao, banner), ids(AdvertisementContractSearchCondition()))
-        assertEquals(listOf(kakao, banner), ids(AdvertisementContractSearchCondition(source = AdvertisementContractSource.APPLICATION_FORM)))
+        assertEquals(listOf(admin, posting, kakao, banner), ids(AdvertisementContractSearchCondition()))
+        assertEquals(listOf(kakao, banner), ids(AdvertisementContractSearchCondition(sources = setOf(AdvertisementContractSource.APPLICATION_FORM))))
+        assertEquals(
+            listOf(admin, kakao, banner),
+            ids(AdvertisementContractSearchCondition(sources = setOf(AdvertisementContractSource.APPLICATION_FORM, AdvertisementContractSource.ADMIN))),
+        )
         assertEquals(listOf(kakao), ids(AdvertisementContractSearchCondition(statuses = setOf(AdvertisementContractStatus.NEGOTIATING))))
         assertEquals(listOf(kakao), ids(AdvertisementContractSearchCondition(category = AdvertisementProductCategory.KAKAO_1)))
         assertEquals(listOf(kakao, banner), ids(AdvertisementContractSearchCondition(category = AdvertisementProductCategory.BANNER)))
@@ -355,7 +398,7 @@ internal class AdvertisementContractPersistenceTest @Autowired constructor(
         repository.flush()
         entityManager.clear()
         val condition = AdvertisementContractSearchCondition(
-            source = AdvertisementContractSource.APPLICATION_FORM,
+            sources = setOf(AdvertisementContractSource.APPLICATION_FORM),
             category = AdvertisementProductCategory.BANNER,
         )
 
@@ -389,7 +432,7 @@ internal class AdvertisementContractPersistenceTest @Autowired constructor(
         // when
         val result = reader.readPage(
             condition = AdvertisementContractSearchCondition(
-                source = AdvertisementContractSource.APPLICATION_FORM,
+                sources = setOf(AdvertisementContractSource.APPLICATION_FORM),
                 statuses = setOf(AdvertisementContractStatus.REQUESTED, AdvertisementContractStatus.NEGOTIATING),
                 category = AdvertisementProductCategory.BANNER,
                 companyName = "  letscareer  ",
@@ -415,7 +458,7 @@ internal class AdvertisementContractPersistenceTest @Autowired constructor(
         repository.flush()
         entityManager.clear()
         val condition = AdvertisementContractSearchCondition(
-            source = AdvertisementContractSource.APPLICATION_FORM,
+            sources = setOf(AdvertisementContractSource.APPLICATION_FORM),
             userId = OWNER_ID,
         )
 
@@ -720,6 +763,18 @@ internal class AdvertisementContractPersistenceTest @Autowired constructor(
         businessNumber = null,
         invoiceMethod = AdvertisementContractInvoiceMethod.TAX_INVOICE,
         creativeMethod = AdvertisementContractCreativeMethod.REQUEST_PRODUCTION,
+    )
+
+    private fun adminAppendDto(userId: Long?, paymentAmount: Int?) = AdvertisementContractAdminAppendDto(
+        userId = userId,
+        promotionTarget = AdvertisementContractPromotionTarget.JOB,
+        companyName = "렛츠커리어",
+        recruitmentTitle = "12월 배너 광고",
+        recruitmentUrl = "https://example.com/recruit",
+        managerName = "김담당",
+        email = null,
+        phoneNumber = null,
+        paymentAmount = paymentAmount,
     )
 
     companion object {

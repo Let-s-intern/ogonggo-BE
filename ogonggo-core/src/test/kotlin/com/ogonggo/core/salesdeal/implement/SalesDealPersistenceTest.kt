@@ -1,10 +1,14 @@
 package com.ogonggo.core.salesdeal.implement
 
+import com.ogonggo.core.error.ConflictException
 import com.ogonggo.core.jpa.CoreJpaConfiguration
+import com.ogonggo.core.salesdeal.error.SalesDealErrorCode
 import com.ogonggo.core.salesdeal.implement.dto.SalesDealAppendDto
 import com.ogonggo.core.salesdeal.implement.dto.SalesDealFieldsDto
 import jakarta.persistence.EntityManager
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
@@ -100,6 +104,54 @@ internal class SalesDealPersistenceTest @Autowired constructor(
         assertEquals(setOf("deal-001"), legacyIds)
         assertEquals(deleted.id, salesDealReader.readForDelete(checkNotNull(deleted.id)).id)
         assertEquals(listOf(kept.id, deleted.id), salesDealReader.readAllForDelete(listOf(deleted.id!!, kept.id!!, 999L)).map { it.id })
+    }
+
+    @Test
+    fun `광고 계약을 연결해 저장하고 그 계약으로 딜을 찾으며 풀면 찾지 못한다`() {
+        // given
+        val deal = salesDealAppender.append(SalesDealAppendDto(fields(), emptyMap()))
+        salesDealManager.linkAdvertisementContract(deal, 12L)
+        flush()
+
+        // when
+        val linked = salesDealReader.readLinkedTo(12L)
+
+        // then
+        assertEquals(deal.id, linked?.id)
+        assertEquals(12L, salesDealReader.read(checkNotNull(deal.id)).advertisementContractId)
+
+        // when
+        salesDealManager.unlinkAdvertisementContract(salesDealReader.read(checkNotNull(deal.id)))
+        flush()
+
+        // then
+        assertNull(salesDealReader.readLinkedTo(12L))
+    }
+
+    @Test
+    fun `지우지 않은 다른 딜에 붙은 계약은 연결하지 못하고, 지운 딜에 붙었던 계약은 연결한다`() {
+        // given
+        val owner = salesDealAppender.append(SalesDealAppendDto(fields(), emptyMap()))
+        val other = salesDealAppender.append(SalesDealAppendDto(fields(), emptyMap()))
+        salesDealManager.linkAdvertisementContract(owner, 12L)
+        flush()
+
+        // when
+        val exception = assertThrows(ConflictException::class.java) {
+            salesDealManager.linkAdvertisementContract(salesDealReader.read(checkNotNull(other.id)), 12L)
+        }
+
+        // then
+        assertEquals(SalesDealErrorCode.ADVERTISEMENT_CONTRACT_LINKED_TO_OTHER_DEAL, exception.errorCode)
+
+        // when
+        salesDealManager.delete(salesDealReader.read(checkNotNull(owner.id)), LocalDateTime.of(2026, 12, 11, 10, 0))
+        flush()
+        salesDealManager.linkAdvertisementContract(salesDealReader.read(checkNotNull(other.id)), 12L)
+        flush()
+
+        // then
+        assertEquals(other.id, salesDealReader.readLinkedTo(12L)?.id)
     }
 
     private fun fields(salesLeadId: Long = 1, legacyId: String? = null) = SalesDealFieldsDto(

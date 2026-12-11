@@ -3,6 +3,8 @@ package com.ogonggo.adminapi.salesdeal.business
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadManagerResult
 import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionNames
 import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionRefResult
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContract
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.salesdeal.domain.SalesDeal
 import com.ogonggo.core.saleslead.domain.SalesLead
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
@@ -29,6 +31,7 @@ data class AdminSalesDealResult(
     val legacyId: String?,
     val payment: AdminSalesDealPaymentResult,
     val customFields: Map<String, Any>,
+    val advertisementContract: AdminSalesDealContractResult?,
     val createdAt: LocalDateTime,
 ) {
     companion object {
@@ -37,6 +40,7 @@ data class AdminSalesDealResult(
             salesLead: SalesLead,
             managerNames: Map<Long, String?>,
             optionNames: AdminSalesOptionNames,
+            contracts: Map<Long, AdvertisementContract>,
         ): AdminSalesDealResult = AdminSalesDealResult(
             id = deal.requiredId(),
             salesLeadId = deal.salesLeadId,
@@ -50,7 +54,25 @@ data class AdminSalesDealResult(
             legacyId = deal.legacyId,
             payment = AdminSalesDealPaymentResult(deal.paymentAmount, deal.paid, deal.paidDate),
             customFields = deal.customFields,
+            advertisementContract = deal.advertisementContractId?.let(contracts::get)?.let(AdminSalesDealContractResult::from),
             createdAt = deal.createdAt,
+        )
+    }
+}
+
+/** 딜에 연결한 광고 계약의 요약(2026-12-11, LC-3730). */
+data class AdminSalesDealContractResult(
+    val id: Long,
+    val companyName: String,
+    val recruitmentTitle: String,
+    val status: AdvertisementContractStatus,
+) {
+    companion object {
+        fun from(contract: AdvertisementContract) = AdminSalesDealContractResult(
+            id = checkNotNull(contract.id) { "광고 계약 식별자가 없습니다." },
+            companyName = contract.companyName,
+            recruitmentTitle = contract.recruitmentTitle,
+            status = contract.status,
         )
     }
 }

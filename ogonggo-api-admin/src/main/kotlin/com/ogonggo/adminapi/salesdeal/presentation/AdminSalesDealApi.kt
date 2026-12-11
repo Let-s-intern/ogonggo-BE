@@ -6,6 +6,7 @@ import com.ogonggo.adminapi.response.SuccessResponse
 import com.ogonggo.adminapi.salesboard.presentation.request.AdminSalesBoardTableRequest
 import com.ogonggo.adminapi.salesboard.presentation.response.AdminSalesBoardTableResponse
 import com.ogonggo.adminapi.salesdeal.presentation.request.AdminSalesDealBulkDeleteRequest
+import com.ogonggo.adminapi.salesdeal.presentation.request.AdminSalesDealContractLinkRequest
 import com.ogonggo.adminapi.salesdeal.presentation.request.AdminSalesDealCustomFieldsRequest
 import com.ogonggo.adminapi.salesdeal.presentation.request.AdminSalesDealImportRequest
 import com.ogonggo.adminapi.salesdeal.presentation.request.AdminSalesDealOptionsRequest
@@ -40,6 +41,10 @@ private const val FIELD_RULES_DESCRIPTION = """
     기간 종료일은 시작일보다 앞일 수 없습니다([periodEndDate]).
 """
 
+private const val CONTRACT_NOTE_DESCRIPTION = """
+    연결·해제는 바뀐 칸을 적은 딜 변경 메모(`광고 계약: 없음 → #12 회사명 · 공고명`)로 남깁니다. 작성자는 로그인한 관리자입니다.
+"""
+
 @Tag(name = "관리자 세일즈 딜")
 @SecurityRequirement(name = ADMIN_BEARER_AUTH_SCHEME)
 interface AdminSalesDealApi {
@@ -49,7 +54,7 @@ interface AdminSalesDealApi {
         summary = "딜 목록 조회",
         description = """
             지우지 않은 딜 전부를 등록 순으로 반환합니다. 쪽을 나누지 않고 거르기·정렬·매출 집계는 화면이 합니다.
-            지운 리드·고객사에 붙은 딜은 빠집니다. 딜마다 붙은 리드·고객사의 요약(salesLead)을 싣습니다.
+            지운 리드·고객사에 붙은 딜은 빠집니다. 딜마다 붙은 리드·고객사의 요약(salesLead)과 연결한 광고 계약의 요약(advertisementContract)을 싣습니다.
         """,
     )
     @ApiResponses(value = [ApiResponse(responseCode = "200", description = "조회 성공", useReturnTypeSchema = true)])
@@ -116,6 +121,67 @@ interface AdminSalesDealApi {
         @Positive salesDealId: Long,
         @Valid request: UpdateAdminSalesDealRequest,
     ): ResponseEntity<SuccessResponse<AdminSalesDealResponse>>
+
+    @Operation(
+        operationId = "replaceSalesDealAdvertisementContract",
+        summary = "딜에 광고 계약 연결",
+        description = """
+            딜에 기존 광고 계약을 연결하고 연결한 딜을 반환합니다. 딜 하나에 계약 하나이고, 계약 하나는 지우지 않은 딜 하나에만 붙습니다.
+            같은 계약을 다시 연결하면 바꾸지 않고 성공합니다. 다른 계약이 붙은 딜은 연결을 먼저 해제해야 합니다(409).
+            지운 딜에 붙었던 계약은 다시 연결할 수 있습니다.
+            $CONTRACT_NOTE_DESCRIPTION
+        """,
+    )
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "200", description = "연결 성공", useReturnTypeSchema = true),
+            ApiResponse(
+                responseCode = "400",
+                description = "BAD_REQUEST: advertisementContractId가 없거나 양수가 아닙니다.",
+                content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+            ),
+            ApiResponse(
+                responseCode = "404",
+                description = "$SALES_DEAL_NOT_FOUND_DESCRIPTION SALES_LEAD_NOT_FOUND: 딜이 붙은 리드·고객사를 지웠습니다. " +
+                    "ADVERTISEMENT_CONTRACT_NOT_FOUND: 광고 계약을 찾을 수 없습니다.",
+                content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+            ),
+            ApiResponse(
+                responseCode = "409",
+                description = "ADVERTISEMENT_CONTRACT_LINKED_TO_OTHER_DEAL: 다른 딜에 연결된 광고 계약입니다. " +
+                    "SALES_DEAL_ADVERTISEMENT_CONTRACT_ALREADY_LINKED: 이미 다른 광고 계약이 연결된 딜입니다.",
+                content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+            ),
+        ],
+    )
+    fun linkAdvertisementContract(
+        @Parameter(hidden = true) adminUserId: Long,
+        @Positive salesDealId: Long,
+        @Valid request: AdminSalesDealContractLinkRequest,
+    ): ResponseEntity<SuccessResponse<AdminSalesDealResponse>>
+
+    @Operation(
+        operationId = "deleteSalesDealAdvertisementContract",
+        summary = "딜의 광고 계약 연결 해제",
+        description = """
+            딜의 광고 계약 연결을 풉니다. 계약은 그대로 남고 다른 딜에 연결할 수 있습니다. 연결이 없어도 메모 없이 성공합니다.
+            $CONTRACT_NOTE_DESCRIPTION
+        """,
+    )
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "200", description = "해제 성공", useReturnTypeSchema = true),
+            ApiResponse(
+                responseCode = "404",
+                description = "$SALES_DEAL_NOT_FOUND_DESCRIPTION SALES_LEAD_NOT_FOUND: 딜이 붙은 리드·고객사를 지웠습니다.",
+                content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+            ),
+        ],
+    )
+    fun unlinkAdvertisementContract(
+        @Parameter(hidden = true) adminUserId: Long,
+        @Positive salesDealId: Long,
+    ): ResponseEntity<SuccessResponse<Unit>>
 
     @Operation(
         operationId = "deleteSalesDeal",

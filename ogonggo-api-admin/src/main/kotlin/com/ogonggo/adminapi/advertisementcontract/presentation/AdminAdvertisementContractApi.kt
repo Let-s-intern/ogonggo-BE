@@ -5,10 +5,12 @@ import com.ogonggo.adminapi.advertisementcontract.presentation.request.AddAdminA
 import com.ogonggo.adminapi.advertisementcontract.presentation.request.ChangeAdminAdvertisementContractPaymentAmountRequest
 import com.ogonggo.adminapi.advertisementcontract.presentation.request.ChangeAdminAdvertisementContractProductEndDateRequest
 import com.ogonggo.adminapi.advertisementcontract.presentation.request.ChangeAdminAdvertisementContractStatusRequest
+import com.ogonggo.adminapi.advertisementcontract.presentation.request.CreateAdminAdvertisementContractRequest
 import com.ogonggo.adminapi.advertisementcontract.presentation.response.AdminAdvertisementContractDetailResponse
 import com.ogonggo.adminapi.advertisementcontract.presentation.response.AdminAdvertisementContractSummaryResponse
 import com.ogonggo.adminapi.advertisementcontract.presentation.response.AdminBusinessAccountIssueResponse
 import com.ogonggo.adminapi.advertisementcontract.presentation.response.CreateAdminAdvertisementContractProductResponse
+import com.ogonggo.adminapi.advertisementcontract.presentation.response.CreateAdminAdvertisementContractResponse
 import com.ogonggo.adminapi.config.ADMIN_BEARER_AUTH_SCHEME
 import com.ogonggo.adminapi.response.ErrorResponse
 import com.ogonggo.adminapi.response.PageResponse
@@ -44,6 +46,10 @@ private const val EMAIL_ALREADY_EXISTS = "EMAIL_ALREADY_EXISTS: 같은 이메일
 private const val CONTRACT_TARGET_DUPLICATED = "ADVERTISEMENT_CONTRACT_TARGET_DUPLICATED: 이미 이 계약에 연결한 대상입니다."
 private const val CONTRACT_TARGET_FIXED = "ADVERTISEMENT_CONTRACT_TARGET_FIXED: 비즈니스 공고 계약의 공고는 대상에서 뺄 수 없습니다."
 private const val PRODUCT_NOT_FOUND = "ADVERTISEMENT_PRODUCT_NOT_FOUND: 광고 상품을 찾을 수 없습니다."
+private const val SALES_DEAL_NOT_FOUND = "SALES_DEAL_NOT_FOUND: 딜을 찾을 수 없습니다. 삭제한 딜도 같습니다."
+private const val SALES_LEAD_NOT_FOUND = "SALES_LEAD_NOT_FOUND: 딜이 붙은 리드·고객사를 지웠습니다."
+private const val SALES_DEAL_CONTRACT_ALREADY_LINKED =
+    "SALES_DEAL_ADVERTISEMENT_CONTRACT_ALREADY_LINKED: 이미 광고 계약이 연결된 딜입니다. 연결을 먼저 해제해야 합니다."
 
 @Tag(name = "관리자 광고 계약")
 @SecurityRequirement(name = ADMIN_BEARER_AUTH_SCHEME)
@@ -54,11 +60,12 @@ interface AdminAdvertisementContractApi {
         summary = "광고 계약 목록 조회",
         description = """
             광고 계약을 ID 내림차순으로 조회합니다. source, status, promotionTarget, category, companyName, createdFrom·createdTo 필터를 지원합니다.
-            서로 다른 필터는 AND로 결합하고, status를 여러 번 보내면 그중 하나에 해당하는 계약을 찾습니다.
+            서로 다른 필터는 AND로 결합하고, source·status를 여러 번 보내면 그중 하나에 해당하는 계약을 찾습니다.
+            source는 APPLICATION_FORM(광고 신청), COMPANY_POSTING(비즈니스 공고 등록), ADMIN(어드민 등록)이며 보내지 않으면 모든 경로입니다.
             companyName은 앞뒤 공백을 제거한 뒤 대소문자를 가리지 않는 부분 검색을 합니다.
             createdFrom과 createdTo는 생성일 기준이며 양 끝 날짜를 포함합니다. page는 1부터 시작하고 기본 1, size 기본 20·최대 100입니다.
-            COMPANY_POSTING 계약도 포함하며, categories는 신청 희망 카테고리입니다. 연결 상품은 상세 조회에서 확인합니다.
-            budgetAmount는 신청 폼에 적은 예정 예산(원)이며, 적지 않은 신청과 COMPANY_POSTING 계약은 null입니다.
+            categories는 신청 희망 카테고리입니다. 연결 상품은 상세 조회에서 확인합니다.
+            budgetAmount는 신청 폼에 적은 예정 예산(원)이며, 적지 않은 신청과 COMPANY_POSTING·ADMIN 계약은 null입니다.
         """,
     )
     @ApiResponses(
@@ -76,7 +83,8 @@ interface AdminAdvertisementContractApi {
     fun getContracts(
         @Min(1) page: Int,
         @Min(1) @Max(100) size: Int,
-        source: AdvertisementContractSource?,
+        @Parameter(description = "여러 번 전달하면 해당 경로 중 하나로 생긴 계약을 조회합니다.")
+        sources: List<AdvertisementContractSource>?,
         @Parameter(description = "여러 번 전달하면 해당 상태 중 하나인 계약을 조회합니다.")
         statuses: List<AdvertisementContractStatus>?,
         promotionTarget: AdvertisementContractPromotionTarget?,
@@ -88,9 +96,51 @@ interface AdminAdvertisementContractApi {
     ): ResponseEntity<SuccessResponse<PageResponse<AdminAdvertisementContractSummaryResponse>>>
 
     @Operation(
+        operationId = "createAdvertisementContract",
+        summary = "광고 계약 만들기",
+        description = """
+            세일즈가 협의를 마친 계약을 어드민 등록(ADMIN) 경로로 만듭니다. 처음 상태는 APPROVED이고 상태는 상태 변경 API로 바꿉니다.
+            companyName·recruitmentTitle만 필수입니다. promotionTarget을 보내지 않으면 JOB입니다. 선택 칸의 빈 글자는 없는 값으로 저장합니다.
+            products는 상품 추가(POST .../products)와 같은 규칙이며 20개까지입니다. 노출 설정은 만들지 않습니다.
+            salesDealId를 주면 만든 계약을 그 딜에 연결하고 그 딜의 리드 타임라인에 딜 변경 메모(`광고 계약: 없음 → #12 회사명 · 공고명`)를 남깁니다.
+            이때 계약의 회원(userId)은 그 딜의 리드에 연결한 오공고 회원이고, 연결이 없으면 비웁니다. 실패하면 아무것도 만들지 않습니다.
+            응답 data.id는 만든 계약 식별자입니다.
+        """,
+    )
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "201", description = "만들기 성공", useReturnTypeSchema = true),
+            ApiResponse(
+                responseCode = "400",
+                description = "BAD_REQUEST: 회사명·공고명이 없거나 길이·링크·이메일·금액·상품 형식이 맞지 않습니다. " +
+                    "ADVERTISEMENT_CONTRACT_PRODUCT_PERIOD_INVALID: 게시 시작일은 종료일보다 늦을 수 없습니다.",
+                content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+            ),
+            ApiResponse(
+                responseCode = "404",
+                description = "$SALES_DEAL_NOT_FOUND $SALES_LEAD_NOT_FOUND $PRODUCT_NOT_FOUND",
+                content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+            ),
+            ApiResponse(
+                responseCode = "409",
+                description = SALES_DEAL_CONTRACT_ALREADY_LINKED,
+                content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+            ),
+            ApiResponse(responseCode = "401", description = "UNAUTHORIZED", content = [Content(schema = Schema(implementation = ErrorResponse::class))]),
+            ApiResponse(responseCode = "403", description = "FORBIDDEN", content = [Content(schema = Schema(implementation = ErrorResponse::class))]),
+        ],
+    )
+    fun createContract(
+        @Parameter(hidden = true) adminUserId: Long,
+        @Valid request: CreateAdminAdvertisementContractRequest,
+    ): ResponseEntity<SuccessResponse<CreateAdminAdvertisementContractResponse>>
+
+    @Operation(
         operationId = "getAdvertisementContract",
         summary = "광고 계약 상세 조회",
-        description = "계약 신청 원문, 희망 카테고리와 제거되지 않은 연결 상품, 리포트 대상 공고(targets)를 반환합니다. 상품명과 category는 조회 시점의 현재 상품 값이며 판매 당시 스냅샷이 아닙니다. 삭제된 상품도 연결과 현재 상품명, 삭제 여부를 표시합니다.",
+        description = "계약 신청 원문, 희망 카테고리와 제거되지 않은 연결 상품, 리포트 대상 공고(targets)를 반환합니다. " +
+            "ADMIN 계약은 신청 폼에서만 받는 칸(모집 마감일, 광고 목적, 예산, 요청사항, 사업자 번호, 계산서·소재 방식, 폼 답변)이 null이고 categories는 빈 배열입니다. " +
+            "상품명과 category는 조회 시점의 현재 상품 값이며 판매 당시 스냅샷이 아닙니다. 삭제된 상품도 연결과 현재 상품명, 삭제 여부를 표시합니다.",
     )
     @ApiResponses(
         value = [
@@ -116,7 +166,7 @@ interface AdminAdvertisementContractApi {
     @Operation(
         operationId = "updateAdvertisementContractStatus",
         summary = "광고 계약 상태 변경",
-        description = "APPLICATION_FORM 계약의 상태를 변경합니다. COMPANY_POSTING 계약은 기존 공고 검수 경로에서만 상태가 바뀝니다.",
+        description = "APPLICATION_FORM·ADMIN 계약의 상태를 변경합니다. COMPANY_POSTING 계약은 기존 공고 검수 경로에서만 상태가 바뀝니다.",
     )
     @ApiResponses(
         value = [

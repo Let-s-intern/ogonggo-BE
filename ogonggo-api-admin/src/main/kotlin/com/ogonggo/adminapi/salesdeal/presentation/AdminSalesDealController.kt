@@ -5,6 +5,7 @@ import com.ogonggo.adminapi.salesboard.presentation.request.AdminSalesBoardTable
 import com.ogonggo.adminapi.salesboard.presentation.response.AdminSalesBoardTableResponse
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealService
 import com.ogonggo.adminapi.salesdeal.presentation.request.AdminSalesDealBulkDeleteRequest
+import com.ogonggo.adminapi.salesdeal.presentation.request.AdminSalesDealContractLinkRequest
 import com.ogonggo.adminapi.salesdeal.presentation.request.AdminSalesDealCustomFieldsRequest
 import com.ogonggo.adminapi.salesdeal.presentation.request.AdminSalesDealImportRequest
 import com.ogonggo.adminapi.salesdeal.presentation.request.AdminSalesDealOptionsRequest
@@ -59,6 +60,26 @@ class AdminSalesDealController(
     ): ResponseEntity<SuccessResponse<AdminSalesDealResponse>> {
         adminSalesDealService.updateDeal(adminUserId, salesDealId, request.toCommand())
         return SuccessResponse.ok(AdminSalesDealResponse.from(adminSalesDealService.getDeal(salesDealId)))
+    }
+
+    /** 연결이 커밋된 뒤의 딜을 다시 읽어 응답한다. */
+    @PutMapping("/{salesDealId}/advertisement-contract")
+    override fun linkAdvertisementContract(
+        @AuthenticationPrincipal adminUserId: Long,
+        @PathVariable("salesDealId") salesDealId: Long,
+        @RequestBody request: AdminSalesDealContractLinkRequest,
+    ): ResponseEntity<SuccessResponse<AdminSalesDealResponse>> {
+        adminSalesDealService.linkAdvertisementContract(adminUserId, salesDealId, request.toAdvertisementContractId())
+        return SuccessResponse.ok(AdminSalesDealResponse.from(adminSalesDealService.getDeal(salesDealId)))
+    }
+
+    @DeleteMapping("/{salesDealId}/advertisement-contract")
+    override fun unlinkAdvertisementContract(
+        @AuthenticationPrincipal adminUserId: Long,
+        @PathVariable("salesDealId") salesDealId: Long,
+    ): ResponseEntity<SuccessResponse<Unit>> {
+        adminSalesDealService.unlinkAdvertisementContract(adminUserId, salesDealId)
+        return SuccessResponse.ok()
     }
 
     @DeleteMapping("/{salesDealId}")

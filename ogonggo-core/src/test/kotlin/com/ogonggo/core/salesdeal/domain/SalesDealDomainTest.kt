@@ -1,5 +1,7 @@
 package com.ogonggo.core.salesdeal.domain
 
+import com.ogonggo.core.error.ConflictException
+import com.ogonggo.core.salesdeal.error.SalesDealErrorCode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
@@ -50,6 +52,49 @@ class SalesDealDomainTest {
         // then
         assertEquals(first, deal.deletedAt)
         assertThrows(IllegalStateException::class.java) { deal.mergeCustomFields(mapOf("c_type" to "o_edu")) }
+    }
+
+    @Test
+    fun `딜에는 광고 계약 하나만 붙고 같은 계약을 다시 붙이면 그대로 둔다`() {
+        // given
+        val deal = deal()
+        deal.linkAdvertisementContract(12L)
+
+        // when
+        deal.linkAdvertisementContract(12L)
+        val exception = assertThrows(ConflictException::class.java) { deal.linkAdvertisementContract(13L) }
+
+        // then
+        assertEquals(SalesDealErrorCode.SALES_DEAL_ADVERTISEMENT_CONTRACT_ALREADY_LINKED, exception.errorCode)
+        assertEquals(12L, deal.advertisementContractId)
+    }
+
+    @Test
+    fun `광고 계약 연결을 풀면 다른 계약을 붙일 수 있고 연결이 없어도 풀 수 있다`() {
+        // given
+        val deal = deal()
+        deal.unlinkAdvertisementContract()
+        deal.linkAdvertisementContract(12L)
+
+        // when
+        deal.unlinkAdvertisementContract()
+        deal.linkAdvertisementContract(13L)
+
+        // then
+        assertEquals(13L, deal.advertisementContractId)
+    }
+
+    @Test
+    fun `지운 딜에는 광고 계약을 붙이거나 풀 수 없다`() {
+        // given
+        val deal = deal()
+        deal.linkAdvertisementContract(12L)
+        deal.delete(LocalDateTime.of(2026, 12, 11, 10, 0))
+
+        // then
+        assertThrows(IllegalStateException::class.java) { deal.linkAdvertisementContract(13L) }
+        assertThrows(IllegalStateException::class.java) { deal.unlinkAdvertisementContract() }
+        assertEquals(12L, deal.advertisementContractId)
     }
 
     private fun deal(

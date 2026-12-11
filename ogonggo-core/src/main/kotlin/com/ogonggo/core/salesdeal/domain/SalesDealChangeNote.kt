@@ -18,18 +18,21 @@ data class SalesDealState(
     val paymentAmount: Long?,
     val paid: Boolean,
     val paidDate: LocalDate?,
+    val advertisementContractId: Long?,
     val customFields: Map<String, Any>,
 )
 
 /**
  * 딜 변경 메모에 적을 이름들이다. 단계는 단계 id → 이름, 담당자는 관리자 회원 → 이름(없으면 null), 리드는 행 → `회사명 이름`,
- * 사용자 속성은 딜 표 문서의 속성 정의다. 맵에 없으면 단계는 id, 담당자는 `회원 <id>`, 리드는 `리드 <id>`로 적는다.
+ * 사용자 속성은 딜 표 문서의 속성 정의, 광고 계약은 계약 → 화면에 적을 글이다. 맵에 없으면 단계는 id, 담당자는 `회원 <id>`,
+ * 리드는 `리드 <id>`, 광고 계약은 `#<id>`로 적는다.
  */
 data class SalesDealChangeLabels(
     val stageNames: Map<String, String>,
     val managerNames: Map<Long, String?>,
     val leadNames: Map<Long, String>,
     val properties: List<SalesBoardTableProperty>,
+    val contractNames: Map<Long, String> = emptyMap(),
 )
 
 /**
@@ -41,6 +44,7 @@ data class SalesDealChangeLabels(
  *   이름은 고친 뒤의 이름이다. 결제 완료는 `결제 완료: 체크`·`결제 완료: 체크 해제`, 금액은 `500,000원`, 빈 값은 `없음`이다.
  *   선택 속성은 선택지 이름, 체크박스는 `체크`·`체크 해제`다. 글 값은 앞뒤 공백을 지우고 50자에서 잘라 `…`을 붙인다.
  * - 칸은 적은 글로 견준다. 그래서 50자 뒤만 바뀐 메모처럼 글이 같으면 바뀌지 않은 것으로 본다. 옛 딜 id는 적지 않는다.
+ * - 광고 계약 연결·해제는 `광고 계약: 없음 → #12` 한 줄이다(2026-12-11, LC-3730).
  */
 object SalesDealChangeNote {
     const val MAX_VALUE_LENGTH = 50
@@ -83,6 +87,7 @@ object SalesDealChangeNote {
         }
         line("결제일", shown(before.paidDate?.toString()), shown(after.paidDate?.toString()))
         line("메모", shown(before.memo), shown(after.memo))
+        line("광고 계약", labels.contractText(before.advertisementContractId), labels.contractText(after.advertisementContractId))
         (before.customFields.keys + after.customFields.keys).forEach { key ->
             val property = labels.properties.firstOrNull { it.id == key }
             line(property?.name ?: key, customText(property, before.customFields[key]), customText(property, after.customFields[key]))
@@ -93,6 +98,9 @@ object SalesDealChangeNote {
     private fun SalesDealChangeLabels.leadText(salesLeadId: Long): String = leadNames[salesLeadId] ?: "리드 $salesLeadId"
 
     private fun SalesDealChangeLabels.stageText(stageId: String): String = stageNames[stageId] ?: stageId
+
+    private fun SalesDealChangeLabels.contractText(contractId: Long?): String =
+        if (contractId == null) EMPTY else contractNames[contractId] ?: "#$contractId"
 
     private fun SalesDealChangeLabels.managerText(userId: Long?): String =
         if (userId == null) EMPTY else managerNames[userId] ?: "회원 $userId"

@@ -1,6 +1,6 @@
 # 오공고 라이프사이클
 
-- 최종 변경일: 2026-12-07
+- 최종 변경일: 2026-12-11
 - 예상 독자: 상태가 있는 엔티티를 고치거나 리뷰하는 개발자
 - 리뷰 상태: 팀 리뷰 필요
 
@@ -17,7 +17,7 @@
 | 렛츠커리어 콘텐츠 | [letscareer-content.html](lifecycles/letscareer-content.html) | 목록 상태와 태그 상태가 따로 움직입니다. 목록에 있고 태그가 최신이며 모집 기간인 콘텐츠만 공고별로 추천됩니다. 제목·설명이 바뀌면 다시 태그할 때까지 추천에서 빠집니다. |
 | 공고 분석 | [아래 상태도](#공고-분석) | AI 서버 분석과 운영자 수정이 본문 해시를 기준으로 움직입니다. 운영자가 고친 분석은 본문이 바뀌기 전까지 AI 서버가 덮어쓰지 못합니다. |
 | 알림 발송 기록 | [아래 상태도](#알림-발송-기록) | 발송 전에 `PROCESSING`으로 선점하며, stale 복구와 늦은 provider 결과를 attempt 단위로 구분합니다. |
-| 광고 계약 | [아래 상태도](#광고-계약) | 신청 폼 계약은 운영자가 상태를 바꾸고, 비즈니스 공고 계약은 공고 검수 상태를 그대로 따릅니다. |
+| 광고 계약 | [아래 상태도](#광고-계약) | 신청 폼 계약과 어드민 계약은 운영자가 상태를 바꾸고, 비즈니스 공고 계약은 공고 검수 상태를 그대로 따릅니다. 어드민 계약은 승인으로 시작합니다. |
 
 분리된 Archify 다이어그램의 `SRC` 배지를 누르면 근거가 된 코드 줄로 이동합니다. GitHub에서는 HTML이 렌더링되지 않으니 내려받아 브라우저로 엽니다. 알림 상태도의 근거는 [`Notification`](../../src/main/kotlin/com/ogonggo/core/notification/domain/Notification.kt)과 [`NotificationManager`](../../src/main/kotlin/com/ogonggo/core/notification/delivery/implement/NotificationManager.kt)입니다.
 
@@ -47,7 +47,8 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
     [*] --> 신청: 광고 신청 폼 제출 / 비즈니스 공고 등록
-    신청 --> 협의중: 운영자 (신청 폼만)
+    [*] --> 승인: 어드민 등록
+    신청 --> 협의중: 운영자 (신청 폼·어드민만)
     협의중 --> 승인: 운영자
     협의중 --> 반려: 운영자
     신청 --> 승인: 운영자 / 공고 검수 승인
@@ -57,6 +58,7 @@ stateDiagram-v2
 ```
 
 - 신청 폼 계약(`APPLICATION_FORM`)은 운영자가 바꾸며, 잘못 바꾼 상태를 되돌릴 수 있도록 어느 상태로든 바꿀 수 있습니다(`AdvertisementContract.changeStatus`).
+- 어드민 계약(`ADMIN`)은 세일즈가 협의를 마친 뒤 만들어 승인으로 시작합니다. 그 뒤는 신청 폼 계약과 같이 운영자가 어느 상태로든 바꿉니다(2026-12-11, LC-3730).
 - 비즈니스 공고 계약(`COMPANY_POSTING`)은 공고 검수 상태를 그대로 따릅니다(`AdvertisementContract.followReview`). 운영자가 계약 상태를 직접 바꾸면 409 `ADVERTISEMENT_CONTRACT_FOLLOWS_REVIEW`이고, 검수 화면에서 승인·반려합니다. 검수 상태를 바꾸는 `JobManager`·`BootcampManager`의 승인·반려·검수 요청이 같은 트랜잭션에서 맞춥니다. 승인된 공고를 고쳐 다시 검수를 받는 동안에도 신청으로 돌아가는데, 그동안 공고가 노출되지 않기 때문입니다.
 - 계약이 없는 비즈니스 공고(이관 SQL 적용 전 등록분)는 검수 상태만 바뀌고 계약은 건너뜁니다. 이관 SQL이 나중에 현재 검수 상태로 계약을 만듭니다.
 

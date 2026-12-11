@@ -214,10 +214,10 @@ class AdminSalesBoardService(
         )
     }
 
-    /** 대표 계약. 유료 광고 신청 중 반려가 아닌 가장 최근 계약이고, 칸 금액도 이 계약으로 센다. */
+    /** 대표 계약. 유료 계약(광고 신청·어드민 등록) 중 반려가 아닌 가장 최근 계약이고, 칸 금액도 이 계약으로 센다. */
     private fun contractResultOf(card: SalesBoardCardDto, today: LocalDate): AdminSalesBoardContractResult? {
         val contract = card.contracts.firstOrNull {
-            it.source == SalesLeadContractMatcher.DEAL_SOURCE && it.status != AdvertisementContractStatus.REJECTED
+            it.source in SalesLeadContractMatcher.DEAL_SOURCES && it.status != AdvertisementContractStatus.REJECTED
         } ?: return null
         val products = card.productsByContract[contract.contractId].orEmpty()
         return AdminSalesBoardContractResult(

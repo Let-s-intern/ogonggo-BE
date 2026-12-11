@@ -26,10 +26,12 @@ import java.time.LocalDate
 /**
  * 광고 계약이다. 신청부터 협의, 승인·반려까지 한 행이 상태([status])로 거친다. 신청을 따로 두지 않는다.
  *
- * 두 경로로 생긴다([source]).
+ * 세 경로로 생긴다([source]).
  * - 광고 신청 폼: 로그인 없이도 신청할 수 있어 회원 식별자가 없을 수 있다. 폼이 받은 값을 모두 가진다.
  *   사업자 번호는 선택이다. 이 값을 보내기 전에 배포된 신청 화면이 있기 때문이다.
  * - 비즈니스 공고 등록: 기업회원이 공고를 등록하면 그 공고 하나에 계약 하나가 생기고, 공고 검수 상태를 따른다([followReview]).
+ * - 어드민 등록: 세일즈가 협의를 마친 뒤 어드민에서 만든다(2026-12-11, LC-3730). 승인으로 시작하고 회사명·공고명만 필수다.
+ *   공고 링크·담당자 칸·회원은 선택이고, 신청 폼에서만 받는 값과 공고 식별자는 갖지 않는다.
  *
  * 신청자가 쓴 값은 남긴 그대로 두고, 운영자는 상태와 결제 금액만 바꾼다. 지우는 기능이 없어 소프트 삭제 칼럼을 두지 않는다.
  * 실제로 집행하는 상품은 운영자가 계약 상세에서 붙인다([AdvertisementContractProduct]).
@@ -100,6 +102,16 @@ class AdvertisementContract internal constructor(
                 require(budgetAmount == null) { "비즈니스 공고 계약은 예정 예산을 갖지 않습니다." }
                 require(businessNumberType == null && businessNumber == null) { "비즈니스 공고 계약은 사업자 번호를 갖지 않습니다." }
                 require(formAnswers == null) { "비즈니스 공고 계약은 폼 답변을 갖지 않습니다." }
+            }
+
+            AdvertisementContractSource.ADMIN -> {
+                require(targetId == null) { "어드민 계약은 공고를 가리키지 않습니다." }
+                require(
+                    recruitmentDeadline == null && purpose == null && budgetAmount == null && categories.isEmpty() &&
+                        scheduleRequest == null && advertisementRequest == null &&
+                        businessNumberType == null && businessNumber == null &&
+                        invoiceMethod == null && creativeMethod == null && formAnswers == null,
+                ) { "어드민 계약은 신청 폼에서만 받는 값을 갖지 않습니다." }
             }
         }
     }
@@ -195,11 +207,11 @@ class AdvertisementContract internal constructor(
         protected set
 
     /**
-     * 신청 폼 계약의 상태를 운영자가 바꾼다. 영업이 잘못 바꾼 상태를 되돌릴 수 있도록 어느 상태로든 바꾼다.
+     * 신청 폼·어드민 계약의 상태를 운영자가 바꾼다. 영업이 잘못 바꾼 상태를 되돌릴 수 있도록 어느 상태로든 바꾼다.
      * 비즈니스 공고 계약은 공고 검수와 어긋나지 않도록 막는다. 검수 화면에서 승인·반려한다.
      */
     fun changeStatus(status: AdvertisementContractStatus) {
-        if (source != AdvertisementContractSource.APPLICATION_FORM) {
+        if (source == AdvertisementContractSource.COMPANY_POSTING) {
             throw ConflictException(AdvertisementContractErrorCode.ADVERTISEMENT_CONTRACT_FOLLOWS_REVIEW)
         }
         this.status = status
@@ -310,6 +322,44 @@ class AdvertisementContract internal constructor(
             invoiceMethod = null,
             creativeMethod = null,
         )
+
+        /**
+         * 세일즈가 협의를 마친 뒤 어드민에서 만드는 계약이다. 협의가 끝난 뒤라 승인으로 시작한다.
+         * 빈 글자로 온 선택 칸은 값이 없는 것으로 둔다.
+         */
+        fun createByAdmin(
+            userId: Long?,
+            promotionTarget: AdvertisementContractPromotionTarget,
+            companyName: String,
+            recruitmentTitle: String,
+            recruitmentUrl: String?,
+            managerName: String?,
+            email: String?,
+            phoneNumber: String?,
+            paymentAmount: Int?,
+        ): AdvertisementContract = AdvertisementContract(
+            source = AdvertisementContractSource.ADMIN,
+            status = AdvertisementContractStatus.APPROVED,
+            userId = userId,
+            promotionTarget = promotionTarget,
+            targetId = null,
+            companyName = companyName,
+            recruitmentTitle = recruitmentTitle,
+            recruitmentUrl = recruitmentUrl?.takeIf { it.isNotBlank() },
+            recruitmentDeadline = null,
+            purpose = null,
+            budgetAmount = null,
+            categories = emptySet(),
+            scheduleRequest = null,
+            advertisementRequest = null,
+            managerName = managerName?.takeIf { it.isNotBlank() },
+            email = email?.takeIf { it.isNotBlank() },
+            phoneNumber = phoneNumber?.takeIf { it.isNotBlank() },
+            businessNumberType = null,
+            businessNumber = null,
+            invoiceMethod = null,
+            creativeMethod = null,
+        ).apply { changePaymentAmount(paymentAmount) }
     }
 }
 

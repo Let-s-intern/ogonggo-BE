@@ -142,6 +142,21 @@ class SalesDealChangeNoteTest {
     }
 
     @Test
+    fun `광고 계약 연결과 해제는 한 줄이고 계약 글이 없으면 #id로 적는다`() {
+        val linked = SalesDealChangeNote.changed(state(), state().copy(advertisementContractId = 12), labels)
+        val named = SalesDealChangeNote.changed(
+            state().copy(advertisementContractId = 12),
+            state().copy(advertisementContractId = 13),
+            labels.copy(contractNames = mapOf(13L to "#13 렛츠커리어 · 12월 배너 광고")),
+        )
+        val unlinked = SalesDealChangeNote.changed(state().copy(advertisementContractId = 12), state(), labels)
+
+        assertEquals("딜 '취업 특강' 광고 계약: 없음 → #12", linked)
+        assertEquals("딜 '취업 특강' 광고 계약: #12 → #13 렛츠커리어 · 12월 배너 광고", named)
+        assertEquals("딜 '취업 특강' 광고 계약: #12 → 없음", unlinked)
+    }
+
+    @Test
     fun `리드는 회사명과 담당자 이름을 띄어 적고 이름이 없으면 회사명만 적는다`() {
         assertEquals("클래스101 김하늘", SalesDealChangeNote.leadLabel("클래스101", "김하늘"))
         assertEquals("와디즈", SalesDealChangeNote.leadLabel("와디즈", null))
@@ -158,6 +173,7 @@ class SalesDealChangeNoteTest {
         paymentAmount = null,
         paid = false,
         paidDate = null,
+        advertisementContractId = null,
         customFields = emptyMap(),
     )
 }

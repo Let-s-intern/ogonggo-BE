@@ -26,6 +26,19 @@ data class AdvertisementContractCompanyPostingAppendDto(
     val recruitmentDeadline: LocalDate?,
 )
 
+/** 어드민이 만드는 계약의 값이다. 회사명·공고명 말고는 모두 선택이고, 회원은 부르는 쪽이 정한다. */
+data class AdvertisementContractAdminAppendDto(
+    val userId: Long?,
+    val promotionTarget: AdvertisementContractPromotionTarget,
+    val companyName: String,
+    val recruitmentTitle: String,
+    val recruitmentUrl: String?,
+    val managerName: String?,
+    val email: String?,
+    val phoneNumber: String?,
+    val paymentAmount: Int?,
+)
+
 /** 광고 신청 폼이 받은 값이다. 비회원이면 회원 식별자가 없다. */
 data class AdvertisementContractFormAppendDto(
     val userId: Long?,

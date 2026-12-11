@@ -1,6 +1,8 @@
 package com.ogonggo.core.salesdeal.domain
 
+import com.ogonggo.core.error.ConflictException
 import com.ogonggo.core.jpa.BaseTimeEntity
+import com.ogonggo.core.salesdeal.error.SalesDealErrorCode
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.GeneratedValue
@@ -24,6 +26,10 @@ import java.time.LocalDateTime
  *
  * 딜 표(노션식)에서 운영자가 만든 속성의 값은 [customFields] JSON 한 칸에 둔다. 속성 정의는 딜 표 문서([SalesDealTable])가 가진다.
  * 옛 세일즈 대시보드에서 옮겨 온 딜은 그때 id를 [legacyId]에 둔다. CSV 가져오기가 같은 딜을 두 번 넣지 않게 한다.
+ *
+ * 딜 하나는 광고 계약 하나를 [advertisementContractId]로 가리킬 수 있다(2026-12-11, LC-3730). 계약 하나는 지우지 않은 딜 하나에만
+ * 붙는다. 지운 딜도 가리키던 계약을 남기지만 풀린 것으로 보므로, 이 규칙은 DB 유니크가 아니라 `SalesDealManager`가 지킨다.
+ * 계약의 결제 금액은 광고 리포트용이고 매출은 여전히 이 딜의 결제만 센다.
  */
 @Entity
 @Table(
@@ -31,6 +37,7 @@ import java.time.LocalDateTime
     indexes = [
         Index(name = "idx_sales_deal_sales_lead", columnList = "sales_lead_id"),
         Index(name = "idx_sales_deal_legacy_id", columnList = "legacy_id"),
+        Index(name = "idx_sales_deal_advertisement_contract", columnList = "advertisement_contract_id"),
     ],
 )
 class SalesDeal internal constructor(
@@ -102,6 +109,10 @@ class SalesDeal internal constructor(
     var customFields: Map<String, Any> = LinkedHashMap(customFields) /* 사용자 속성 값. 키는 딜 표 문서의 속성 id */
         protected set
 
+    @Column(name = "advertisement_contract_id")
+    var advertisementContractId: Long? = null /* 연결한 광고 계약(advertisement_contracts.id) */
+        protected set
+
     @Column(name = "deleted_at")
     var deletedAt: LocalDateTime? = null /* 삭제 일시 */
         protected set
@@ -149,6 +160,26 @@ class SalesDeal internal constructor(
         this.customFields = merged
     }
 
+    /**
+     * 광고 계약을 연결한다. 같은 계약을 다시 연결하면 그대로 두고, 이미 다른 계약이 붙은 딜이면 409다(딜 1 : 계약 1).
+     * 그 계약이 다른 딜에 붙어 있는지는 딜을 모두 아는 `SalesDealManager`가 먼저 본다.
+     */
+    fun linkAdvertisementContract(advertisementContractId: Long) {
+        checkEditable()
+        require(advertisementContractId > 0) { "광고 계약 식별자는 양수여야 합니다." }
+        if (this.advertisementContractId == advertisementContractId) return
+        if (this.advertisementContractId != null) {
+            throw ConflictException(SalesDealErrorCode.SALES_DEAL_ADVERTISEMENT_CONTRACT_ALREADY_LINKED)
+        }
+        this.advertisementContractId = advertisementContractId
+    }
+
+    /** 연결한 광고 계약을 푼다. 연결이 없어도 성공한다. 계약은 그대로 남는다. */
+    fun unlinkAdvertisementContract() {
+        checkEditable()
+        advertisementContractId = null
+    }
+
     /** 딜 변경 메모([SalesDealChangeNote])가 견주는 지금 값. */
     fun state(): SalesDealState = SalesDealState(
         salesLeadId = salesLeadId,
@@ -161,6 +192,7 @@ class SalesDeal internal constructor(
         paymentAmount = paymentAmount,
         paid = paid,
         paidDate = paidDate,
+        advertisementContractId = advertisementContractId,
         customFields = LinkedHashMap(customFields),
     )
 
