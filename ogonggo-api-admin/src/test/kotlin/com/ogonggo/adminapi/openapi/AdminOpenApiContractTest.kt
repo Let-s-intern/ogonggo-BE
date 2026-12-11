@@ -447,7 +447,7 @@ class AdminOpenApiContractTest @Autowired constructor(
         )
         assertTrue(properties("AdminSalesBoardContractResponse").containsAll(shared))
         assertEquals(
-            listOf("APPLICATION_FORM", "COMPANY_POSTING"),
+            listOf("APPLICATION_FORM", "COMPANY_POSTING", "ADMIN"),
             schemas.at("/AdminSalesLeadContractResponse/properties/source/enum").map { it.asText() },
         )
         assertEquals("date", schemas.at("/AdminSalesLeadContractResponse/properties/startDate/format").asText())
