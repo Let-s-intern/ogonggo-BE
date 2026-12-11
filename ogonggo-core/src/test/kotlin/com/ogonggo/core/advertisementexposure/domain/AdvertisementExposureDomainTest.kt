@@ -22,6 +22,25 @@ class AdvertisementExposureDomainTest {
     }
 
     @Test
+    fun `채용공고 홈 팝업 자리는 배너라서 이름, 이미지, 링크로 노출을 만든다`() {
+        // given
+        val product = product(AdvertisementProductPosition.HOME_POPUP_BANNER)
+
+        // when
+        val missingImage = assertThrows(InvalidValueException::class.java) {
+            exposure(product, BANNER_CONTENT.copy(imageUrl = null))
+        }
+        val exposure = exposure(product, BANNER_CONTENT.copy(mobileImageUrl = "https://example.com/popup-mobile.png"))
+
+        // then
+        assertEquals(AdvertisementProductCategory.BANNER, AdvertisementProductPosition.HOME_POPUP_BANNER.category)
+        assertEquals(AdvertisementExposureErrorCode.ADVERTISEMENT_BANNER_CONTENT_REQUIRED, missingImage.errorCode)
+        assertEquals(BANNER_CONTENT.imageUrl, exposure.imageUrl)
+        assertEquals("https://example.com/popup-mobile.png", exposure.mobileImageUrl)
+        assertEquals(BANNER_CONTENT.linkUrl, exposure.linkUrl)
+    }
+
+    @Test
     fun `광고 공고는 띄울 공고가 있어야 한다`() {
         assertThrows(InvalidValueException::class.java) {
             exposure(product(AdvertisementProductCategory.JOB_POSTING), AdvertisementExposureContent())

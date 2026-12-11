@@ -11,6 +11,7 @@ import com.ogonggo.core.enumeration.EnumField
  * 공고 상세 옆 추천, 공고 달력 날짜별 목록 맨 앞, 마이페이지 지원 관리 보드의 채용공고 스크랩 칸 맨 앞. 모두 채용공고를 띄운다.
  * 부트캠프 목록(8)은 LC-3649에서 뺐다가 판매 상품(부트캠프 목록 상단 고정)이 생겨 같은 코드 값으로 되살렸다(LC-3650).
  * 부트캠프 상세 옆과 마이페이지 스크랩 부트캠프 칸은 채용공고의 두 자리를 본떠 더했다(LC-3652). 부트캠프 자리 셋은 부트캠프를 띄운다.
+ * 채용공고 홈 팝업은 채용공고 홈에 뜨는 팝업으로 세로 소재를 쓰고 탭마다 한 번 뜬다(LC-3728). 소재와 검증은 다른 배너 자리와 같다.
  */
 enum class AdvertisementProductPosition(
     override val code: Int,
@@ -31,5 +32,6 @@ enum class AdvertisementProductPosition(
     MYPAGE_SCRAP(12, "마이페이지 스크랩 칸", AdvertisementProductCategory.JOB_POSTING),
     BOOTCAMP_DETAIL_SIDE(13, "부트캠프 상세 옆", AdvertisementProductCategory.JOB_POSTING),
     BOOTCAMP_MYPAGE_SCRAP(14, "마이페이지 스크랩 부트캠프 칸", AdvertisementProductCategory.JOB_POSTING),
+    HOME_POPUP_BANNER(15, "채용공고 홈 팝업", AdvertisementProductCategory.BANNER),
     ;
 }
