@@ -97,6 +97,36 @@ class AdvertisementExposureControllerTest @Autowired constructor(
     }
 
     @Test
+    fun `채용공고 홈 팝업 자리도 배너 조회에서 받는다`() {
+        // given
+        val popup = AdvertisementProductPosition.HOME_POPUP_BANNER
+        Mockito.`when`(advertisementExposureService.getShown(popup, 0, 10)).thenReturn(
+            AdvertisementExposurePageResult(
+                items = listOf(
+                    AdvertisementExposureResult(
+                        id = EXPOSURE_ID,
+                        name = "홈 팝업",
+                        imageUrl = "https://example.com/popup.png",
+                        mobileImageUrl = null,
+                        linkUrl = "/calendar",
+                        adLabel = true,
+                    ),
+                ),
+                page = 0,
+                size = 10,
+                totalElements = 1,
+                totalPages = 1,
+            ),
+        )
+
+        // when, then
+        mockMvc.perform(get(PATH).queryParam("position", "HOME_POPUP_BANNER"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.items[0].id").value(EXPOSURE_ID))
+            .andExpect(jsonPath("$.data.items[0].imageUrl").value("https://example.com/popup.png"))
+    }
+
+    @Test
     fun `position이 없으면 BAD_REQUEST를 반환한다`() {
         mockMvc.perform(get(PATH))
             .andExpect(status().isBadRequest)
