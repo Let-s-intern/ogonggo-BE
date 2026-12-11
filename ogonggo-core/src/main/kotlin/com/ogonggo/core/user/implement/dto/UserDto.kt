@@ -62,6 +62,10 @@ data class CompanyProfileAppendDto(
     val managerTitle: String? = null,
     val managerDuty: CompanyManagerDuty? = null,
     val recommender: String? = null,
+    /** 가입 때 받은 마케팅 수신 동의. 보내지 않은 이전 가입 화면이면 null이다. */
+    val marketingAgreed: Boolean? = null,
+    /** 동의했을 때의 가입 시각. 동의하지 않았으면 null이다. */
+    val marketingAgreedAt: LocalDateTime? = null,
 )
 
 /**
@@ -190,6 +194,8 @@ data class CompanyProfileDto(
     val managerTitle: String? = null,
     val managerDuty: CompanyManagerDuty? = null,
     val recommender: String? = null,
+    val marketingAgreed: Boolean? = null,
+    val marketingAgreedAt: LocalDateTime? = null,
 ) {
     companion object {
         internal fun from(profile: CompanyProfile): CompanyProfileDto = CompanyProfileDto(
@@ -209,6 +215,8 @@ data class CompanyProfileDto(
             managerTitle = profile.managerTitle,
             managerDuty = profile.managerDuty,
             recommender = profile.recommender,
+            marketingAgreed = profile.marketingAgreed,
+            marketingAgreedAt = profile.marketingAgreedAt,
         )
     }
 }
