@@ -95,6 +95,47 @@ class CompanyAuthServiceTest {
     }
 
     @Test
+    fun `마케팅 수신에 동의하면 가입 시각을 동의 일시로 저장하고 거부하거나 보내지 않으면 일시를 비운다`() {
+        listOf(
+            Triple(true, true, NOW),
+            Triple(false, false, null),
+            Triple(null, null, null),
+        ).forEach { (requested, savedAgreed, savedAgreedAt) ->
+            // given
+            Mockito.reset(companyProfileAppender)
+            Mockito.`when`(passwordEncoder.encode(RAW_PASSWORD)).thenReturn(ENCODED_PASSWORD)
+            Mockito.`when`(
+                userAppender.appendCompany(
+                    CompanyAccountAppendDto(email = EMAIL, encodedPassword = ENCODED_PASSWORD, joinedAt = NOW),
+                ),
+            ).thenReturn(companyAccount())
+            stubIssuedTokens()
+
+            // when
+            service.signUp(
+                CompanySignUpCommand(
+                    email = EMAIL,
+                    password = RAW_PASSWORD,
+                    organizationName = "렛츠커리어",
+                    managerName = "김담당",
+                    marketingAgreed = requested,
+                ),
+            )
+
+            // then
+            Mockito.verify(companyProfileAppender).append(
+                CompanyProfileAppendDto(
+                    userId = USER_ID,
+                    organizationName = "렛츠커리어",
+                    managerName = "김담당",
+                    marketingAgreed = savedAgreed,
+                    marketingAgreedAt = savedAgreedAt,
+                ),
+            )
+        }
+    }
+
+    @Test
     fun `이미 쓰는 이메일이면 기업 정보를 저장하지 않는다`() {
         Mockito.`when`(passwordEncoder.encode(RAW_PASSWORD)).thenReturn(ENCODED_PASSWORD)
         Mockito.`when`(userAppender.appendCompany(Mockito.any(CompanyAccountAppendDto::class.java) ?: NEVER))

@@ -29,6 +29,9 @@ interface CompanyAuthApi {
             보낸 값은 형식을 검사합니다. 사업자 번호는 하이픈 없는 숫자로, businessNumberType이
             BUSINESS_REGISTRATION이면 10자리, CORPORATE_REGISTRATION이면 13자리이고, OVERSEAS면 보내지 않습니다.
             번호 종류 없이 번호만 보내면 거부합니다. 번호의 진위와 이메일 소유는 확인하지 않습니다.
+
+            marketingAgreed는 선택 항목인 마케팅 수신 동의입니다. 동의하지 않아도 가입할 수 있습니다.
+            true면 가입 시각을 동의 일시로 저장하고, false면 거부로 저장합니다. 보내지 않으면 묻지 않은 것으로 보고 비워 둡니다.
         """,
     )
     @ApiResponses(

@@ -69,6 +69,8 @@ class CompanyAuthService(
                 managerTitle = command.managerTitle,
                 managerDuty = command.managerDuty,
                 recommender = command.recommender,
+                marketingAgreed = command.marketingAgreed,
+                marketingAgreedAt = now.takeIf { command.marketingAgreed == true },
             ),
         )
 
@@ -117,6 +119,8 @@ data class CompanySignUpCommand(
     val managerDuty: CompanyManagerDuty? = null,
     val managerPhone: String? = null,
     val recommender: String? = null,
+    /** 마케팅 수신 동의. 이 값을 받기 전에 배포된 가입 화면은 보내지 않아 null이다. */
+    val marketingAgreed: Boolean? = null,
 )
 
 data class CompanySignInCommand(

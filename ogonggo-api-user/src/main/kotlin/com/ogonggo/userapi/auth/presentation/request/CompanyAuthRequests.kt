@@ -80,6 +80,12 @@ data class CompanySignUpRequest(
     @field:Size(max = 100)
     @Schema(description = "추천인", example = "홍길동")
     val recommender: String? = null,
+
+    @Schema(
+        description = "마케팅 수신 동의(선택). 동의하지 않아도 가입한다. true면 가입 시각을 동의 일시로 저장한다. " +
+            "보내지 않으면 묻지 않은 것으로 보고 비워 두어 false(거부)와 구분한다.",
+    )
+    val marketingAgreed: Boolean? = null,
 ) {
     fun toCommand(): CompanySignUpCommand = CompanySignUpCommand(
         email = email,
@@ -97,6 +103,7 @@ data class CompanySignUpRequest(
         managerDuty = managerDuty,
         managerPhone = managerPhone,
         recommender = validOptionalText("recommender", recommender),
+        marketingAgreed = marketingAgreed,
     )
 }
 
