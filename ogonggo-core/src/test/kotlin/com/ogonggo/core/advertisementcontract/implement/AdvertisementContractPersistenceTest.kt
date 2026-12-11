@@ -10,6 +10,7 @@ import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPurpos
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractReportSettings
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractSource
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
+import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractAdminAppendDto
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractCompanyPostingAppendDto
 import com.ogonggo.core.advertisementcontract.persistence.AdvertisementContractJpaRepository
 import com.ogonggo.core.advertisementproduct.domain.AdvertisementProductCategory
@@ -223,6 +224,43 @@ internal class AdvertisementContractPersistenceTest @Autowired constructor(
         assertEquals(OWNER_ID, reader.read(checkNotNull(second.id)).userId)
         assertEquals(OTHER_USER_ID, reader.read(checkNotNull(memberOwned.id)).userId)
         assertEquals(null, reader.read(checkNotNull(otherEmail.id)).userId)
+    }
+
+    @Test
+    fun `어드민 계약은 승인 상태로 저장하고 선택 칸과 결제 금액을 다시 읽으며 신청 폼 값은 비워 둔다`() {
+        // given
+        val contractId = appender.appendForAdmin(adminAppendDto(userId = 7L, paymentAmount = 3_000_000))
+        repository.flush()
+        entityManager.clear()
+
+        // when
+        val found = reader.read(contractId)
+
+        // then
+        assertEquals(AdvertisementContractSource.ADMIN, found.source)
+        assertEquals(AdvertisementContractStatus.APPROVED, found.status)
+        assertEquals(7L, found.userId)
+        assertEquals("렛츠커리어", found.companyName)
+        assertEquals("12월 배너 광고", found.recruitmentTitle)
+        assertEquals("https://example.com/recruit", found.recruitmentUrl)
+        assertEquals("김담당", found.managerName)
+        assertEquals(3_000_000, found.paymentAmount)
+        assertEquals(null, found.targetId)
+        assertEquals(null, found.recruitmentDeadline)
+        assertEquals(null, found.purpose)
+        assertEquals(emptySet<AdvertisementProductCategory>(), found.categories)
+        assertEquals(null, found.formAnswers)
+    }
+
+    @Test
+    fun `어드민 계약은 공고를 가리키지 않아 같은 홍보 유형으로 여러 개 저장한다`() {
+        // when
+        val first = appender.appendForAdmin(adminAppendDto(userId = null, paymentAmount = null))
+        val second = appender.appendForAdmin(adminAppendDto(userId = null, paymentAmount = null))
+        repository.flush()
+
+        // then
+        assertNotEquals(first, second)
     }
 
     @Test
@@ -720,6 +758,18 @@ internal class AdvertisementContractPersistenceTest @Autowired constructor(
         businessNumber = null,
         invoiceMethod = AdvertisementContractInvoiceMethod.TAX_INVOICE,
         creativeMethod = AdvertisementContractCreativeMethod.REQUEST_PRODUCTION,
+    )
+
+    private fun adminAppendDto(userId: Long?, paymentAmount: Int?) = AdvertisementContractAdminAppendDto(
+        userId = userId,
+        promotionTarget = AdvertisementContractPromotionTarget.JOB,
+        companyName = "렛츠커리어",
+        recruitmentTitle = "12월 배너 광고",
+        recruitmentUrl = "https://example.com/recruit",
+        managerName = "김담당",
+        email = null,
+        phoneNumber = null,
+        paymentAmount = paymentAmount,
     )
 
     companion object {

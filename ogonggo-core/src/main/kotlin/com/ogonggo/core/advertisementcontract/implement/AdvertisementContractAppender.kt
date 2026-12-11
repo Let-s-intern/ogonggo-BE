@@ -1,6 +1,7 @@
 package com.ogonggo.core.advertisementcontract.implement
 
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContract
+import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractAdminAppendDto
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractCompanyPostingAppendDto
 import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractFormAppendDto
 import com.ogonggo.core.advertisementcontract.persistence.AdvertisementContractJpaRepository
@@ -45,6 +46,21 @@ class AdvertisementContractAppender internal constructor(
             companyName = dto.companyName,
             recruitmentTitle = dto.recruitmentTitle,
             recruitmentDeadline = dto.recruitmentDeadline,
+        ),
+    )
+
+    /** 세일즈가 협의를 마친 계약을 어드민에서 승인 상태로 만든다. 상품과 딜 연결은 부르는 쪽이 같은 트랜잭션에서 붙인다. */
+    fun appendForAdmin(dto: AdvertisementContractAdminAppendDto): Long = save(
+        AdvertisementContract.createByAdmin(
+            userId = dto.userId,
+            promotionTarget = dto.promotionTarget,
+            companyName = dto.companyName,
+            recruitmentTitle = dto.recruitmentTitle,
+            recruitmentUrl = dto.recruitmentUrl,
+            managerName = dto.managerName,
+            email = dto.email,
+            phoneNumber = dto.phoneNumber,
+            paymentAmount = dto.paymentAmount,
         ),
     )
 
