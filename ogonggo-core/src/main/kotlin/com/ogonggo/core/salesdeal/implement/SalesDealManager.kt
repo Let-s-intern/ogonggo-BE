@@ -1,6 +1,8 @@
 package com.ogonggo.core.salesdeal.implement
 
+import com.ogonggo.core.error.ConflictException
 import com.ogonggo.core.salesdeal.domain.SalesDeal
+import com.ogonggo.core.salesdeal.error.SalesDealErrorCode
 import com.ogonggo.core.salesdeal.implement.dto.SalesDealFieldsDto
 import com.ogonggo.core.salesdeal.persistence.SalesDealJpaRepository
 import java.time.LocalDateTime
@@ -32,6 +34,26 @@ class SalesDealManager internal constructor(
     /** 사용자 속성 값을 합친다. 값이 맞는지는 딜 표 문서로 먼저 검사한다. */
     fun mergeCustomFields(salesDeal: SalesDeal, values: Map<String, Any?>) {
         salesDeal.mergeCustomFields(values)
+        salesDealRepository.save(salesDeal)
+    }
+
+    /**
+     * 딜에 광고 계약을 연결한다. 그 계약이 지우지 않은 다른 딜에 붙어 있으면 409다. 지운 딜에 붙었던 계약은 다시 붙일 수 있다.
+     * 같은 계약을 두 딜에 동시에 붙이는 요청이 둘 다 통과하지 않도록, 부르는 쪽이 계약 행을 먼저 잠근다.
+     */
+    fun linkAdvertisementContract(salesDeal: SalesDeal, advertisementContractId: Long) {
+        val linkedToOther = salesDealRepository.findAllByAdvertisementContractIdAndDeletedAtIsNull(advertisementContractId)
+            .any { it.id != salesDeal.id }
+        if (linkedToOther) {
+            throw ConflictException(SalesDealErrorCode.ADVERTISEMENT_CONTRACT_LINKED_TO_OTHER_DEAL)
+        }
+        salesDeal.linkAdvertisementContract(advertisementContractId)
+        salesDealRepository.save(salesDeal)
+    }
+
+    /** 딜의 광고 계약 연결을 푼다. 연결이 없어도 성공한다. */
+    fun unlinkAdvertisementContract(salesDeal: SalesDeal) {
+        salesDeal.unlinkAdvertisementContract()
         salesDealRepository.save(salesDeal)
     }
 

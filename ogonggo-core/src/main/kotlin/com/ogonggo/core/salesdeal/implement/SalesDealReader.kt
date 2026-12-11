@@ -36,6 +36,10 @@ class SalesDealReader internal constructor(
     fun readAllForDelete(salesDealIds: Collection<Long>): List<SalesDeal> =
         salesDealIds.distinct().sorted().mapNotNull(salesDealRepository::findIncludingDeletedByIdForUpdate)
 
+    /** 이 광고 계약을 연결한 지우지 않은 딜. 지운 딜의 연결은 풀린 것으로 본다. 없으면 null이다. */
+    fun readLinkedTo(advertisementContractId: Long): SalesDeal? =
+        salesDealRepository.findAllByAdvertisementContractIdAndDeletedAtIsNull(advertisementContractId).minByOrNull { checkNotNull(it.id) }
+
     /** 삭제되지 않은 딜 전부를 등록 순으로 준다. */
     fun readAll(): List<SalesDeal> = salesDealRepository.findAllByDeletedAtIsNullOrderByIdAsc()
 

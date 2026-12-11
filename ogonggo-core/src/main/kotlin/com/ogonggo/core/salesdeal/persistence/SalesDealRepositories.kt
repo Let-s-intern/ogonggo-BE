@@ -14,6 +14,8 @@ internal interface SalesDealJpaRepository : JpaRepository<SalesDeal, Long> {
 
     fun findAllByDeletedAtIsNullOrderByIdAsc(): List<SalesDeal>
 
+    fun findAllByAdvertisementContractIdAndDeletedAtIsNull(advertisementContractId: Long): List<SalesDeal>
+
     fun findAllByLegacyIdInAndDeletedAtIsNull(legacyIds: Collection<String>): List<SalesDeal>
 
     /** 단계 id마다 그 단계인 삭제되지 않은 딜 수. 딜이 없는 단계는 빠진다. */
