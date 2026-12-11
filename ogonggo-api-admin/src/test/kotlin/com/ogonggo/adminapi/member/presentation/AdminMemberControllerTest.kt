@@ -30,6 +30,7 @@ import com.ogonggo.core.user.implement.dto.CompanyProfileDto
 import com.ogonggo.core.user.implement.dto.GeneralMemberDto
 import com.ogonggo.core.user.implement.dto.GeneralMemberPageDto
 import com.ogonggo.core.user.implement.dto.UserProfileDto
+import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
 import org.springframework.beans.factory.annotation.Autowired
@@ -303,11 +304,30 @@ class AdminMemberControllerTest @Autowired constructor(
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.organizationName").value("렛츠커리어"))
             .andExpect(jsonPath("$.data.businessNumber").value("1101111234567"))
+            .andExpect(jsonPath("$.data.marketingAgreed").value(true))
+            .andExpect(jsonPath("$.data.marketingAgreedAt").value("2026-09-28T10:00:00"))
             .andExpect(jsonPath("$.data.jobs[0].id").value(9))
             .andExpect(jsonPath("$.data.jobs[0].visibility").value("HIDDEN"))
             .andExpect(jsonPath("$.data.jobs[0].reviewStatus").value("PENDING"))
             .andExpect(jsonPath("$.data.jobs[0].registeredAt").value("2026-09-28T10:00:00"))
             .andExpect(jsonPath("$.data.jobs[0].viewCount").value(0))
+    }
+
+    @Test
+    fun `마케팅 수신 동의를 묻기 전에 가입한 비즈니스 회원은 동의 여부와 일시를 null로 준다`() {
+        // given
+        val member = companyMember()
+        val notAsked = member.copy(
+            companyProfile = member.companyProfile?.copy(marketingAgreed = null, marketingAgreedAt = null),
+        )
+        Mockito.`when`(adminMemberService.getCompanyMember(USER_ID))
+            .thenReturn(AdminCompanyMemberDetailResult(member = notAsked, jobs = emptyList()))
+
+        // when & then
+        mockMvc.perform(admin(get("/api/v1/admin/company-members/$USER_ID")))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.marketingAgreed").value(nullValue()))
+            .andExpect(jsonPath("$.data.marketingAgreedAt").value(nullValue()))
     }
 
     @Test
@@ -381,6 +401,8 @@ class AdminMemberControllerTest @Autowired constructor(
             managerTitle = "채용 담당",
             managerDuty = CompanyManagerDuty.HR,
             recommender = "홍길동",
+            marketingAgreed = true,
+            marketingAgreedAt = NOW,
         ),
     )
 

@@ -115,6 +115,10 @@ data class AdminCompanyMemberResponse(
     val managerDuty: CompanyManagerDuty?,
     @Schema(description = "추천인")
     val recommender: String?,
+    @Schema(description = "가입 때 받은 마케팅 수신 동의. 묻기 전에 가입한 회원이면 null이라 거부(false)와 구분됩니다.")
+    val marketingAgreed: Boolean?,
+    @Schema(description = "마케팅 수신 동의 일시(가입 시각). 동의했을 때만 있습니다.")
+    val marketingAgreedAt: LocalDateTime?,
 ) {
     companion object {
         internal fun from(member: CompanyMemberDto): AdminCompanyMemberResponse {
@@ -140,6 +144,8 @@ data class AdminCompanyMemberResponse(
                 managerTitle = companyProfile?.managerTitle,
                 managerDuty = companyProfile?.managerDuty,
                 recommender = companyProfile?.recommender,
+                marketingAgreed = companyProfile?.marketingAgreed,
+                marketingAgreedAt = companyProfile?.marketingAgreedAt,
             )
         }
     }
