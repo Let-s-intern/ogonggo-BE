@@ -143,6 +143,9 @@ class AdminOpenApiContractTest @Autowired constructor(
             "/paths/~1api~1v1~1admin~1sales-deals~1table/get",
             "/paths/~1api~1v1~1admin~1sales-deals~1table/put",
             "/paths/~1api~1v1~1admin~1sales-deals~1imports/post",
+            "/paths/~1api~1v1~1admin~1sales-deals~1{salesDealId}~1advertisement-contract/put",
+            "/paths/~1api~1v1~1admin~1sales-deals~1{salesDealId}~1advertisement-contract/delete",
+            "/paths/~1api~1v1~1admin~1advertisement-contracts/post",
             "/paths/~1api~1v1~1admin~1ec2-instances/get",
             "/paths/~1api~1v1~1admin~1ec2-instances~1{instance}~1start/post",
             "/paths/~1api~1v1~1admin~1ec2-instances~1{instance}~1stop/post",
@@ -280,6 +283,8 @@ class AdminOpenApiContractTest @Autowired constructor(
             "/paths/~1api~1v1~1admin~1sales-deals~1table/get" to "getSalesDealTable",
             "/paths/~1api~1v1~1admin~1sales-deals~1table/put" to "replaceSalesDealTable",
             "/paths/~1api~1v1~1admin~1sales-deals~1imports/post" to "importSalesDeals",
+            "/paths/~1api~1v1~1admin~1sales-deals~1{salesDealId}~1advertisement-contract/put" to "replaceSalesDealAdvertisementContract",
+            "/paths/~1api~1v1~1admin~1sales-deals~1{salesDealId}~1advertisement-contract/delete" to "deleteSalesDealAdvertisementContract",
         ).forEach { (pointer, operationId) ->
             assertEquals(operationId, document.at("$pointer/operationId").asText(), pointer)
         }
@@ -293,6 +298,23 @@ class AdminOpenApiContractTest @Autowired constructor(
         assertEquals(
             setOf("amount", "paid", "paidDate"),
             document.at("/components/schemas/AdminSalesDealPaymentResponse/properties").fieldNames().asSequence().toSet(),
+        )
+        assertEquals(
+            setOf("id", "companyName", "recruitmentTitle", "status"),
+            document.at("/components/schemas/AdminSalesDealContractResponse/properties").fieldNames().asSequence().toSet(),
+        )
+        assertTrue(document.at("/components/schemas/AdminSalesDealResponse/properties/advertisementContract").isObject)
+        val linkContract = document.at("/paths/~1api~1v1~1admin~1sales-deals~1{salesDealId}~1advertisement-contract/put")
+        assertEquals(
+            "#/components/schemas/AdminSalesDealContractLinkRequest",
+            linkContract.at("/requestBody/content/application~1json/schema/\$ref").asText(),
+        )
+        assertTrue(linkContract.at("/responses/404/description").asText().contains("ADVERTISEMENT_CONTRACT_NOT_FOUND"))
+        assertTrue(linkContract.at("/responses/409/description").asText().contains("ADVERTISEMENT_CONTRACT_LINKED_TO_OTHER_DEAL"))
+        assertTrue(linkContract.at("/responses/409/description").asText().contains("SALES_DEAL_ADVERTISEMENT_CONTRACT_ALREADY_LINKED"))
+        assertTrue(
+            document.at("/paths/~1api~1v1~1admin~1sales-deals~1{salesDealId}~1advertisement-contract/delete/responses/404/description").asText()
+                .startsWith("SALES_DEAL_NOT_FOUND"),
         )
         assertEquals(
             setOf("id", "kind", "companyName", "name", "title", "email", "stage", "category", "manager", "customFields"),
@@ -744,6 +766,37 @@ class AdminOpenApiContractTest @Autowired constructor(
         listOf("contractProductId", "productId", "productName", "category", "productDeleted", "addedAt").forEach { field ->
             assertTrue(product.at("/properties/$field").isObject, field)
         }
+    }
+
+    @Test
+    fun `광고 계약 만들기는 회사명·공고명 필수 본문과 상품·딜을 받아 201로 계약 ID를 주고 딜 오류를 명시하며, 목록은 경로를 여러 개 받는다`() {
+        val document = openApiDocument()
+        val create = document.at("/paths/~1api~1v1~1admin~1advertisement-contracts/post")
+        val request = document.at("/components/schemas/CreateAdminAdvertisementContractRequest")
+
+        assertEquals("createAdvertisementContract", create.at("/operationId").asText())
+        assertTrue(create.at("/responses/201/content/application~1json/schema/\$ref").asText().endsWith("CreateAdminAdvertisementContractResponse"))
+        assertEquals(setOf("companyName", "recruitmentTitle"), request.at("/required").map { it.asText() }.toSet())
+        assertEquals(
+            setOf(
+                "companyName", "recruitmentTitle", "promotionTarget", "recruitmentUrl", "managerName", "email", "phoneNumber",
+                "paymentAmount", "products", "salesDealId",
+            ),
+            request.at("/properties").fieldNames().asSequence().toSet(),
+        )
+        assertEquals(20, request.at("/properties/products/maxItems").asInt())
+        assertTrue(request.at("/properties/products/items/\$ref").asText().endsWith("AddAdminAdvertisementContractProductRequest"))
+        assertEquals(0, request.at("/properties/paymentAmount/minimum").asInt())
+        assertTrue(create.at("/responses/400/description").asText().contains("ADVERTISEMENT_CONTRACT_PRODUCT_PERIOD_INVALID"))
+        listOf("SALES_DEAL_NOT_FOUND", "SALES_LEAD_NOT_FOUND", "ADVERTISEMENT_PRODUCT_NOT_FOUND").forEach { code ->
+            assertTrue(create.at("/responses/404/description").asText().contains(code), code)
+        }
+        assertTrue(create.at("/responses/409/description").asText().startsWith("SALES_DEAL_ADVERTISEMENT_CONTRACT_ALREADY_LINKED"))
+        assertTrue(create.at("/parameters").none { it.at("/name").asText() == "adminUserId" })
+
+        val source = document.at("/paths/~1api~1v1~1admin~1advertisement-contracts/get/parameters").first { it.at("/name").asText() == "source" }
+        assertEquals("array", source.at("/schema/type").asText())
+        assertEquals(setOf("APPLICATION_FORM", "COMPANY_POSTING", "ADMIN"), source.at("/schema/items/enum").map { it.asText() }.toSet())
     }
 
     @Test

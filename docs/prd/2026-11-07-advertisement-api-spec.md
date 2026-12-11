@@ -56,8 +56,9 @@ UI에서만 관찰된 주차 예약·쿠폰·가입 동시 처리 등의 필드�
 | A-15 | `POST /api/v1/admin/advertisement-exposures/{exposureId}/move` | 높음 | 높음 | UP·DOWN 입력, 인접 이동과 경계 동작이 core에 구현돼 있다. |
 | A-16 | `DELETE /api/v1/admin/advertisement-exposures/{exposureId}` | 높음 | 높음 | 경로 ID 기반 소프트 삭제와 공통 성공 규칙을 사용한다. |
 | A-17 | `POST /api/v1/admin/advertisement-contracts/{contractId}/business-account` | 높음 | 높음 | 요청 본문이 없고, 회원 생성·비회원 신청 연결·메일 적재를 core 공개 계약으로 구현했다(LC-3600). |
+| A-18 | `POST /api/v1/admin/advertisement-contracts` | 높음 | 높음 | 어드민 등록 계약(`ADMIN`)을 승인으로 만들고 상품을 A-09와 같은 규칙으로 붙이며, 딜을 주면 같은 트랜잭션에서 연결한다(LC-3730). |
 
-HTTP API 22개 중 Request는 높음 20개·중간 2개, Response는 높음 21개·중간 1개다. 낮음은 없다. 낮음인 F-01은 아직 경로와 노출 조합 규칙이 없는 광고 공고 연동 작업이며, Request·Response 계약을 정할 수 있는 단계가 아니다.
+HTTP API 23개 중 Request는 높음 21개·중간 2개, Response는 높음 22개·중간 1개다. 낮음은 없다. 낮음인 F-01은 아직 경로와 노출 조합 규칙이 없는 광고 공고 연동 작업이며, Request·Response 계약을 정할 수 있는 단계가 아니다.
 
 ### API별 요약
 
@@ -85,8 +86,9 @@ HTTP API 22개 중 Request는 높음 20개·중간 2개, Response는 높음 21�
 | A-15 | POST | `/api/v1/admin/advertisement-exposures/{exposureId}/move` | 높음 | UP·DOWN의 인접 교환과 경계 no-op가 core에 구현돼 있다. |
 | A-16 | DELETE | `/api/v1/admin/advertisement-exposures/{exposureId}` | 높음 | 미삭제 행 조회와 소프트 삭제가 core로 정해진다. |
 | A-17 | POST | `/api/v1/admin/advertisement-contracts/{contractId}/business-account` | 높음 | 비회원 신청 폼 계약의 신청 이메일로 비즈니스 계정을 만들거나 기존 계정에 신청을 붙인다. 비회원 신청 조회 화면을 대신한다. |
+| A-18 | POST | `/api/v1/admin/advertisement-contracts` | 높음 | 세일즈가 협의를 마친 계약을 어드민에서 만든다. 회사명·공고명만 필수이고 신청 폼에서만 받는 값은 받지 않는다. |
 
-HTTP API 22개 중 높음 18개, 중간 4개다. 낮음은 아직 HTTP 경로가 정해지지 않은 광고 공고 연동 F-01에 해당한다. 근거가 충분한 API를 등급 분포 때문에 낮음으로 내리지 않는다.
+HTTP API 23개 중 높음 19개, 중간 4개다. 낮음은 아직 HTTP 경로가 정해지지 않은 광고 공고 연동 F-01에 해당한다. 근거가 충분한 API를 등급 분포 때문에 낮음으로 내리지 않는다.
 
 | 연동 작업 | 확정 가능성 | Request·Response 결정 범위 |
 | --- | --- | --- |
@@ -160,7 +162,7 @@ API별 도메인 오류의 code·message는 기준 커밋에 실제 존재하는
 | --- | --- |
 | AdvertisementProductCategory | `JOB_POSTING`, `BANNER`, `INSTAGRAM_1`, `INSTAGRAM_2`, `KAKAO_1`, `KAKAO_2`, `KAKAO_CRM`(2026-11-09 추가, LC-3589) |
 | AdvertisementProductPosition | `JOB_HOME_TOP_BANNER`, `JOB_HOME_BOTTOM_BANNER`, `JOB_DETAIL_BANNER`, `BOOTCAMP_LIST_TOP_BANNER`, `BOOTCAMP_LIST_BOTTOM_BANNER`, `BOOTCAMP_DETAIL_BANNER`, `HOME_POPUP_BANNER`(2026-12-11 추가, LC-3728) |
-| AdvertisementContractSource | `APPLICATION_FORM`, `COMPANY_POSTING` |
+| AdvertisementContractSource | `APPLICATION_FORM`, `COMPANY_POSTING`, `ADMIN`(2026-12-11 추가, LC-3730) |
 | AdvertisementContractStatus | `REQUESTED`, `NEGOTIATING`, `APPROVED`, `REJECTED` |
 | AdvertisementContractPromotionTarget | `JOB`, `BOOTCAMP` |
 | AdvertisementContractPurpose | `FAST_APPLICANTS`, `FIT_APPLICANTS`, `BRAND_AWARENESS` |
@@ -816,7 +818,7 @@ P-01 focused 검증은 관리자 상품 controller 9건, service 단위 2건, A-
 ### A-05. 광고 계약 목록 조회
 
 ```http
-GET /api/v1/admin/advertisement-contracts?page=1&size=20&source=APPLICATION_FORM&status=REQUESTED&status=NEGOTIATING&category=BANNER&createdFrom=2026-11-01&createdTo=2026-11-30
+GET /api/v1/admin/advertisement-contracts?page=1&size=20&source=APPLICATION_FORM&source=ADMIN&status=REQUESTED&status=NEGOTIATING&category=BANNER&createdFrom=2026-11-01&createdTo=2026-11-30
 ```
 
 확정 가능성: 높음. 필터 조건·AND/OR·기간·정렬·페이징을 core 조회와 기존 PageResponse로 구성할 수 있다.
@@ -868,7 +870,7 @@ GET /api/v1/admin/advertisement-contracts?page=1&size=20&source=APPLICATION_FORM
 | --- | --- | --- | --- | --- | --- | --- |
 | page | query | int32 | 아니오 | 1 | 1 이상 | 외부 페이지 번호 |
 | size | query | int32 | 아니오 | 20 | 1~100 | 페이지 크기 |
-| source | query | string(enum) | 아니오 | 조건 없음 | APPLICATION_FORM, COMPANY_POSTING | 계약 경로 |
+| source | query | string(enum)[] | 아니오 | 조건 없음 | APPLICATION_FORM, COMPANY_POSTING, ADMIN | 계약 경로. source=APPLICATION_FORM&source=ADMIN 형태. OR(여러 값은 2026-12-11, LC-3730) |
 | status | query | string(enum)[] | 아니오 | 조건 없음 | 계약 상태 4종 | status=REQUESTED&status=NEGOTIATING 형태. OR |
 | promotionTarget | query | string(enum) | 아니오 | 조건 없음 | JOB, BOOTCAMP | 홍보 유형 |
 | category | query | string(enum) | 아니오 | 조건 없음 | 상품 category 6종 | 신청 categories 포함 여부. 붙인 상품 필터 아님 |
@@ -884,12 +886,12 @@ GET /api/v1/admin/advertisement-contracts?page=1&size=20&source=APPLICATION_FORM
 | data.items[].source | string(enum) | 아니오 | 생성 경로 |
 | data.items[].status | string(enum) | 아니오 | 계약 상태 4종 |
 | data.items[].promotionTarget | string(enum) | 아니오 | JOB 또는 BOOTCAMP |
-| data.items[].targetId | int64 | 예 | COMPANY_POSTING의 공고 ID. 폼이면 null |
+| data.items[].targetId | int64 | 예 | COMPANY_POSTING의 공고 ID. 폼·어드민 등록이면 null |
 | data.items[].companyName | string | 아니오 | 기업·기관명 |
 | data.items[].recruitmentTitle | string | 아니오 | 신청 또는 등록 당시 공고명 |
-| data.items[].recruitmentDeadline | string(date) | 예 | 폼은 필수, 비즈니스 상시 공고는 null 가능 |
-| data.items[].budgetAmount | int32 | 예 | 신청 폼에 적은 예정 예산(원). 적지 않은 폼과 COMPANY_POSTING은 null. 목록 필터는 없음 |
-| data.items[].categories[] | string(enum)[] | 아니오 | 희망 카테고리. COMPANY_POSTING은 빈 배열 |
+| data.items[].recruitmentDeadline | string(date) | 예 | 폼은 필수, 비즈니스 상시 공고는 null 가능, 어드민 등록은 null |
+| data.items[].budgetAmount | int32 | 예 | 신청 폼에 적은 예정 예산(원). 적지 않은 폼과 COMPANY_POSTING·ADMIN은 null. 목록 필터는 없음 |
+| data.items[].categories[] | string(enum)[] | 아니오 | 희망 카테고리. COMPANY_POSTING·ADMIN은 빈 배열 |
 | data.items[].paymentAmount | int32 | 예 | 실제 협의 결제액. 미입력은 null |
 | data.items[].registeredAt | string(date-time) | 아니오 | createdAt에 대응 |
 | data.items[].updatedAt | string(date-time) | 아니오 | 최종 수정 일시 |
@@ -900,7 +902,7 @@ GET /api/v1/admin/advertisement-contracts?page=1&size=20&source=APPLICATION_FORM
 
 동작과 경계:
 
-- 본문 없음. 서로 다른 필터는 AND, 복수 status는 OR다. null·빈 필터는 조건 없음으로 처리하는 기존 관리자 규칙을 따른다. enum의 공백 외 잘못된 값은 400이다.
+- 본문 없음. 서로 다른 필터는 AND, 복수 source·status는 OR다. null·빈 필터는 조건 없음으로 처리하는 기존 관리자 규칙을 따른다. enum의 공백 외 잘못된 값은 400이다.
 - createdFrom은 해당일 00:00 이상, createdTo는 다음날 00:00 미만이다. 두 날짜가 있으면 createdFrom <= createdTo여야 한다.
 - 정렬은 고정 id DESC다. 등록일 timestamp 정렬이나 임의 sort를 새로 만들지 않는다. 이관된 계약은 registeredAt과 ID 순서가 다를 수 있다.
 - 결과가 없거나 마지막 페이지를 넘으면 items=[]다. 요청한 pageNum을 반환하며 totalElements·totalPages는 현재 필터 전체 기준이다.
@@ -1023,6 +1025,7 @@ GET /api/v1/admin/advertisement-contracts/{contractId}
 
 - 본문 없음. 계약 원문을 반환하고 products를 추가한 구조다. 제품을 붙인 순서인 계약 상품 ID ASC로 정렬한다.
 - COMPANY_POSTING은 userId·targetId가 있고 recruitmentUrl·purpose·budgetAmount·요청사항·폼 담당자·계산서·소재 방식은 null, categories는 []다. 등록 당시 이름·제목을 보존하며 최신 공고로 자동 교체하지 않는다.
+- ADMIN(어드민 등록, A-18)은 targetId·recruitmentDeadline·purpose·budgetAmount·요청사항·사업자 번호·계산서·소재 방식·formAnswers가 null이고 categories는 []다. recruitmentUrl·담당자 칸·userId는 만들 때 넣었으면 값이 있다(2026-12-11, LC-3730).
 - 비즈니스 공고 계약의 담당자 연락처를 기업 프로필에서 채워 이 필드의 null 의미를 바꾸지 않는다. 별도 기업 정보 확장이 필요하면 신규 합의한다.
 - 상품을 제거한 연결 행은 제외한다. 상품 자체가 삭제됐어도 연결은 포함하고 productDeleted=true다.
 - productName·category는 현재 상품 값이며 판매 시점 스냅샷으로 보장하지 않는다. products에는 개별 금액·기간이 없다. 계약의 paymentAmount만 실제 금액이다.
@@ -1077,7 +1080,7 @@ PATCH /api/v1/admin/advertisement-contracts/{contractId}/status
 
 | JSON 경로 | 타입 | 필수 | 길이·범위 | 허용 조건 | null·빈 값 |
 | --- | --- | --- | --- | --- | --- |
-| status | string(enum) | 예 | REQUESTED, NEGOTIATING, APPROVED, REJECTED | APPLICATION_FORM 계약에서만 변경 | 누락·null·빈 문자열 불가 |
+| status | string(enum) | 예 | REQUESTED, NEGOTIATING, APPROVED, REJECTED | APPLICATION_FORM·ADMIN 계약에서만 변경 | 누락·null·빈 문자열 불가 |
 
 응답 필드:
 
@@ -1087,7 +1090,7 @@ PATCH /api/v1/admin/advertisement-contracts/{contractId}/status
 
 동작과 경계:
 
-- 폼 계약은 어느 상태로든 변경 가능하며 같은 상태도 200이다. 단방향 진행 순서를 강제하지 않는다.
+- 폼·어드민 등록 계약은 어느 상태로든 변경 가능하며 같은 상태도 200이다. 단방향 진행 순서를 강제하지 않는다(어드민 등록은 2026-12-11, LC-3730).
 - COMPANY_POSTING은 요청 status가 현재와 같아도 직접 변경할 수 없다. 기존 공고 검수 경로를 사용한다.
 - 승인으로 계약 상품·노출·입금 확인을 자동 생성하거나 노출을 켜지 않는다. 상태 변경 후 계약 목록·상세를 재조회한다.
 - 상태와 금액 변경이 서로 덮어쓰지 않도록 core readForUpdate를 API 서비스 트랜잭션에서 사용한다.
@@ -1816,6 +1819,86 @@ POST /api/v1/admin/advertisement-contracts/{contractId}/business-account
 | 그 이메일의 비즈니스 회원이 정지·탈퇴 상태 | 409 | `BUSINESS_ACCOUNT_MEMBER_NOT_ACTIVE` | 신청 이메일로 가입한 비즈니스 회원이 정지·탈퇴 상태라 연결할 수 없습니다. |
 | 같은 이메일이 동시에 가입함 | 409 | `EMAIL_ALREADY_EXISTS` | 이미 사용 중인 이메일입니다. 다시 요청하면 그 회원에 연결한다 |
 
+### A-18. 광고 계약 만들기
+
+```http
+POST /api/v1/admin/advertisement-contracts
+```
+
+확정 가능성: 높음. 세일즈가 협의를 마친 광고를 어드민에서 계약으로 만든다(2026-12-11, LC-3730). 신청으로 들어오지 않은 광고도 광고 노출(A-12)의 연결 계약으로 고를 수 있게 하려는 것이다.
+
+인증: 관리자 Bearer 필수.
+
+요청 JSON:
+
+```json
+{
+  "companyName": "클래스101",
+  "recruitmentTitle": "취업 특강 배너",
+  "promotionTarget": "JOB",
+  "recruitmentUrl": "https://class101.net/recruit",
+  "managerName": "김하늘",
+  "email": "hanul@class101.net",
+  "phoneNumber": "010-1234-5678",
+  "paymentAmount": 500000,
+  "products": [
+    { "productId": 11, "startDate": "2026-12-14", "endDate": "2026-12-20" }
+  ],
+  "salesDealId": 5
+}
+```
+
+| 필드 | 타입 | 필수 | 제약 | 설명 |
+| --- | --- | --- | --- | --- |
+| companyName | string | 예 | 공백 불가, 150자 이하 | 회사명 |
+| recruitmentTitle | string | 예 | 공백 불가, 255자 이하 | 공고명(광고명) |
+| promotionTarget | string(enum) | 아니오 | JOB, BOOTCAMP | 보내지 않으면 JOB |
+| recruitmentUrl | string | 아니오 | 2000자 이하, HTTP(S) 절대 URL | 공고 링크 |
+| managerName | string | 아니오 | 50자 이하 | 고객사 담당자 이름 |
+| email | string | 아니오 | 이메일 형식, 255자 이하 | 고객사 담당자 이메일 |
+| phoneNumber | string | 아니오 | 20자 이하 | 고객사 담당자 연락처 |
+| paymentAmount | int32 | 아니오 | 0 이상 정수 | 결제 금액(원). 광고 리포트용이며 매출은 딜 결제로 센다 |
+| products[] | object[] | 아니오 | 20개 이하 | 붙일 상품. A-09 본문과 같은 `{ productId, startDate, endDate }` |
+| salesDealId | int64 | 아니오 | 양수 | 만든 계약을 연결할 세일즈 딜 |
+
+성공 응답: 201
+
+```json
+{
+  "status": 201,
+  "message": "요청이 성공했습니다.",
+  "data": {
+    "id": 1002
+  }
+}
+```
+
+| JSON 경로 | 타입 | nullable | 설명 |
+| --- | --- | --- | --- |
+| data.id | int64 | 아니오 | 만든 계약 ID |
+
+동작과 경계:
+
+- 경로는 `ADMIN`, 처음 상태는 `APPROVED`다. 협의가 끝난 뒤 만드는 계약이기 때문이다. 상태는 A-07로 바꾼다.
+- 선택 칸에 빈 글자를 보내면 없는 값으로 저장한다. 신청 폼에서만 받는 값(모집 마감일, 광고 목적, 예산, 요청사항, 사업자 번호, 계산서·소재 방식, 폼 답변)과 `targetId`는 받지 않는다.
+- 상품은 A-09와 같은 규칙이다. 기간 순서가 틀리면 400, 없거나 지운 상품이면 404다. 노출은 만들지 않는다.
+- `salesDealId`를 주면 같은 트랜잭션에서 그 딜에 계약을 연결하고 딜 변경 메모(`광고 계약: 없음 → #1002 클래스101 · 취업 특강 배너`)를 남긴다. 계약의 회원(`userId`)은 그 딜의 리드에 연결한 오공고 회원이고, 연결이 없으면 비운다.
+- 하나라도 실패하면 계약·상품·딜 연결 모두 만들지 않는다.
+- 딜 연결·해제만 하는 API는 세일즈 딜 API(`PUT`·`DELETE /api/v1/admin/sales-deals/{salesDealId}/advertisement-contract`)다. 규칙은 [REST API 설계의 세일즈 딜](../architecture/rest-api-design.md#세일즈-딜)에 있다.
+
+#### 예외
+
+공통 관리자 인증 오류 401·403에 더해 다음을 적용한다.
+
+| 상황 | status | code | message |
+| --- | --- | --- | --- |
+| 필수 칸 누락·길이·URL·이메일·금액·상품 형식 오류 | 400 | `BAD_REQUEST` | `잘못된 요청입니다.` 또는 `[필드] 검증 메시지` |
+| 게시 시작일이 종료일보다 늦음 | 400 | `ADVERTISEMENT_CONTRACT_PRODUCT_PERIOD_INVALID` | 게시 시작일은 종료일보다 늦을 수 없습니다. |
+| 딜이 없거나 지움 | 404 | `SALES_DEAL_NOT_FOUND` | 딜을 찾을 수 없습니다. |
+| 딜이 붙은 리드·고객사를 지움 | 404 | `SALES_LEAD_NOT_FOUND` | 리드를 찾을 수 없습니다. |
+| 상품이 없거나 지움 | 404 | `ADVERTISEMENT_PRODUCT_NOT_FOUND` | 광고 상품을 찾을 수 없습니다. |
+| 딜에 이미 계약이 연결됨 | 409 | `SALES_DEAL_ADVERTISEMENT_CONTRACT_ALREADY_LINKED` | 이미 광고 계약이 연결된 딜입니다. 연결을 먼저 해제해 주세요. |
+
 ## 5. API별 선행·후속 관계
 
 이 절은 DB·core의 리소스 의존성과 권장 호출 흐름을 구분한다. 조회 API를 먼저 호출해야만 변경 API를 쓸 수 있는 것은 아니다. ID를 이미 알고 있거나 다른 화면에서 얻었다면 선행 조회를 생략할 수 있다. 아래에서 ‘선행’은 주로 대상 리소스가 존재해야 한다는 뜻이며, 별도 비즈니스 승인 단계를 새로 요구하지 않는다.
@@ -1847,6 +1930,8 @@ flowchart LR
   A4[A-04 상품 삭제] -->|삭제 상품 제외| U2
   A4 -->|삭제 상품 노출 제외| U3
   X[공고 등록·검수 경로<br/>광고 API 목록 밖] -. COMPANY_POSTING 계약 생성·상태 연동 .-> A5
+  D[세일즈 딜] -. 딜에서 계약 만들기 .-> A18[A-18 계약 만들기]
+  A18 -->|contractId| A5
 ```
 
 점선 화살표는 화면 흐름 또는 별도 도메인 경로를 뜻하고, 필수 API 호출 순서가 아니다. 광고 상품은 이미 초기 데이터로 존재할 수도 있으므로 모든 흐름에서 A-02를 반드시 먼저 호출하지 않는다.
@@ -1862,9 +1947,9 @@ flowchart LR
 | A-02 상품 등록 | 선행 호출 없음. 카테고리·선택 position 규칙을 만족해야 한다. | 상품이 A-01에 나타나고 삭제되지 않은 상품이면 U-02에도 노출된다. 노출 가능한 상품이면 A-12에서 exposure를 등록할 수 있다. |
 | A-03 상품 수정 | 수정 대상 상품이 존재하고 삭제되지 않아야 한다. | A-01/U-02에 수정 값이 반영된다. position 변경은 U-03에서 어느 자리의 exposure가 조회되는지에 영향을 줄 수 있으므로 연결 노출을 함께 확인한다. |
 | A-04 상품 삭제 | 삭제 대상 상품이 존재하고 삭제되지 않아야 한다. | U-02에서 제외되고 해당 상품을 참조하는 노출은 U-03에서 제외된다. 계약 상품 연결 및 노출 행을 자동 물리 삭제하는 동작은 없다. 남은 노출 행은 A-11의 관리자 raw 목록에서 정리할 수 있다. |
-| A-05 계약 목록 | 선행 API 호출 없음. 계약은 U-01에서 생성되거나, 광고 API 범위 밖의 공고 등록 경로에서 `COMPANY_POSTING`으로 생성될 수 있다. | 목록의 `contractId`를 A-06 상세, A-07 상태, A-08 금액, A-09 상품 연결에 전달할 수 있다. |
+| A-05 계약 목록 | 선행 API 호출 없음. 계약은 U-01에서 생성되거나, 광고 API 범위 밖의 공고 등록 경로에서 `COMPANY_POSTING`으로, A-18에서 `ADMIN`으로 생성될 수 있다. | 목록의 `contractId`를 A-06 상세, A-07 상태, A-08 금액, A-09 상품 연결에 전달할 수 있다. |
 | A-06 계약 상세 | 계약이 존재해야 한다. ID는 U-01 생성 응답, A-05 목록 또는 공고 등록 경로에서 얻는다. | 상세의 계약 정보와 `contractProductId`를 A-07/A-08/A-09/A-10에서 사용할 수 있다. 별도 조회 호출 자체는 변경 API의 기술적 필수 조건이 아니다. |
-| A-07 계약 상태 변경 | 계약이 존재해야 한다. `APPLICATION_FORM`은 관리자 변경 대상이다. `COMPANY_POSTING`은 공고 검수 상태를 따라가므로 직접 변경 시 core가 409를 반환한다. | 변경 상태가 A-05/A-06에 반영된다. APPROVED로 바꿔도 상품 연결이나 노출은 자동 생성되지 않는다. |
+| A-07 계약 상태 변경 | 계약이 존재해야 한다. `APPLICATION_FORM`·`ADMIN`은 관리자 변경 대상이다. `COMPANY_POSTING`은 공고 검수 상태를 따라가므로 직접 변경 시 core가 409를 반환한다. | 변경 상태가 A-05/A-06에 반영된다. APPROVED로 바꿔도 상품 연결이나 노출은 자동 생성되지 않는다. |
 | A-08 결제 금액 입력 | 계약이 존재해야 한다. core에는 승인 상태 선행 조건이 정의돼 있지 않다. | 금액이 A-05/A-06에 반영된다. 실제 결제 처리나 결제 완료 상태 변경은 이 API의 후속 동작이 아니다. |
 | A-09 계약에 상품 추가 | 계약과 삭제되지 않은 상품이 존재해야 한다. core 기준으로 계약 승인이나 상태 변경은 필수 선행 조건이 아니다. | 연결 행을 만들어 A-06에 포함한다. 반환 `contractProductId`는 A-10에서 사용할 수 있다. 노출은 자동 생성하지 않으며 공개하려면 별도로 A-12를 호출한다. |
 | A-10 계약 상품 제거 | 해당 계약에 연결된 미삭제 `contractProductId`가 있어야 한다. | A-06의 계약 상품 목록에서 제거된다. 연결 제거만으로 이미 만들어진 exposure가 삭제되거나 꺼지지는 않는다. |
@@ -1874,6 +1959,7 @@ flowchart LR
 | A-14 노출 켜기·끄기 | 수정 대상 exposure가 삭제되지 않은 상태로 존재해야 한다. | `exposed=false`면 U-03 결과에서 빠진다. `true`면 기간 및 활성 상품 조건도 충족할 때 U-03에 포함될 수 있다. |
 | A-15 노출 순서 이동 | 이동 대상 exposure가 삭제되지 않은 상태로 존재해야 한다. 같은 상품의 인접 노출과 순서를 교환한다. | U-03 및 A-11의 표시 순서가 바뀐다. 계약 필터 목록 안에서만 순서를 바꾸는 기능은 아니다. 경계에서 이동하면 순서는 그대로다. |
 | A-16 노출 삭제 | 삭제 대상 exposure가 존재하고 미삭제 상태여야 한다. | U-03에서 즉시 제외되고 A-11의 활성 관리 목록에서도 빠진다. 나머지 displayOrder는 자동 재번호화하지 않는다. |
+| A-18 계약 만들기 | 선행 호출 없음. 상품을 붙이려면 삭제되지 않은 상품이, 딜에 연결하려면 계약이 붙지 않은 지우지 않은 딜이 있어야 한다. | 새 `ADMIN` 계약이 A-05/A-06에 나타나고 A-12의 연결 계약으로 고를 수 있다. 딜을 주면 그 딜 응답의 `advertisementContract`에 요약이 실린다. |
 
 ### 5.3 별도 도메인 연동과 호출 경계
 
