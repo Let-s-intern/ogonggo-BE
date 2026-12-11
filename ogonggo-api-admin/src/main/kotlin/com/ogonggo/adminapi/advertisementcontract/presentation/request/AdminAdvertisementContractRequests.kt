@@ -7,12 +7,78 @@ import com.fasterxml.jackson.databind.DeserializationContext
 import com.fasterxml.jackson.databind.JsonDeserializer
 import com.fasterxml.jackson.databind.JsonMappingException
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize
+import com.ogonggo.adminapi.advertisementcontract.business.AdminAdvertisementContractCreateCommand
+import com.ogonggo.adminapi.advertisementcontract.business.AdminAdvertisementContractProductCommand
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPromotionTarget
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import io.swagger.v3.oas.annotations.media.Schema
+import jakarta.validation.Valid
+import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.Min
+import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Positive
+import jakarta.validation.constraints.Size
+import org.hibernate.validator.constraints.URL
 import java.time.LocalDate
+
+private const val MAX_CREATE_PRODUCTS = 20
+
+/**
+ * 세일즈가 협의를 마친 계약을 어드민에서 만든다(2026-12-11, LC-3730). 회사명·공고명만 필수다.
+ * 신청 폼에서만 받는 값(모집 마감일, 광고 목적, 예산, 사업자 번호, 계산서·소재 방식, 폼 답변)은 받지 않는다.
+ */
+data class CreateAdminAdvertisementContractRequest(
+    @field:NotBlank
+    @field:Size(max = 150)
+    val companyName: String,
+    @field:Schema(description = "공고명(광고명)")
+    @field:NotBlank
+    @field:Size(max = 255)
+    val recruitmentTitle: String,
+    @field:Schema(description = "홍보 유형. 보내지 않으면 JOB(채용 공고)입니다.", nullable = true)
+    val promotionTarget: AdvertisementContractPromotionTarget? = null,
+    @field:Schema(description = "공고 링크. HTTP 또는 HTTPS 절대 URL입니다. 빈 글자는 없는 값으로 저장합니다.", nullable = true)
+    @field:Size(max = 2000)
+    @field:URL(regexp = "(?i)^https?://.+$")
+    val recruitmentUrl: String? = null,
+    @field:Schema(description = "고객사 담당자 이름. 빈 글자는 없는 값으로 저장합니다.", nullable = true)
+    @field:Size(max = 50)
+    val managerName: String? = null,
+    @field:Schema(description = "고객사 담당자 이메일. 빈 글자는 없는 값으로 저장합니다.", nullable = true)
+    @field:Email
+    @field:Size(max = 255)
+    val email: String? = null,
+    @field:Schema(description = "고객사 담당자 연락처. 빈 글자는 없는 값으로 저장합니다.", nullable = true)
+    @field:Size(max = 20)
+    val phoneNumber: String? = null,
+    @field:Schema(description = "결제 금액(원). 광고 리포트용이며 매출은 딜의 결제로 셉니다.", nullable = true)
+    @field:Min(0)
+    @field:JsonDeserialize(using = StrictNullableIntDeserializer::class)
+    val paymentAmount: Int? = null,
+    @field:Schema(description = "붙일 광고 상품과 게시 기간. 상품 추가(POST .../products)와 같은 규칙입니다. 보내지 않으면 상품 없이 만듭니다.")
+    @field:Valid
+    @field:Size(max = MAX_CREATE_PRODUCTS)
+    val products: List<AddAdminAdvertisementContractProductRequest> = emptyList(),
+    @field:Schema(
+        description = "만든 계약을 연결할 딜(sales_deal.id). 주면 같은 트랜잭션에서 연결하고, 딜의 리드에 연결한 오공고 회원을 계약 회원으로 넣습니다.",
+        nullable = true,
+    )
+    @field:Positive
+    val salesDealId: Long? = null,
+) {
+    fun toCommand(): AdminAdvertisementContractCreateCommand = AdminAdvertisementContractCreateCommand(
+        promotionTarget = promotionTarget ?: AdvertisementContractPromotionTarget.JOB,
+        companyName = companyName,
+        recruitmentTitle = recruitmentTitle,
+        recruitmentUrl = recruitmentUrl,
+        managerName = managerName,
+        email = email,
+        phoneNumber = phoneNumber,
+        paymentAmount = paymentAmount,
+        products = products.map { AdminAdvertisementContractProductCommand(it.productId, it.startDate, it.endDate) },
+        salesDealId = salesDealId,
+    )
+}
 
 data class ChangeAdminAdvertisementContractStatusRequest(
     @field:JsonDeserialize(using = StrictAdvertisementContractStatusDeserializer::class)

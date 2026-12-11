@@ -1,7 +1,9 @@
 package com.ogonggo.adminapi.advertisementcontract.presentation
 
+import com.ogonggo.adminapi.advertisementcontract.business.AdminAdvertisementContractCreateCommand
 import com.ogonggo.adminapi.advertisementcontract.business.AdminAdvertisementContractDetailResult
 import com.ogonggo.adminapi.advertisementcontract.business.AdminAdvertisementContractPageResult
+import com.ogonggo.adminapi.advertisementcontract.business.AdminAdvertisementContractProductCommand
 import com.ogonggo.adminapi.advertisementcontract.business.AdminAdvertisementContractProductResult
 import com.ogonggo.adminapi.advertisementcontract.business.AdminAdvertisementContractService
 import com.ogonggo.adminapi.advertisementcontract.business.AdminAdvertisementContractSummaryResult
@@ -27,7 +29,9 @@ import com.ogonggo.core.error.ConflictException
 import com.ogonggo.core.error.EntityNotFoundException
 import com.ogonggo.core.error.InvalidValueException
 import com.ogonggo.core.job.error.JobErrorCode
+import com.ogonggo.core.salesdeal.error.SalesDealErrorCode
 import com.ogonggo.core.user.domain.CompanyBusinessNumberType
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
 import org.springframework.beans.factory.annotation.Autowired
@@ -35,7 +39,9 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
 import org.springframework.boot.test.mock.mockito.MockBean
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.authority.SimpleGrantedAuthority
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
@@ -104,6 +110,80 @@ class AdminAdvertisementContractControllerTest @Autowired constructor(
         ).andExpect(status().isForbidden)
             .andExpect(jsonPath("$.code").value("FORBIDDEN"))
             .andExpect(jsonPath("$.message").value("리소스 접근 권한이 없습니다."))
+
+        Mockito.verifyNoInteractions(adminAdvertisementContractService)
+    }
+
+    @Test
+    fun `계약을 만들면 홍보 유형 기본값 JOB과 상품·딜을 넘기고 201과 만든 계약 ID를 돌려준다`() {
+        // given
+        val commands = mutableListOf<AdminAdvertisementContractCreateCommand>()
+        Mockito.`when`(adminAdvertisementContractService.createContract(Mockito.eq(ADMIN_ID), Mockito.any(AdminAdvertisementContractCreateCommand::class.java) ?: CREATE))
+            .thenAnswer { invocation -> CONTRACT_ID.also { commands += invocation.getArgument<AdminAdvertisementContractCreateCommand>(1) } }
+        val body = """
+            {"companyName": "클래스101", "recruitmentTitle": "취업 특강 배너", "email": "", "paymentAmount": 500000,
+             "products": [{"productId": 11, $DATES}], "salesDealId": 5}
+        """.trimIndent()
+
+        // when & then
+        mockMvc.perform(adminUser(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body)))
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.status").value(201))
+            .andExpect(jsonPath("$.data.id").value(CONTRACT_ID))
+        assertEquals(
+            CREATE.copy(
+                email = "",
+                paymentAmount = 500_000,
+                products = listOf(AdminAdvertisementContractProductCommand(11, START_DATE, END_DATE)),
+                salesDealId = 5,
+            ),
+            commands.single(),
+        )
+    }
+
+    @Test
+    fun `계약 만들기는 회사명·공고명이 없거나 형식이 틀리면 400이고, 없는 딜은 404, 계약이 붙은 딜은 409다`() {
+        // given
+        Mockito.`when`(adminAdvertisementContractService.createContract(ADMIN_ID, CREATE.copy(salesDealId = 404)))
+            .thenThrow(EntityNotFoundException(SalesDealErrorCode.SALES_DEAL_NOT_FOUND))
+        Mockito.`when`(adminAdvertisementContractService.createContract(ADMIN_ID, CREATE.copy(salesDealId = 409)))
+            .thenThrow(ConflictException(SalesDealErrorCode.SALES_DEAL_ADVERTISEMENT_CONTRACT_ALREADY_LINKED))
+        val required = "\"companyName\": \"클래스101\", \"recruitmentTitle\": \"취업 특강 배너\""
+
+        // when & then
+        listOf(
+            """{"recruitmentTitle": "취업 특강 배너"}""",
+            """{"companyName": " ", "recruitmentTitle": "취업 특강 배너"}""",
+            """{"companyName": "클래스101"}""",
+            """{$required, "promotionTarget": "CHANNEL"}""",
+            """{$required, "recruitmentUrl": "class101.net"}""",
+            """{$required, "email": "not-email"}""",
+            """{$required, "paymentAmount": -1}""",
+            """{$required, "products": [{"productId": 11}]}""",
+            """{$required, "salesDealId": 0}""",
+        ).forEach { body ->
+            mockMvc.perform(adminUser(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body)))
+                .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+        }
+        mockMvc.perform(adminUser(post(PATH).contentType(MediaType.APPLICATION_JSON).content("""{$required, "salesDealId": 404}""")))
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.code").value("SALES_DEAL_NOT_FOUND"))
+        mockMvc.perform(adminUser(post(PATH).contentType(MediaType.APPLICATION_JSON).content("""{$required, "salesDealId": 409}""")))
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.code").value("SALES_DEAL_ADVERTISEMENT_CONTRACT_ALREADY_LINKED"))
+        Mockito.verify(adminAdvertisementContractService).createContract(ADMIN_ID, CREATE.copy(salesDealId = 404))
+        Mockito.verify(adminAdvertisementContractService).createContract(ADMIN_ID, CREATE.copy(salesDealId = 409))
+        Mockito.verifyNoMoreInteractions(adminAdvertisementContractService)
+    }
+
+    @Test
+    fun `관리자가 아니면 계약을 만들 수 없다`() {
+        val body = """{"companyName": "클래스101", "recruitmentTitle": "취업 특강 배너"}"""
+        mockMvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isUnauthorized)
+        mockMvc.perform(post(PATH).with(user("member")).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isForbidden)
 
         Mockito.verifyNoInteractions(adminAdvertisementContractService)
     }
@@ -628,6 +708,12 @@ class AdminAdvertisementContractControllerTest @Autowired constructor(
     private fun admin(request: MockHttpServletRequestBuilder): MockHttpServletRequestBuilder =
         request.with(user("admin").authorities(SimpleGrantedAuthority(ADMIN_AUTHORITY)))
 
+    /** 로그인한 관리자 식별자를 principal로 받는 API용. */
+    private fun adminUser(request: MockHttpServletRequestBuilder): MockHttpServletRequestBuilder =
+        request.with(
+            authentication(UsernamePasswordAuthenticationToken(ADMIN_ID, null, listOf(SimpleGrantedAuthority(ADMIN_AUTHORITY)))),
+        )
+
     private fun summary() = AdminAdvertisementContractSummaryResult(
         id = CONTRACT_ID,
         source = AdvertisementContractSource.APPLICATION_FORM,
@@ -647,9 +733,22 @@ class AdminAdvertisementContractControllerTest @Autowired constructor(
     private companion object {
         const val PATH = "/api/v1/admin/advertisement-contracts"
         const val CONTRACT_ID = 1001L
+        const val ADMIN_ID = 7L
         val REGISTERED_AT = LocalDateTime.parse("2026-11-07T17:30:00")
         val START_DATE: LocalDate = LocalDate.parse("2026-11-02")
         val END_DATE: LocalDate = LocalDate.parse("2026-11-05")
         const val DATES = "\"startDate\":\"2026-11-02\",\"endDate\":\"2026-11-05\""
+        val CREATE = AdminAdvertisementContractCreateCommand(
+            promotionTarget = AdvertisementContractPromotionTarget.JOB,
+            companyName = "클래스101",
+            recruitmentTitle = "취업 특강 배너",
+            recruitmentUrl = null,
+            managerName = null,
+            email = null,
+            phoneNumber = null,
+            paymentAmount = null,
+            products = emptyList(),
+            salesDealId = null,
+        )
     }
 }

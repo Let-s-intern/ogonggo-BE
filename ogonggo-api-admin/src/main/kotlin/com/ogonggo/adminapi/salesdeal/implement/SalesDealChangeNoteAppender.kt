@@ -1,6 +1,7 @@
 package com.ogonggo.adminapi.salesdeal.implement
 
 import com.ogonggo.adminapi.salestimelinenote.implement.SalesTimelineNoteResultReader
+import com.ogonggo.core.advertisementcontract.implement.AdvertisementContractReader
 import com.ogonggo.core.salesdeal.domain.SalesDeal
 import com.ogonggo.core.salesdeal.domain.SalesDealChangeLabels
 import com.ogonggo.core.salesdeal.domain.SalesDealChangeNote
@@ -26,6 +27,7 @@ class SalesDealChangeNoteAppender(
     private val salesDealOptionReader: SalesDealOptionReader,
     private val salesDealTableReader: SalesDealTableReader,
     private val salesLeadReader: SalesLeadReader,
+    private val advertisementContractReader: AdvertisementContractReader,
     private val clock: Clock,
 ) {
 
@@ -37,15 +39,24 @@ class SalesDealChangeNoteAppender(
         append(listOf(salesDeal.salesLeadId), salesDeal, SalesDealChangeNote.deleted(salesDeal.name), adminUserId)
     }
 
-    /** 바뀐 칸이 없으면 남기지 않는다. 리드를 바꿨으면 옛 리드와 새 리드 둘 다에 같은 메모를 남긴다. */
+    /**
+     * 바뀐 칸이 없으면 남기지 않는다. 리드를 바꿨으면 옛 리드와 새 리드 둘 다에 같은 메모를 남긴다.
+     * 광고 계약을 연결·해제했으면 계약을 `#12 회사명 · 공고명`으로 적는다(2026-12-11, LC-3730).
+     */
     fun appendChanged(before: SalesDealState, salesDeal: SalesDeal, adminUserId: Long) {
         val after = salesDeal.state()
         val leadChanged = before.salesLeadId != after.salesLeadId
+        val contractChanged = before.advertisementContractId != after.advertisementContractId
         val labels = SalesDealChangeLabels(
             stageNames = salesDealOptionReader.read().stages.associate { it.id to it.name },
             managerNames = salesTimelineNoteResultReader.readAdminNames(listOfNotNull(before.managerUserId, after.managerUserId)),
             leadNames = if (leadChanged) leadNames(listOf(before.salesLeadId, after.salesLeadId)) else emptyMap(),
             properties = salesDealTableReader.read().properties,
+            contractNames = if (contractChanged) {
+                contractNames(listOfNotNull(before.advertisementContractId, after.advertisementContractId))
+            } else {
+                emptyMap()
+            },
         )
         val content = SalesDealChangeNote.changed(before, after, labels) ?: return
         append(listOf(before.salesLeadId, after.salesLeadId).distinct(), salesDeal, content, adminUserId)
@@ -55,6 +66,11 @@ class SalesDealChangeNoteAppender(
         val salesLead = salesLeadReader.read(salesLeadId)
         SalesDealChangeNote.leadLabel(salesLead.companyName, salesLead.name)
     }
+
+    private fun contractNames(contractIds: List<Long>): Map<Long, String> =
+        advertisementContractReader.readAllByIds(contractIds).mapValues { (contractId, contract) ->
+            "#$contractId ${contract.companyName} · ${contract.recruitmentTitle}"
+        }
 
     private fun append(salesLeadIds: List<Long>, salesDeal: SalesDeal, content: String, adminUserId: Long) {
         val today = LocalDate.now(clock)
