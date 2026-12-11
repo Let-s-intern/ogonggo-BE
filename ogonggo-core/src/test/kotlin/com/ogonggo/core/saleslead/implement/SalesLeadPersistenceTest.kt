@@ -346,6 +346,26 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
     }
 
     @Test
+    fun `어드민 등록 계약도 유료 계약이라 승인이면 누적 거래액에, 신청·협의 중이면 진행 중 딜에 센다`() {
+        // given
+        val member = companyMember("hanul@class101.net", organizationName = "클래스101")
+        val linked = append("클래스101", email = "hanul@class101.net")
+        link(linked, member)
+        val approved = adminContract(member, paymentAmount = 400_000)
+        val negotiating = adminContract(member, paymentAmount = 200_000, status = AdvertisementContractStatus.NEGOTIATING)
+        val paidForm = contract(member, AdvertisementContractStatus.APPROVED, paymentAmount = 300_000)
+        flush()
+
+        // when
+        val overview = salesLeadReader.readOverviews(listOf(linked)).single()
+
+        // then
+        assertEquals(listOf(paidForm, negotiating, approved), overview.contracts.map { it.contractId })
+        assertEquals(listOf(negotiating), overview.activeDeals.map { it.contractId })
+        assertEquals(700_000L, overview.totalPaymentAmount)
+    }
+
+    @Test
     fun `필터 칩 숫자는 칩 조건을 빼고 구분·검색어 조건만 걸어 센다`() {
         // given
         companyMember("hr@class101.net", organizationName = "클래스101", businessNumber = "1234567890")
@@ -594,6 +614,24 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
             creativeMethod = AdvertisementContractCreativeMethod.REQUEST_PRODUCTION,
         )
         contract.changePaymentAmount(paymentAmount)
+        entityManager.persist(contract)
+        return checkNotNull(contract.id)
+    }
+
+    /** 어드민 등록 계약을 만들고 계약 식별자를 준다. 어드민 계약은 승인으로 시작한다. */
+    private fun adminContract(userId: Long, paymentAmount: Int?, status: AdvertisementContractStatus? = null): Long {
+        val contract = AdvertisementContract.createByAdmin(
+            userId = userId,
+            promotionTarget = AdvertisementContractPromotionTarget.JOB,
+            companyName = "렛츠커리어",
+            recruitmentTitle = "세일즈가 만든 광고",
+            recruitmentUrl = null,
+            managerName = null,
+            email = null,
+            phoneNumber = null,
+            paymentAmount = paymentAmount,
+        )
+        status?.let(contract::changeStatus)
         entityManager.persist(contract)
         return checkNotNull(contract.id)
     }

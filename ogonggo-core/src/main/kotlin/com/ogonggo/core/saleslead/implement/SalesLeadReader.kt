@@ -178,10 +178,10 @@ class SalesLeadReader internal constructor(
                 linkedMember = linkedMember,
                 contracts = own,
                 activeDeals = own.filter {
-                    it.source == SalesLeadContractMatcher.DEAL_SOURCE && it.status in SalesLeadContractMatcher.ACTIVE_DEAL_STATUSES
+                    it.source in SalesLeadContractMatcher.DEAL_SOURCES && it.status in SalesLeadContractMatcher.ACTIVE_DEAL_STATUSES
                 },
                 totalPaymentAmount = own
-                    .filter { it.source == SalesLeadContractMatcher.DEAL_SOURCE && it.status == AdvertisementContractStatus.APPROVED }
+                    .filter { it.source in SalesLeadContractMatcher.DEAL_SOURCES && it.status == AdvertisementContractStatus.APPROVED }
                     .sumOf { (it.paymentAmount ?: 0).toLong() },
             )
         }
