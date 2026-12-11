@@ -55,7 +55,10 @@ data class CreateAdminAdvertisementContractRequest(
     @field:Min(0)
     @field:JsonDeserialize(using = StrictNullableIntDeserializer::class)
     val paymentAmount: Int? = null,
-    @field:Schema(description = "붙일 광고 상품과 게시 기간. 상품 추가(POST .../products)와 같은 규칙입니다. 보내지 않으면 상품 없이 만듭니다.")
+    @field:Schema(
+        description = "붙일 광고 상품과 게시 기간. 상품 추가(POST .../products)와 같은 규칙입니다. 보내지 않으면 상품 없이 만듭니다.",
+        requiredMode = Schema.RequiredMode.NOT_REQUIRED,
+    )
     @field:Valid
     @field:Size(max = MAX_CREATE_PRODUCTS)
     val products: List<AddAdminAdvertisementContractProductRequest> = emptyList(),
