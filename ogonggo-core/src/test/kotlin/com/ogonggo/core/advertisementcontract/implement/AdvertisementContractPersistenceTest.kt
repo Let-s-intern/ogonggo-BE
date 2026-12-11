@@ -338,6 +338,7 @@ internal class AdvertisementContractPersistenceTest @Autowired constructor(
         val banner = appendForm(setOf(AdvertisementProductCategory.BANNER), companyName = "렛츠커리어")
         val kakao = appendForm(setOf(AdvertisementProductCategory.KAKAO_1, AdvertisementProductCategory.BANNER), companyName = "코드스테이션")
         val posting = appendContract(jobAppender.append(companyJob()))
+        val admin = appender.appendForAdmin(adminAppendDto(userId = null, paymentAmount = null))
         manager.changeStatus(reader.readForUpdate(kakao), AdvertisementContractStatus.NEGOTIATING)
         repository.flush()
         entityManager.clear()
@@ -346,8 +347,12 @@ internal class AdvertisementContractPersistenceTest @Autowired constructor(
             reader.readPage(condition, page = 0, size = 10).advertisementContracts.map { it.id }
 
         // when & then
-        assertEquals(listOf(posting, kakao, banner), ids(AdvertisementContractSearchCondition()))
-        assertEquals(listOf(kakao, banner), ids(AdvertisementContractSearchCondition(source = AdvertisementContractSource.APPLICATION_FORM)))
+        assertEquals(listOf(admin, posting, kakao, banner), ids(AdvertisementContractSearchCondition()))
+        assertEquals(listOf(kakao, banner), ids(AdvertisementContractSearchCondition(sources = setOf(AdvertisementContractSource.APPLICATION_FORM))))
+        assertEquals(
+            listOf(admin, kakao, banner),
+            ids(AdvertisementContractSearchCondition(sources = setOf(AdvertisementContractSource.APPLICATION_FORM, AdvertisementContractSource.ADMIN))),
+        )
         assertEquals(listOf(kakao), ids(AdvertisementContractSearchCondition(statuses = setOf(AdvertisementContractStatus.NEGOTIATING))))
         assertEquals(listOf(kakao), ids(AdvertisementContractSearchCondition(category = AdvertisementProductCategory.KAKAO_1)))
         assertEquals(listOf(kakao, banner), ids(AdvertisementContractSearchCondition(category = AdvertisementProductCategory.BANNER)))
@@ -393,7 +398,7 @@ internal class AdvertisementContractPersistenceTest @Autowired constructor(
         repository.flush()
         entityManager.clear()
         val condition = AdvertisementContractSearchCondition(
-            source = AdvertisementContractSource.APPLICATION_FORM,
+            sources = setOf(AdvertisementContractSource.APPLICATION_FORM),
             category = AdvertisementProductCategory.BANNER,
         )
 
@@ -427,7 +432,7 @@ internal class AdvertisementContractPersistenceTest @Autowired constructor(
         // when
         val result = reader.readPage(
             condition = AdvertisementContractSearchCondition(
-                source = AdvertisementContractSource.APPLICATION_FORM,
+                sources = setOf(AdvertisementContractSource.APPLICATION_FORM),
                 statuses = setOf(AdvertisementContractStatus.REQUESTED, AdvertisementContractStatus.NEGOTIATING),
                 category = AdvertisementProductCategory.BANNER,
                 companyName = "  letscareer  ",
@@ -453,7 +458,7 @@ internal class AdvertisementContractPersistenceTest @Autowired constructor(
         repository.flush()
         entityManager.clear()
         val condition = AdvertisementContractSearchCondition(
-            source = AdvertisementContractSource.APPLICATION_FORM,
+            sources = setOf(AdvertisementContractSource.APPLICATION_FORM),
             userId = OWNER_ID,
         )
 

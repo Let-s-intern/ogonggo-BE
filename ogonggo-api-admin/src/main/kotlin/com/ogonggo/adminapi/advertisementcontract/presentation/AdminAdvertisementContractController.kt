@@ -48,7 +48,7 @@ class AdminAdvertisementContractController(
     override fun getContracts(
         @RequestParam(name = "page", defaultValue = "1") page: Int,
         @RequestParam(name = "size", defaultValue = "20") size: Int,
-        @RequestParam(name = "source", required = false) source: AdvertisementContractSource?,
+        @RequestParam(name = "source", required = false) sources: List<AdvertisementContractSource>?,
         @RequestParam(name = "status", required = false) statuses: List<AdvertisementContractStatus>?,
         @RequestParam(name = "promotionTarget", required = false) promotionTarget: AdvertisementContractPromotionTarget?,
         @RequestParam(name = "category", required = false) category: AdvertisementProductCategory?,
@@ -64,7 +64,7 @@ class AdminAdvertisementContractController(
 
         val result = adminAdvertisementContractService.getContracts(
             condition = AdvertisementContractSearchCondition(
-                source = source,
+                sources = sources.orEmpty().toSet(),
                 statuses = statuses.orEmpty().toSet(),
                 promotionTarget = promotionTarget,
                 category = category,

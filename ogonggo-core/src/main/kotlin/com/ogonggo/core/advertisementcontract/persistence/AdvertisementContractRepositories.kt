@@ -72,7 +72,7 @@ internal class AdvertisementContractQueryRepository(
 
     fun findPage(condition: AdvertisementContractSearchCondition, pageable: Pageable): Page<AdvertisementContract> {
         val predicates = arrayOf(
-            condition.source?.let(advertisementContract.source::eq),
+            condition.sources.takeIf { it.isNotEmpty() }?.let { advertisementContract.source.`in`(it) },
             condition.userId?.let(advertisementContract.userId::eq),
             condition.statuses.takeIf { it.isNotEmpty() }?.let { advertisementContract.status.`in`(it) },
             condition.promotionTarget?.let(advertisementContract.promotionTarget::eq),

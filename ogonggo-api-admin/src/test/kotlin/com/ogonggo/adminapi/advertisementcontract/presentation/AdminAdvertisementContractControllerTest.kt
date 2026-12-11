@@ -216,7 +216,7 @@ class AdminAdvertisementContractControllerTest @Autowired constructor(
     @Test
     fun `계약 목록 필터를 core 조건으로 전달하고 반복 status와 날짜 범위를 적용한다`() {
         val condition = AdvertisementContractSearchCondition(
-            source = AdvertisementContractSource.APPLICATION_FORM,
+            sources = setOf(AdvertisementContractSource.APPLICATION_FORM, AdvertisementContractSource.ADMIN),
             statuses = setOf(AdvertisementContractStatus.REQUESTED, AdvertisementContractStatus.NEGOTIATING),
             promotionTarget = AdvertisementContractPromotionTarget.JOB,
             category = AdvertisementProductCategory.BANNER,
@@ -230,7 +230,7 @@ class AdminAdvertisementContractControllerTest @Autowired constructor(
         mockMvc.perform(
             admin(
                 get(PATH)
-                    .queryParam("source", "APPLICATION_FORM")
+                    .queryParam("source", "APPLICATION_FORM", "ADMIN")
                     .queryParam("status", "REQUESTED", "NEGOTIATING")
                     .queryParam("promotionTarget", "JOB")
                     .queryParam("category", "BANNER")
@@ -344,6 +344,56 @@ class AdminAdvertisementContractControllerTest @Autowired constructor(
             .andExpect(jsonPath("$.data.targets[0].companyName").value("샘플기업"))
 
         Mockito.verify(adminAdvertisementContractService).getContract(CONTRACT_ID)
+    }
+
+    @Test
+    fun `어드민 계약 상세는 신청 폼에서만 받는 칸을 null로, 희망 카테고리를 빈 배열로 돌려준다`() {
+        // given
+        val detail = AdminAdvertisementContractDetailResult(
+            id = CONTRACT_ID,
+            source = AdvertisementContractSource.ADMIN,
+            status = AdvertisementContractStatus.APPROVED,
+            userId = 501,
+            targetId = null,
+            promotionTarget = AdvertisementContractPromotionTarget.JOB,
+            companyName = "클래스101",
+            recruitmentTitle = "취업 특강 배너",
+            recruitmentUrl = null,
+            recruitmentDeadline = null,
+            purpose = null,
+            budgetAmount = null,
+            categories = emptyList(),
+            scheduleRequest = null,
+            advertisementRequest = null,
+            managerName = null,
+            email = null,
+            phoneNumber = null,
+            businessNumberType = null,
+            businessNumber = null,
+            invoiceMethod = null,
+            creativeMethod = null,
+            formAnswers = null,
+            paymentAmount = 500_000,
+            registeredAt = REGISTERED_AT,
+            updatedAt = REGISTERED_AT,
+            products = emptyList(),
+            targets = emptyList(),
+        )
+        Mockito.`when`(adminAdvertisementContractService.getContract(CONTRACT_ID)).thenReturn(detail)
+
+        // when & then
+        val result = mockMvc.perform(admin(get("$PATH/$CONTRACT_ID")))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.source").value("ADMIN"))
+            .andExpect(jsonPath("$.data.status").value("APPROVED"))
+            .andExpect(jsonPath("$.data.categories").isEmpty)
+            .andExpect(jsonPath("$.data.paymentAmount").value(500_000))
+        listOf(
+            "recruitmentUrl", "recruitmentDeadline", "purpose", "budgetAmount", "scheduleRequest", "advertisementRequest", "managerName",
+            "email", "phoneNumber", "businessNumberType", "businessNumber", "invoiceMethod", "creativeMethod", "formAnswers", "targetId",
+        ).forEach { field ->
+            result.andExpect(jsonPath("$.data.$field").value(org.hamcrest.Matchers.nullValue()))
+        }
     }
 
     @Test

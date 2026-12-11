@@ -60,11 +60,12 @@ interface AdminAdvertisementContractApi {
         summary = "광고 계약 목록 조회",
         description = """
             광고 계약을 ID 내림차순으로 조회합니다. source, status, promotionTarget, category, companyName, createdFrom·createdTo 필터를 지원합니다.
-            서로 다른 필터는 AND로 결합하고, status를 여러 번 보내면 그중 하나에 해당하는 계약을 찾습니다.
+            서로 다른 필터는 AND로 결합하고, source·status를 여러 번 보내면 그중 하나에 해당하는 계약을 찾습니다.
+            source는 APPLICATION_FORM(광고 신청), COMPANY_POSTING(비즈니스 공고 등록), ADMIN(어드민 등록)이며 보내지 않으면 모든 경로입니다.
             companyName은 앞뒤 공백을 제거한 뒤 대소문자를 가리지 않는 부분 검색을 합니다.
             createdFrom과 createdTo는 생성일 기준이며 양 끝 날짜를 포함합니다. page는 1부터 시작하고 기본 1, size 기본 20·최대 100입니다.
-            COMPANY_POSTING 계약도 포함하며, categories는 신청 희망 카테고리입니다. 연결 상품은 상세 조회에서 확인합니다.
-            budgetAmount는 신청 폼에 적은 예정 예산(원)이며, 적지 않은 신청과 COMPANY_POSTING 계약은 null입니다.
+            categories는 신청 희망 카테고리입니다. 연결 상품은 상세 조회에서 확인합니다.
+            budgetAmount는 신청 폼에 적은 예정 예산(원)이며, 적지 않은 신청과 COMPANY_POSTING·ADMIN 계약은 null입니다.
         """,
     )
     @ApiResponses(
@@ -82,7 +83,8 @@ interface AdminAdvertisementContractApi {
     fun getContracts(
         @Min(1) page: Int,
         @Min(1) @Max(100) size: Int,
-        source: AdvertisementContractSource?,
+        @Parameter(description = "여러 번 전달하면 해당 경로 중 하나로 생긴 계약을 조회합니다.")
+        sources: List<AdvertisementContractSource>?,
         @Parameter(description = "여러 번 전달하면 해당 상태 중 하나인 계약을 조회합니다.")
         statuses: List<AdvertisementContractStatus>?,
         promotionTarget: AdvertisementContractPromotionTarget?,
@@ -136,7 +138,9 @@ interface AdminAdvertisementContractApi {
     @Operation(
         operationId = "getAdvertisementContract",
         summary = "광고 계약 상세 조회",
-        description = "계약 신청 원문, 희망 카테고리와 제거되지 않은 연결 상품, 리포트 대상 공고(targets)를 반환합니다. 상품명과 category는 조회 시점의 현재 상품 값이며 판매 당시 스냅샷이 아닙니다. 삭제된 상품도 연결과 현재 상품명, 삭제 여부를 표시합니다.",
+        description = "계약 신청 원문, 희망 카테고리와 제거되지 않은 연결 상품, 리포트 대상 공고(targets)를 반환합니다. " +
+            "ADMIN 계약은 신청 폼에서만 받는 칸(모집 마감일, 광고 목적, 예산, 요청사항, 사업자 번호, 계산서·소재 방식, 폼 답변)이 null이고 categories는 빈 배열입니다. " +
+            "상품명과 category는 조회 시점의 현재 상품 값이며 판매 당시 스냅샷이 아닙니다. 삭제된 상품도 연결과 현재 상품명, 삭제 여부를 표시합니다.",
     )
     @ApiResponses(
         value = [
