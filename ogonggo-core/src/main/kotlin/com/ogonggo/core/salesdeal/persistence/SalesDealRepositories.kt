@@ -29,6 +29,17 @@ internal interface SalesDealJpaRepository : JpaRepository<SalesDeal, Long> {
     @Query("select salesDeal from SalesDeal salesDeal where salesDeal.id = :salesDealId and salesDeal.deletedAt is null")
     fun findByIdForUpdate(@Param("salesDealId") salesDealId: Long): SalesDeal?
 
+    /**
+     * 계약 연결 검사용 current read다(2026-12-11, LC-3730). MySQL REPEATABLE READ에서도 앞선 일반 조회가 만든 snapshot 대신
+     * 계약 행을 잠근 뒤의 커밋된 연결을 읽는다.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query(
+        "select salesDeal from SalesDeal salesDeal " +
+            "where salesDeal.advertisementContractId = :advertisementContractId and salesDeal.deletedAt is null",
+    )
+    fun findAllLinkedToForUpdate(@Param("advertisementContractId") advertisementContractId: Long): List<SalesDeal>
+
     /** 삭제는 반복해도 성공해야 하므로 이미 삭제된 딜도 잠가 찾는다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select salesDeal from SalesDeal salesDeal where salesDeal.id = :salesDealId")

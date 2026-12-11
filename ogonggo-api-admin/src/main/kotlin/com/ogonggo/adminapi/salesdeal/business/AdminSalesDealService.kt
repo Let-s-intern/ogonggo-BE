@@ -6,6 +6,7 @@ import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardTableResult
 import com.ogonggo.adminapi.salesdeal.implement.SalesDealChangeNoteAppender
 import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionNames
 import com.ogonggo.adminapi.salestimelinenote.implement.SalesTimelineNoteResultReader
+import com.ogonggo.core.advertisementcontract.implement.AdvertisementContractReader
 import com.ogonggo.core.salesboardtable.domain.SalesBoardTableProperty
 import com.ogonggo.core.salesdeal.domain.SalesDeal
 import com.ogonggo.core.salesdeal.domain.SalesDealStage
@@ -49,6 +50,7 @@ class AdminSalesDealService(
     private val salesOptionReader: SalesOptionReader,
     private val salesTimelineNoteResultReader: SalesTimelineNoteResultReader,
     private val userReader: UserReader,
+    private val advertisementContractReader: AdvertisementContractReader,
     private val clock: Clock,
 ) {
 
@@ -132,6 +134,32 @@ class AdminSalesDealService(
         return AdminSalesDealCustomFieldsResult(deal.requiredId(), deal.customFields)
     }
 
+    /**
+     * 딜에 광고 계약을 연결하고 `광고 계약: 없음 → #12 회사명 · 공고명` 메모를 남긴다(2026-12-11, LC-3730). 같은 계약이면 그대로 성공한다.
+     * 같은 계약을 두 딜에 동시에 붙이지 못하게 계약 행을 잠근 뒤 연결한다. 없는 계약은 404 `ADVERTISEMENT_CONTRACT_NOT_FOUND`,
+     * 지우지 않은 다른 딜에 붙은 계약은 409 `ADVERTISEMENT_CONTRACT_LINKED_TO_OTHER_DEAL`, 다른 계약이 붙은 딜은
+     * 409 `SALES_DEAL_ADVERTISEMENT_CONTRACT_ALREADY_LINKED`다.
+     */
+    @Transactional
+    fun linkAdvertisementContract(adminUserId: Long, salesDealId: Long, advertisementContractId: Long) {
+        val deal = salesDealReader.readForUpdate(salesDealId)
+        salesLeadReader.read(deal.salesLeadId)
+        advertisementContractReader.readForUpdate(advertisementContractId)
+        val before = deal.state()
+        salesDealManager.linkAdvertisementContract(deal, advertisementContractId)
+        salesDealChangeNoteAppender.appendChanged(before, deal, adminUserId)
+    }
+
+    /** 딜의 광고 계약 연결을 풀고 메모를 남긴다. 계약은 그대로 남는다. 연결이 없으면 메모 없이 성공한다. */
+    @Transactional
+    fun unlinkAdvertisementContract(adminUserId: Long, salesDealId: Long) {
+        val deal = salesDealReader.readForUpdate(salesDealId)
+        salesLeadReader.read(deal.salesLeadId)
+        val before = deal.state()
+        salesDealManager.unlinkAdvertisementContract(deal)
+        salesDealChangeNoteAppender.appendChanged(before, deal, adminUserId)
+    }
+
     /** 소프트 삭제하고 `딜 '<이름>' 지움` 메모를 남긴다. 이미 지운 딜은 아무것도 하지 않고 성공한다. 처음부터 없던 딜은 404다. */
     @Transactional
     fun deleteDeal(adminUserId: Long, salesDealId: Long) {
@@ -210,7 +238,8 @@ class AdminSalesDealService(
             deals.mapNotNull { it.managerUserId } + deals.mapNotNull { salesLeads[it.salesLeadId]?.managerUserId },
         )
         val optionNames = AdminSalesOptionNames(salesOptionReader.readAll())
-        return deals.map { AdminSalesDealResult.from(it, salesLeads.getValue(it.salesLeadId), managerNames, optionNames) }
+        val contracts = advertisementContractReader.readAllByIds(deals.mapNotNull { it.advertisementContractId })
+        return deals.map { AdminSalesDealResult.from(it, salesLeads.getValue(it.salesLeadId), managerNames, optionNames, contracts) }
     }
 
     private fun readRules(managerUserIds: Collection<Long>): DealRules = DealRules(

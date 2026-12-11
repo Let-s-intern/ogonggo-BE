@@ -1,6 +1,7 @@
 package com.ogonggo.adminapi.salesdeal.presentation.response
 
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealBulkDeleteResult
+import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealContractResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealCustomFieldsResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealImportResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealLeadResult
@@ -9,6 +10,7 @@ import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealPaymentResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealResult
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadManagerResponse
 import com.ogonggo.adminapi.salesoption.presentation.response.AdminSalesOptionRefResponse
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.salesdeal.domain.SalesDealStage
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import io.swagger.v3.oas.annotations.media.Schema
@@ -48,6 +50,8 @@ data class AdminSalesDealResponse(
     val payment: AdminSalesDealPaymentResponse,
     @Schema(description = CUSTOM_FIELDS_DESCRIPTION)
     val customFields: Map<String, Any>,
+    @Schema(description = "연결한 광고 계약의 요약. 연결이 없으면 null입니다.", nullable = true)
+    val advertisementContract: AdminSalesDealContractResponse?,
     val createdAt: LocalDateTime,
 ) {
     companion object {
@@ -64,8 +68,23 @@ data class AdminSalesDealResponse(
             legacyId = result.legacyId,
             payment = AdminSalesDealPaymentResponse.from(result.payment),
             customFields = result.customFields,
+            advertisementContract = result.advertisementContract?.let(AdminSalesDealContractResponse::from),
             createdAt = result.createdAt,
         )
+    }
+}
+
+data class AdminSalesDealContractResponse(
+    @Schema(description = "광고 계약 식별자(advertisement_contracts.id). 계약 상세 경로에 씁니다.")
+    val id: Long,
+    val companyName: String,
+    @Schema(description = "공고명(광고명)")
+    val recruitmentTitle: String,
+    val status: AdvertisementContractStatus,
+) {
+    companion object {
+        fun from(result: AdminSalesDealContractResult) =
+            AdminSalesDealContractResponse(result.id, result.companyName, result.recruitmentTitle, result.status)
     }
 }
 

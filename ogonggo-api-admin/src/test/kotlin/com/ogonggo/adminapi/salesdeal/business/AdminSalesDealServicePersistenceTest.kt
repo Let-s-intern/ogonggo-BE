@@ -7,6 +7,12 @@ import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardService
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadService
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesTimelineNoteCommand
 import com.ogonggo.adminapi.salestimelinenote.business.AdminSalesTimelineNoteService
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPromotionTarget
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
+import com.ogonggo.core.advertisementcontract.error.AdvertisementContractErrorCode
+import com.ogonggo.core.advertisementcontract.implement.AdvertisementContractAppender
+import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractAdminAppendDto
+import com.ogonggo.core.error.ConflictException
 import com.ogonggo.core.error.EntityNotFoundException
 import com.ogonggo.core.error.InvalidValueException
 import com.ogonggo.core.salesboardtable.domain.SalesBoardTableProperty
@@ -26,6 +32,7 @@ import com.ogonggo.core.user.implement.UserAppender
 import com.ogonggo.core.user.implement.UserManager
 import com.ogonggo.core.user.implement.dto.UserAppendDto
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -52,6 +59,7 @@ class AdminSalesDealServicePersistenceTest @Autowired constructor(
     private val boardService: AdminSalesBoardService,
     private val salesTimelineNoteReader: SalesTimelineNoteReader,
     private val salesDealTableManager: SalesDealTableManager,
+    private val contractAppender: AdvertisementContractAppender,
     private val userAppender: UserAppender,
     private val userManager: UserManager,
     private val jdbcTemplate: JdbcTemplate,
@@ -379,6 +387,61 @@ class AdminSalesDealServicePersistenceTest @Autowired constructor(
     }
 
     @Test
+    fun `광고 계약을 연결하면 딜에 계약 요약을 싣고 메모를 남기며, 같은 계약 재연결은 그대로이고 해제도 메모를 남긴다`() {
+        // given
+        val dealId = service.createDeal(admin, create())
+        val contractId = contract("배너 광고")
+
+        // when
+        service.linkAdvertisementContract(admin, dealId, contractId)
+        service.linkAdvertisementContract(admin, dealId, contractId)
+
+        // then
+        assertEquals(
+            AdminSalesDealContractResult(contractId, "클래스101", "배너 광고", AdvertisementContractStatus.APPROVED),
+            service.getDeal(dealId).advertisementContract,
+        )
+        assertEquals(
+            listOf("딜 '취업 특강' 광고 계약: 없음 → #$contractId 클래스101 · 배너 광고", "딜 '취업 특강' 만듦"),
+            notes(classLead).map { it.content },
+        )
+
+        // when
+        service.unlinkAdvertisementContract(admin, dealId)
+        service.unlinkAdvertisementContract(admin, dealId)
+
+        // then
+        assertNull(service.getDeal(dealId).advertisementContract)
+        assertEquals("딜 '취업 특강' 광고 계약: #$contractId 클래스101 · 배너 광고 → 없음", notes(classLead).first().content)
+        assertEquals(3, notes(classLead).size)
+    }
+
+    @Test
+    fun `다른 딜에 붙은 계약과 계약이 붙은 딜은 409, 없는 계약은 404이고, 지운 딜에 붙었던 계약은 다시 연결한다`() {
+        // given
+        val owner = service.createDeal(admin, create(name = "첫 딜"))
+        val other = service.createDeal(admin, create(name = "둘째 딜", salesLeadId = wadizLead))
+        val contractId = contract("배너 광고")
+        val anotherContractId = contract("카카오 광고")
+        service.linkAdvertisementContract(admin, owner, contractId)
+
+        // when
+        val linkedToOther = assertThrows(ConflictException::class.java) { service.linkAdvertisementContract(admin, other, contractId) }
+        val alreadyLinked = assertThrows(ConflictException::class.java) {
+            service.linkAdvertisementContract(admin, owner, anotherContractId)
+        }
+        val missing = assertThrows(EntityNotFoundException::class.java) { service.linkAdvertisementContract(admin, other, 999_999) }
+        service.deleteDeal(admin, owner)
+        service.linkAdvertisementContract(admin, other, contractId)
+
+        // then
+        assertEquals(SalesDealErrorCode.ADVERTISEMENT_CONTRACT_LINKED_TO_OTHER_DEAL, linkedToOther.errorCode)
+        assertEquals(SalesDealErrorCode.SALES_DEAL_ADVERTISEMENT_CONTRACT_ALREADY_LINKED, alreadyLinked.errorCode)
+        assertEquals(AdvertisementContractErrorCode.ADVERTISEMENT_CONTRACT_NOT_FOUND, missing.errorCode)
+        assertEquals(contractId, service.getDeal(other).advertisementContract?.id)
+    }
+
+    @Test
     fun `딜 변경 메모는 사람이 만들거나 고치거나 지울 수 없다`() {
         // given
         service.createDeal(admin, create())
@@ -399,6 +462,20 @@ class AdminSalesDealServicePersistenceTest @Autowired constructor(
         assertEquals("type" to "딜 변경 메모는 지울 수 없습니다.", delete.fieldName to delete.reason)
         assertEquals(1, notes(classLead).size)
     }
+
+    private fun contract(title: String): Long = contractAppender.appendForAdmin(
+        AdvertisementContractAdminAppendDto(
+            userId = null,
+            promotionTarget = AdvertisementContractPromotionTarget.JOB,
+            companyName = "클래스101",
+            recruitmentTitle = title,
+            recruitmentUrl = null,
+            managerName = null,
+            email = null,
+            phoneNumber = null,
+            paymentAmount = null,
+        ),
+    )
 
     private fun noteCommand(
         type: SalesTimelineNoteType,

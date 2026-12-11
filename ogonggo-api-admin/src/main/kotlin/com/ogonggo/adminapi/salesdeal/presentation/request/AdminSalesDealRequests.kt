@@ -215,6 +215,16 @@ data class AdminSalesDealCustomFieldsRequest(
     val values: Map<String, Any?>,
 )
 
+/** 딜에 연결할 광고 계약(2026-12-11, LC-3730). */
+data class AdminSalesDealContractLinkRequest(
+    @Schema(description = "연결할 광고 계약(advertisement_contracts.id). 지우지 않은 다른 딜에 붙은 계약은 연결할 수 없습니다.")
+    @field:NotNull
+    @field:Positive
+    val advertisementContractId: Long?,
+) {
+    fun toAdvertisementContractId(): Long = checkNotNull(advertisementContractId) { "검증을 거친 광고 계약 식별자가 없습니다." }
+}
+
 /** 한 번에 지울 수 있는 딜 수. 리드 여러 건 삭제와 같다. */
 private const val MAX_BULK_DELETE_SALES_DEAL_IDS = 500
 

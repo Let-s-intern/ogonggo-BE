@@ -286,7 +286,7 @@ class AdminOpenApiContractTest @Autowired constructor(
         assertEquals(
             setOf(
                 "id", "salesLeadId", "salesLead", "name", "stageId", "periodStartDate", "periodEndDate", "manager", "memo",
-                "legacyId", "payment", "customFields", "createdAt",
+                "legacyId", "payment", "customFields", "advertisementContract", "createdAt",
             ),
             document.at("/components/schemas/AdminSalesDealResponse/properties").fieldNames().asSequence().toSet(),
         )

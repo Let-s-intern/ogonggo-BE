@@ -7,6 +7,7 @@ import com.ogonggo.adminapi.error.AdminApiExceptionHandler
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
 import com.ogonggo.adminapi.error.InvalidRequestFieldsException
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealBulkDeleteResult
+import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealContractResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealCreateCommand
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealCustomFieldsResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealImportResult
@@ -20,6 +21,9 @@ import com.ogonggo.adminapi.salesdeal.business.Sent
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadManagerResult
 import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionRefResult
 import com.ogonggo.adminapi.salesboard.business.AdminSalesBoardTableResult
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
+import com.ogonggo.core.advertisementcontract.error.AdvertisementContractErrorCode
+import com.ogonggo.core.error.ConflictException
 import com.ogonggo.core.error.EntityNotFoundException
 import com.ogonggo.core.error.InvalidValueException
 import com.ogonggo.core.salesboardtable.domain.SalesBoardTableProperty
@@ -173,6 +177,59 @@ class AdminSalesDealControllerTest @Autowired constructor(
             .andExpect(jsonPath("$.status").value(404))
         mockMvc.perform(admin(patch("$PATH/0").contentType(MediaType.APPLICATION_JSON).content("{}")))
             .andExpect(status().isBadRequest)
+    }
+
+    @Test
+    fun `광고 계약 연결은 계약 id를 넘기고 연결 계약 요약이 담긴 딜을 주며, 해제는 200과 data null 이다`() {
+        // given
+        val contract = AdminSalesDealContractResult(12L, "클래스101", "취업 특강 배너", AdvertisementContractStatus.APPROVED)
+        Mockito.`when`(adminSalesDealService.getDeal(5L)).thenReturn(deal().copy(advertisementContract = contract))
+
+        // when & then
+        mockMvc.perform(admin(put("$PATH/5/advertisement-contract").contentType(MediaType.APPLICATION_JSON).content("""{"advertisementContractId": 12}""")))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.advertisementContract.id").value(12))
+            .andExpect(jsonPath("$.data.advertisementContract.companyName").value("클래스101"))
+            .andExpect(jsonPath("$.data.advertisementContract.recruitmentTitle").value("취업 특강 배너"))
+            .andExpect(jsonPath("$.data.advertisementContract.status").value("APPROVED"))
+        Mockito.verify(adminSalesDealService).linkAdvertisementContract(ADMIN_ID, 5L, 12L)
+        mockMvc.perform(admin(delete("$PATH/5/advertisement-contract")))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data").isEmpty)
+        Mockito.verify(adminSalesDealService).unlinkAdvertisementContract(ADMIN_ID, 5L)
+    }
+
+    @Test
+    fun `광고 계약 연결은 계약 id가 없으면 400, 없는 딜·계약은 404, 다른 딜에 붙은 계약은 409다`() {
+        // given
+        Mockito.doThrow(EntityNotFoundException(SalesDealErrorCode.SALES_DEAL_NOT_FOUND))
+            .`when`(adminSalesDealService).linkAdvertisementContract(ADMIN_ID, 9L, 12L)
+        Mockito.doThrow(EntityNotFoundException(AdvertisementContractErrorCode.ADVERTISEMENT_CONTRACT_NOT_FOUND))
+            .`when`(adminSalesDealService).linkAdvertisementContract(ADMIN_ID, 5L, 404L)
+        Mockito.doThrow(ConflictException(SalesDealErrorCode.ADVERTISEMENT_CONTRACT_LINKED_TO_OTHER_DEAL))
+            .`when`(adminSalesDealService).linkAdvertisementContract(ADMIN_ID, 5L, 13L)
+        Mockito.doThrow(EntityNotFoundException(SalesDealErrorCode.SALES_DEAL_NOT_FOUND))
+            .`when`(adminSalesDealService).unlinkAdvertisementContract(ADMIN_ID, 9L)
+        val url = "$PATH/5/advertisement-contract"
+
+        // when & then
+        listOf("{}", """{"advertisementContractId": 0}""").forEach { body ->
+            mockMvc.perform(admin(put(url).contentType(MediaType.APPLICATION_JSON).content(body)))
+                .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.startsWith("[advertisementContractId]")))
+        }
+        mockMvc.perform(admin(put("$PATH/9/advertisement-contract").contentType(MediaType.APPLICATION_JSON).content("""{"advertisementContractId": 12}""")))
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.code").value("SALES_DEAL_NOT_FOUND"))
+        mockMvc.perform(admin(put(url).contentType(MediaType.APPLICATION_JSON).content("""{"advertisementContractId": 404}""")))
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.code").value("ADVERTISEMENT_CONTRACT_NOT_FOUND"))
+        mockMvc.perform(admin(put(url).contentType(MediaType.APPLICATION_JSON).content("""{"advertisementContractId": 13}""")))
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.code").value("ADVERTISEMENT_CONTRACT_LINKED_TO_OTHER_DEAL"))
+        mockMvc.perform(admin(delete("$PATH/9/advertisement-contract")))
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.code").value("SALES_DEAL_NOT_FOUND"))
     }
 
     @Test
@@ -333,6 +390,7 @@ class AdminSalesDealControllerTest @Autowired constructor(
         legacyId = null,
         payment = AdminSalesDealPaymentResult(500_000, false, null),
         customFields = mapOf("c_type" to "o_edu"),
+        advertisementContract = null,
         createdAt = LocalDateTime.of(2026, 12, 9, 10, 0),
     )
 

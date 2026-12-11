@@ -40,9 +40,10 @@ class SalesDealManager internal constructor(
     /**
      * 딜에 광고 계약을 연결한다. 그 계약이 지우지 않은 다른 딜에 붙어 있으면 409다. 지운 딜에 붙었던 계약은 다시 붙일 수 있다.
      * 같은 계약을 두 딜에 동시에 붙이는 요청이 둘 다 통과하지 않도록, 부르는 쪽이 계약 행을 먼저 잠근다.
+     * 검사는 잠근 뒤의 커밋된 연결을 보는 current read라 호출한 서비스의 트랜잭션 안에서 부른다.
      */
     fun linkAdvertisementContract(salesDeal: SalesDeal, advertisementContractId: Long) {
-        val linkedToOther = salesDealRepository.findAllByAdvertisementContractIdAndDeletedAtIsNull(advertisementContractId)
+        val linkedToOther = salesDealRepository.findAllLinkedToForUpdate(advertisementContractId)
             .any { it.id != salesDeal.id }
         if (linkedToOther) {
             throw ConflictException(SalesDealErrorCode.ADVERTISEMENT_CONTRACT_LINKED_TO_OTHER_DEAL)
