@@ -140,6 +140,7 @@ class UserOpenApiContractTest @Autowired constructor(
                 "BOOTCAMP_LIST_TOP_BANNER",
                 "BOOTCAMP_LIST_BOTTOM_BANNER",
                 "BOOTCAMP_DETAIL_BANNER",
+                "HOME_POPUP_BANNER",
             ),
             position.at("/schema/enum").map { it.asText() }.toSet(),
         )

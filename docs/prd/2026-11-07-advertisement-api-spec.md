@@ -159,7 +159,7 @@ API별 도메인 오류의 code·message는 기준 커밋에 실제 존재하는
 | 이름 | 허용 값 |
 | --- | --- |
 | AdvertisementProductCategory | `JOB_POSTING`, `BANNER`, `INSTAGRAM_1`, `INSTAGRAM_2`, `KAKAO_1`, `KAKAO_2`, `KAKAO_CRM`(2026-11-09 추가, LC-3589) |
-| AdvertisementProductPosition | `JOB_HOME_TOP_BANNER`, `JOB_HOME_BOTTOM_BANNER`, `JOB_DETAIL_BANNER`, `BOOTCAMP_LIST_TOP_BANNER`, `BOOTCAMP_LIST_BOTTOM_BANNER`, `BOOTCAMP_DETAIL_BANNER` |
+| AdvertisementProductPosition | `JOB_HOME_TOP_BANNER`, `JOB_HOME_BOTTOM_BANNER`, `JOB_DETAIL_BANNER`, `BOOTCAMP_LIST_TOP_BANNER`, `BOOTCAMP_LIST_BOTTOM_BANNER`, `BOOTCAMP_DETAIL_BANNER`, `HOME_POPUP_BANNER`(2026-12-11 추가, LC-3728) |
 | AdvertisementContractSource | `APPLICATION_FORM`, `COMPANY_POSTING` |
 | AdvertisementContractStatus | `REQUESTED`, `NEGOTIATING`, `APPROVED`, `REJECTED` |
 | AdvertisementContractPromotionTarget | `JOB`, `BOOTCAMP` |
@@ -169,7 +169,7 @@ API별 도메인 오류의 code·message는 기준 커밋에 실제 존재하는
 | AdvertisementExposureTargetType | `JOB`, `BOOTCAMP` |
 | AdvertisementExposureMoveDirection | `UP`, `DOWN` |
 
-position 6개는 모두 BANNER 소속이다. JOB_POSTING의 구체적인 position은 아직 없다. INSTAGRAM·KAKAO의 실제 채널 명칭은 미정이다. 기존 enum 선택지 API의 name을 사용하고, UI 문구·목 구좌 코드·숫자 code를 그대로 전달하지 않는다.
+position 7개는 모두 BANNER 소속이다. JOB_POSTING의 구체적인 position은 아직 없다. INSTAGRAM·KAKAO의 실제 채널 명칭은 미정이다. 기존 enum 선택지 API의 name을 사용하고, UI 문구·목 구좌 코드·숫자 code를 그대로 전달하지 않는다.
 
 ## 4. 요청·응답 상세
 
