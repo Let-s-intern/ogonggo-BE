@@ -24,7 +24,7 @@ class AdvertisementContractManager internal constructor(
     private val advertisementContractProductRepository: AdvertisementContractProductJpaRepository,
 ) {
 
-    /** 신청 폼 계약만 바꾼다. 비즈니스 공고 계약은 409다. */
+    /** 신청 폼·어드민 계약만 바꾼다. 비즈니스 공고 계약은 409다. */
     fun changeStatus(contract: AdvertisementContract, status: AdvertisementContractStatus) {
         contract.changeStatus(status)
         advertisementContractRepository.save(contract)

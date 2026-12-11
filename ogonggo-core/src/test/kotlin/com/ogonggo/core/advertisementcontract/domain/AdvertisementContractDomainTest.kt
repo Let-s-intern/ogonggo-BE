@@ -220,6 +220,131 @@ class AdvertisementContractDomainTest {
         assertEquals(null, companyPostingContract().formAnswers)
     }
 
+    @Test
+    fun `어드민 계약은 회사명과 공고명만으로 승인 상태로 만들고 빈 선택 칸은 값 없음으로 둔다`() {
+        // when
+        val contract = AdvertisementContract.createByAdmin(
+            userId = null,
+            promotionTarget = AdvertisementContractPromotionTarget.JOB,
+            companyName = "렛츠커리어",
+            recruitmentTitle = "12월 배너 광고",
+            recruitmentUrl = " ",
+            managerName = null,
+            email = "",
+            phoneNumber = null,
+            paymentAmount = null,
+        )
+
+        // then
+        assertEquals(AdvertisementContractSource.ADMIN, contract.source)
+        assertEquals(AdvertisementContractStatus.APPROVED, contract.status)
+        assertEquals(null, contract.recruitmentUrl)
+        assertEquals(null, contract.email)
+        assertEquals(null, contract.paymentAmount)
+    }
+
+    @Test
+    fun `어드민 계약은 공고 링크, 담당자 칸, 회원, 결제 금액을 선택으로 갖는다`() {
+        // when
+        val contract = adminContract()
+
+        // then
+        assertEquals(7L, contract.userId)
+        assertEquals("https://example.com/recruit", contract.recruitmentUrl)
+        assertEquals("김담당", contract.managerName)
+        assertEquals("marketing@example.com", contract.email)
+        assertEquals("010-1234-5678", contract.phoneNumber)
+        assertEquals(3_000_000, contract.paymentAmount)
+    }
+
+    @Test
+    fun `어드민 계약은 회사명과 공고명을 비울 수 없고 결제 금액은 0 이상이다`() {
+        assertThrows(IllegalArgumentException::class.java) { adminContract(companyName = " ") }
+        assertThrows(IllegalArgumentException::class.java) { adminContract(recruitmentTitle = "") }
+        assertThrows(IllegalArgumentException::class.java) { adminContract(paymentAmount = -1) }
+    }
+
+    @Test
+    fun `어드민 계약은 공고 식별자와 신청 폼에서만 받는 값을 갖지 않는다`() {
+        assertThrows(IllegalArgumentException::class.java) { adminContractOf(targetId = 1L) }
+        assertThrows(IllegalArgumentException::class.java) { adminContractOf(recruitmentDeadline = LocalDate.of(2026, 12, 20)) }
+        assertThrows(IllegalArgumentException::class.java) { adminContractOf(purpose = AdvertisementContractPurpose.FAST_APPLICANTS) }
+        assertThrows(IllegalArgumentException::class.java) { adminContractOf(budgetAmount = 1_000_000) }
+        assertThrows(IllegalArgumentException::class.java) { adminContractOf(categories = setOf(AdvertisementProductCategory.BANNER)) }
+        assertThrows(IllegalArgumentException::class.java) {
+            adminContractOf(businessNumberType = CompanyBusinessNumberType.OVERSEAS)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            adminContractOf(invoiceMethod = AdvertisementContractInvoiceMethod.TAX_INVOICE)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            adminContractOf(formAnswers = listOf(AdvertisementContractFormAnswer("period", "희망 기간", "2주")))
+        }
+    }
+
+    @Test
+    fun `어드민 계약은 운영자가 어느 상태로든 바꾼다`() {
+        // given
+        val contract = adminContract()
+
+        // when
+        contract.changeStatus(AdvertisementContractStatus.REQUESTED)
+        contract.changeStatus(AdvertisementContractStatus.REJECTED)
+
+        // then
+        assertEquals(AdvertisementContractStatus.REJECTED, contract.status)
+    }
+
+    private fun adminContract(
+        companyName: String = "렛츠커리어",
+        recruitmentTitle: String = "12월 배너 광고",
+        paymentAmount: Int? = 3_000_000,
+    ) = AdvertisementContract.createByAdmin(
+        userId = 7L,
+        promotionTarget = AdvertisementContractPromotionTarget.JOB,
+        companyName = companyName,
+        recruitmentTitle = recruitmentTitle,
+        recruitmentUrl = "https://example.com/recruit",
+        managerName = "김담당",
+        email = "marketing@example.com",
+        phoneNumber = "010-1234-5678",
+        paymentAmount = paymentAmount,
+    )
+
+    private fun adminContractOf(
+        targetId: Long? = null,
+        recruitmentDeadline: LocalDate? = null,
+        purpose: AdvertisementContractPurpose? = null,
+        budgetAmount: Int? = null,
+        categories: Set<AdvertisementProductCategory> = emptySet(),
+        businessNumberType: CompanyBusinessNumberType? = null,
+        invoiceMethod: AdvertisementContractInvoiceMethod? = null,
+        formAnswers: List<AdvertisementContractFormAnswer>? = null,
+    ) = AdvertisementContract(
+        source = AdvertisementContractSource.ADMIN,
+        status = AdvertisementContractStatus.APPROVED,
+        userId = null,
+        promotionTarget = AdvertisementContractPromotionTarget.JOB,
+        targetId = targetId,
+        companyName = "렛츠커리어",
+        recruitmentTitle = "12월 배너 광고",
+        recruitmentUrl = null,
+        recruitmentDeadline = recruitmentDeadline,
+        purpose = purpose,
+        budgetAmount = budgetAmount,
+        categories = categories,
+        scheduleRequest = null,
+        advertisementRequest = null,
+        managerName = null,
+        email = null,
+        phoneNumber = null,
+        businessNumberType = businessNumberType,
+        businessNumber = null,
+        invoiceMethod = invoiceMethod,
+        creativeMethod = null,
+        formAnswers = formAnswers,
+    )
+
     private fun requestByForm(formAnswers: List<AdvertisementContractFormAnswer>?) = AdvertisementContract.requestByForm(
         userId = null,
         promotionTarget = AdvertisementContractPromotionTarget.JOB,
