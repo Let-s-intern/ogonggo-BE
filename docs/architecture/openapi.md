@@ -2,7 +2,7 @@
 
 - 상태: Accepted
 - 결정일: 2026-08-27
-- 최종 변경일: 2026-11-08
+- 최종 변경일: 2026-12-13
 - 적용 범위: `ogonggo-api-user`, `ogonggo-api-admin`
 - 예상 독자: API를 개발·연동·검증하는 서버·클라이언트 개발자
 - 리뷰 상태: 팀 리뷰 필요
@@ -102,7 +102,7 @@ PUT  /api/v1/users/me/jobs/{jobId}   replaceMyJob
 
 ## 5. 인증 명세
 
-두 API는 `BearerAuth`라는 HTTP bearer/JWT Security Scheme을 제공합니다. 인증이 필요한 API 인터페이스나 메서드에만 `@SecurityRequirement`를 선언합니다.
+두 API는 `BearerAuth`라는 HTTP bearer/JWT Security Scheme을 제공합니다. 인증이 필요한 API 인터페이스나 메서드에만 `@SecurityRequirement`를 선언합니다. 서버 간 호출용으로 `X-Internal-Api-Key` 헤더의 `InternalApiKey` Security Scheme도 함께 제공하며, 관리자 API의 AI 서버 경로(`/api/v1/internal/**`)와 사용자 API의 렛츠커리어 동기화 경로가 씁니다(`UserOpenApiConfiguration`, `AdminOpenApiConfiguration`).
 
 로그인과 토큰 재발급처럼 공개된 작업에는 Security Requirement를 붙이지 않습니다. 전역 인증 요구를 선언한 뒤 공개 작업에서 해제하는 방식은 실제 Security 정책과 어긋나기 쉬워 사용하지 않습니다.
 
