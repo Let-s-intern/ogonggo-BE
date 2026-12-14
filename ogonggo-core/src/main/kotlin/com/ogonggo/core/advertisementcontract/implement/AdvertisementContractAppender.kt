@@ -55,12 +55,15 @@ class AdvertisementContractAppender internal constructor(
             userId = dto.userId,
             promotionTarget = dto.promotionTarget,
             companyName = dto.companyName,
+            contractName = dto.contractName,
             recruitmentTitle = dto.recruitmentTitle,
             recruitmentUrl = dto.recruitmentUrl,
             managerName = dto.managerName,
             email = dto.email,
             phoneNumber = dto.phoneNumber,
             paymentAmount = dto.paymentAmount,
+            paid = dto.paid,
+            paidDate = dto.paidDate,
         ),
     )
 

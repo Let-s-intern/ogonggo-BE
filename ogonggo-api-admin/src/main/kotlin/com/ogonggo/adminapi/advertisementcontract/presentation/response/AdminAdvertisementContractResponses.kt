@@ -20,6 +20,12 @@ import io.swagger.v3.oas.annotations.media.Schema
 import java.time.LocalDate
 import java.time.LocalDateTime
 
+private const val CONTRACT_NAME_DESCRIPTION =
+    "계약 이름. 화면이 공고명 대신 보입니다. 어드민 계약은 운영자가 정하고, 신청 폼·비즈니스 공고 계약은 공고명과 같습니다."
+private const val RECRUITMENT_TITLE_DESCRIPTION = "공고명. 어드민 계약은 비울 수 있어 null일 수 있습니다."
+private const val PAID_DESCRIPTION = "결제 완료. 처음에는 false입니다."
+private const val PAID_DATE_DESCRIPTION = "결제일(yyyy-MM-dd). 결제 완료가 아니어도 둘 수 있고 없으면 null입니다."
+
 data class AdminAdvertisementContractSummaryResponse(
     val id: Long,
     val source: AdvertisementContractSource,
@@ -27,11 +33,18 @@ data class AdminAdvertisementContractSummaryResponse(
     val promotionTarget: AdvertisementContractPromotionTarget,
     val targetId: Long?,
     val companyName: String,
-    val recruitmentTitle: String,
+    @field:Schema(description = CONTRACT_NAME_DESCRIPTION)
+    val contractName: String,
+    @field:Schema(description = RECRUITMENT_TITLE_DESCRIPTION, nullable = true)
+    val recruitmentTitle: String?,
     val recruitmentDeadline: LocalDate?,
     val budgetAmount: Int?,
     val categories: List<AdvertisementProductCategory>,
     val paymentAmount: Int?,
+    @field:Schema(description = PAID_DESCRIPTION)
+    val paid: Boolean,
+    @field:Schema(description = PAID_DATE_DESCRIPTION, nullable = true)
+    val paidDate: LocalDate?,
     val registeredAt: LocalDateTime,
     val updatedAt: LocalDateTime,
 ) {
@@ -43,11 +56,14 @@ data class AdminAdvertisementContractSummaryResponse(
             promotionTarget = result.promotionTarget,
             targetId = result.targetId,
             companyName = result.companyName,
+            contractName = result.contractName,
             recruitmentTitle = result.recruitmentTitle,
             recruitmentDeadline = result.recruitmentDeadline,
             budgetAmount = result.budgetAmount,
             categories = result.categories,
             paymentAmount = result.paymentAmount,
+            paid = result.paid,
+            paidDate = result.paidDate,
             registeredAt = result.registeredAt,
             updatedAt = result.updatedAt,
         )
@@ -62,7 +78,10 @@ data class AdminAdvertisementContractDetailResponse(
     val targetId: Long?,
     val promotionTarget: AdvertisementContractPromotionTarget,
     val companyName: String,
-    val recruitmentTitle: String,
+    @field:Schema(description = CONTRACT_NAME_DESCRIPTION)
+    val contractName: String,
+    @field:Schema(description = RECRUITMENT_TITLE_DESCRIPTION, nullable = true)
+    val recruitmentTitle: String?,
     val recruitmentUrl: String?,
     val recruitmentDeadline: LocalDate?,
     val purpose: AdvertisementContractPurpose?,
@@ -87,6 +106,10 @@ data class AdminAdvertisementContractDetailResponse(
     )
     val formAnswers: List<AdminAdvertisementContractFormAnswerResponse>?,
     val paymentAmount: Int?,
+    @field:Schema(description = PAID_DESCRIPTION)
+    val paid: Boolean,
+    @field:Schema(description = PAID_DATE_DESCRIPTION, nullable = true)
+    val paidDate: LocalDate?,
     val registeredAt: LocalDateTime,
     val updatedAt: LocalDateTime,
     val products: List<AdminAdvertisementContractProductResponse>,
@@ -102,6 +125,7 @@ data class AdminAdvertisementContractDetailResponse(
             targetId = result.targetId,
             promotionTarget = result.promotionTarget,
             companyName = result.companyName,
+            contractName = result.contractName,
             recruitmentTitle = result.recruitmentTitle,
             recruitmentUrl = result.recruitmentUrl,
             recruitmentDeadline = result.recruitmentDeadline,
@@ -119,6 +143,8 @@ data class AdminAdvertisementContractDetailResponse(
             creativeMethod = result.creativeMethod,
             formAnswers = result.formAnswers?.map(AdminAdvertisementContractFormAnswerResponse::from),
             paymentAmount = result.paymentAmount,
+            paid = result.paid,
+            paidDate = result.paidDate,
             registeredAt = result.registeredAt,
             updatedAt = result.updatedAt,
             products = result.products.map(AdminAdvertisementContractProductResponse::from),

@@ -42,6 +42,7 @@ data class MyAdvertisementContractSummaryResult(
     val status: AdvertisementContractStatus,
     val promotionTarget: AdvertisementContractPromotionTarget,
     val companyName: String,
+    /** 공고명. 공고명을 비운 어드민 계약은 계약 이름을 대신 보인다(2026-12-14, LC-3740). */
     val recruitmentTitle: String,
     val recruitmentDeadline: LocalDate?,
     val categories: List<AdvertisementProductCategory>,
@@ -56,7 +57,7 @@ data class MyAdvertisementContractSummaryResult(
                 status = contract.status,
                 promotionTarget = contract.promotionTarget,
                 companyName = contract.companyName,
-                recruitmentTitle = contract.recruitmentTitle,
+                recruitmentTitle = contract.recruitmentTitle ?: contract.contractName,
                 recruitmentDeadline = contract.recruitmentDeadline,
                 categories = contract.categories.sorted(),
                 paymentAmount = contract.paymentAmount,
@@ -75,6 +76,7 @@ data class MyAdvertisementContractDetailResult(
     val status: AdvertisementContractStatus,
     val promotionTarget: AdvertisementContractPromotionTarget,
     val companyName: String,
+    /** 공고명. 공고명을 비운 어드민 계약은 계약 이름을 대신 보인다(2026-12-14, LC-3740). */
     val recruitmentTitle: String,
     val recruitmentUrl: String?,
     val recruitmentDeadline: LocalDate?,
@@ -105,7 +107,7 @@ data class MyAdvertisementContractDetailResult(
             status = contract.status,
             promotionTarget = contract.promotionTarget,
             companyName = contract.companyName,
-            recruitmentTitle = contract.recruitmentTitle,
+            recruitmentTitle = contract.recruitmentTitle ?: contract.contractName,
             recruitmentUrl = contract.recruitmentUrl,
             recruitmentDeadline = contract.recruitmentDeadline,
             purpose = contract.purpose,

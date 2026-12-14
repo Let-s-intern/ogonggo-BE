@@ -298,6 +298,7 @@ class AdminSalesLeadControllerTest @Autowired constructor(
         // given
         val paid = AdminSalesLeadContractResult(
             contractId = 7L,
+            contractName = "유료 광고",
             recruitmentTitle = "유료 광고",
             status = AdvertisementContractStatus.APPROVED,
             source = AdvertisementContractSource.APPLICATION_FORM,
@@ -329,6 +330,7 @@ class AdminSalesLeadControllerTest @Autowired constructor(
             .andExpect(jsonPath("$.data.advertisementContracts[0].endDate").value(null as Any?))
             .andExpect(jsonPath("$.data.advertisementContracts[0].productCount").value(0))
             .andExpect(jsonPath("$.data.advertisementContracts[1].source").value("APPLICATION_FORM"))
+            .andExpect(jsonPath("$.data.advertisementContracts[1].contractName").value("유료 광고"))
             .andExpect(jsonPath("$.data.advertisementContracts[1].startDate").value("2026-12-01"))
             .andExpect(jsonPath("$.data.advertisementContracts[1].endDate").value("2026-12-21"))
             .andExpect(jsonPath("$.data.advertisementContracts[1].productCount").value(2))

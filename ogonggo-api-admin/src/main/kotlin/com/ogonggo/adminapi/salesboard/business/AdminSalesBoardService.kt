@@ -138,6 +138,7 @@ class AdminSalesBoardService(
                         contractId = contract.contractId,
                         contractProductId = product.contractProductId,
                         productName = product.productName,
+                        contractName = contract.contractName,
                         recruitmentTitle = contract.recruitmentTitle,
                         contractStatus = contract.status,
                         startDate = start,
@@ -222,6 +223,7 @@ class AdminSalesBoardService(
         val products = card.productsByContract[contract.contractId].orEmpty()
         return AdminSalesBoardContractResult(
             contractId = contract.contractId,
+            contractName = contract.contractName,
             recruitmentTitle = contract.recruitmentTitle,
             status = contract.status,
             source = contract.source,

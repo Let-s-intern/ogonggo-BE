@@ -66,7 +66,10 @@ data class SalesLeadContractDto(
     val status: AdvertisementContractStatus,
     /** 계약이 생긴 경로(광고 신청 폼·비즈니스 공고 등). */
     val source: AdvertisementContractSource,
-    val recruitmentTitle: String,
+    /** 계약 이름. 화면이 공고명 대신 보인다(2026-12-14, LC-3740). */
+    val contractName: String,
+    /** 공고명. 어드민 계약은 없을 수 있다. */
+    val recruitmentTitle: String?,
     /** 신청 때 적은 예정 예산. 없을 수 있다. */
     val budgetAmount: Int?,
     /** 협의로 정한 실제 결제 금액. 없을 수 있다. */

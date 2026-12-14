@@ -12,9 +12,7 @@ import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Positive
-import jakarta.validation.constraints.PositiveOrZero
 import jakarta.validation.constraints.Size
-import java.time.LocalDate
 
 private const val CUSTOM_FIELDS_DESCRIPTION =
     "딜 표 문서(GET /sales-deals/table)의 사용자 속성 값. 키는 속성 id이고 값 규칙은 리드의 사용자 속성과 같습니다. null 값은 넣지 않습니다."
@@ -34,9 +32,6 @@ data class CreateAdminSalesDealRequest(
     val name: String?,
     @Schema(description = "딜 단계 id(GET /sales-deals/options 의 stages[].id). 보내지 않으면 맨 앞 단계입니다.")
     val stageId: String? = null,
-    val periodStartDate: LocalDate? = null,
-    @Schema(description = "기간 종료일. 시작일보다 앞일 수 없습니다.")
-    val periodEndDate: LocalDate? = null,
     @Schema(description = "딜 담당 관리자(users.id). 관리자 회원이어야 합니다.")
     @field:Positive
     val managerUserId: Long? = null,
@@ -45,9 +40,6 @@ data class CreateAdminSalesDealRequest(
     @Schema(description = "옛 세일즈 대시보드의 딜 id. CSV 가져오기가 이미 있는 딜을 건너뛰는 데 씁니다.")
     @field:Size(max = SalesDeal.MAX_LEGACY_ID_LENGTH)
     val legacyId: String? = null,
-    @Schema(description = "결제. 보내지 않으면 금액 없음, 결제 완료 아님, 결제일 없음입니다.")
-    @field:Valid
-    val payment: AdminSalesDealPaymentRequest? = null,
     @Schema(description = CUSTOM_FIELDS_DESCRIPTION)
     val customFields: Map<String, Any?>? = null,
 ) {
@@ -55,26 +47,12 @@ data class CreateAdminSalesDealRequest(
         salesLeadId = checkNotNull(salesLeadId) { "검증을 거친 리드 식별자가 없습니다." },
         name = checkNotNull(name) { "검증을 거친 딜 이름이 없습니다." }.trim(),
         stageId = stageId,
-        periodStartDate = periodStartDate,
-        periodEndDate = periodEndDate,
         managerUserId = managerUserId,
         memo = memo.orNullIfBlank(),
         legacyId = legacyId.orNullIfBlank(),
-        paymentAmount = payment?.amount,
-        paid = payment?.paid ?: false,
-        paidDate = payment?.paidDate,
         customFields = customFields.orEmpty(),
     )
 }
-
-data class AdminSalesDealPaymentRequest(
-    @Schema(description = "금액(원). 0 이상의 정수이거나 null입니다.")
-    @field:PositiveOrZero
-    val amount: Long? = null,
-    @Schema(description = "결제 완료. 체크한 딜의 금액이 매출입니다. 보내지 않으면 false입니다.")
-    val paid: Boolean? = null,
-    val paidDate: LocalDate? = null,
-)
 
 /**
  * 딜 고치기. 보낸 칸만 바꾸고 `null`을 보낸 칸은 비운다. 리드·이름·단계는 비울 수 없다.
@@ -106,18 +84,6 @@ class UpdateAdminSalesDealRequest {
             sent += "stageId"
         }
 
-    var periodStartDate: LocalDate? = null
-        set(value) {
-            field = value
-            sent += "periodStartDate"
-        }
-
-    var periodEndDate: LocalDate? = null
-        set(value) {
-            field = value
-            sent += "periodEndDate"
-        }
-
     @Schema(description = "딜 담당 관리자(users.id). null이면 비웁니다.")
     @field:Positive
     var managerUserId: Long? = null
@@ -140,70 +106,21 @@ class UpdateAdminSalesDealRequest {
             sent += "legacyId"
         }
 
-    @Schema(description = "결제. 보낸 칸만 합칩니다(금액만 보내면 결제 완료·결제일은 그대로).")
-    @field:Valid
-    var payment: UpdateAdminSalesDealPaymentRequest? = null
-        set(value) {
-            field = value
-            sent += "payment"
-        }
-
     fun toCommand(): AdminSalesDealUpdateCommand {
         if ("salesLeadId" in sent && salesLeadId == null) throw InvalidRequestFieldException("salesLeadId", REQUIRED)
         if ("name" in sent && name.isNullOrBlank()) throw InvalidRequestFieldException("name", REQUIRED)
         if ("stageId" in sent && stageId == null) throw InvalidRequestFieldException("stageId", REQUIRED)
-        val payment = payment ?: UpdateAdminSalesDealPaymentRequest()
         return AdminSalesDealUpdateCommand(
             salesLeadId = salesLeadId,
             name = name?.trim(),
             stageId = stageId,
-            periodStartDate = sentOrNull("periodStartDate") { periodStartDate },
-            periodEndDate = sentOrNull("periodEndDate") { periodEndDate },
             managerUserId = sentOrNull("managerUserId") { managerUserId },
             memo = sentOrNull("memo") { memo.orNullIfBlank() },
             legacyId = sentOrNull("legacyId") { legacyId.orNullIfBlank() },
-            paymentAmount = payment.amountOrNull(),
-            paid = payment.paidOrNull(),
-            paidDate = payment.paidDateOrNull(),
         )
     }
 
     private fun <T> sentOrNull(name: String, value: () -> T): Sent<T>? = if (name in sent) Sent(value()) else null
-}
-
-/** 딜 고치기의 결제. 보낸 칸만 합친다. 결제 완료는 비울 수 없다. */
-class UpdateAdminSalesDealPaymentRequest {
-    private val sent = mutableSetOf<String>()
-
-    @Schema(description = "금액(원). 0 이상의 정수이고 null이면 비웁니다.")
-    @field:PositiveOrZero
-    var amount: Long? = null
-        set(value) {
-            field = value
-            sent += "amount"
-        }
-
-    @Schema(description = "결제 완료. 비울 수 없습니다.")
-    var paid: Boolean? = null
-        set(value) {
-            field = value
-            sent += "paid"
-        }
-
-    var paidDate: LocalDate? = null
-        set(value) {
-            field = value
-            sent += "paidDate"
-        }
-
-    internal fun amountOrNull(): Sent<Long?>? = if ("amount" in sent) Sent(amount) else null
-
-    internal fun paidOrNull(): Boolean? {
-        if ("paid" in sent && paid == null) throw InvalidRequestFieldException("payment.paid", "참·거짓이어야 합니다.")
-        return paid
-    }
-
-    internal fun paidDateOrNull(): Sent<LocalDate?>? = if ("paidDate" in sent) Sent(paidDate) else null
 }
 
 /** 딜 표의 사용자 속성 값 중 바꿀 것. 보낸 키만 합친다. */

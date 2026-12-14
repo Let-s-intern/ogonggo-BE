@@ -163,7 +163,7 @@ API별 도메인 오류의 code·message는 기준 커밋에 실제 존재하는
 | AdvertisementProductCategory | `JOB_POSTING`, `BANNER`, `INSTAGRAM_1`, `INSTAGRAM_2`, `KAKAO_1`, `KAKAO_2`, `KAKAO_CRM`(2026-11-09 추가, LC-3589) |
 | AdvertisementProductPosition | `JOB_HOME_TOP_BANNER`, `JOB_HOME_BOTTOM_BANNER`, `JOB_DETAIL_BANNER`, `BOOTCAMP_LIST_TOP_BANNER`, `BOOTCAMP_LIST_BOTTOM_BANNER`, `BOOTCAMP_DETAIL_BANNER`, `HOME_POPUP_BANNER`(2026-12-11 추가, LC-3728) |
 | AdvertisementContractSource | `APPLICATION_FORM`, `COMPANY_POSTING`, `ADMIN`(2026-12-11 추가, LC-3730) |
-| AdvertisementContractStatus | `REQUESTED`, `NEGOTIATING`, `APPROVED`, `REJECTED` |
+| AdvertisementContractStatus | `REQUESTED`, `NEGOTIATING`, `APPROVED`, `IN_PROGRESS`, `COMPLETED`, `REJECTED` (진행 중·완료는 2026-12-14, LC-3740) |
 | AdvertisementContractPromotionTarget | `JOB`, `BOOTCAMP` |
 | AdvertisementContractPurpose | `FAST_APPLICANTS`, `FIT_APPLICANTS`, `BRAND_AWARENESS` |
 | AdvertisementContractInvoiceMethod | `TAX_INVOICE`, `NEGOTIATE` |
@@ -422,7 +422,7 @@ GET /api/v1/users/me/advertisement-contracts?status=REQUESTED&status=NEGOTIATING
 
 | 이름 | 위치 | 타입 | 필수 | 기본값 | 허용 값 | 설명 |
 | --- | --- | --- | --- | --- | --- | --- |
-| status | query | string(enum), 반복 | 아니오 | 없음 | REQUESTED, NEGOTIATING, APPROVED, REJECTED | 여러 번 보내면 그중 하나인 신청. 보내지 않으면 거르지 않음 |
+| status | query | string(enum), 반복 | 아니오 | 없음 | REQUESTED, NEGOTIATING, APPROVED, IN_PROGRESS, COMPLETED, REJECTED | 여러 번 보내면 그중 하나인 신청. 보내지 않으면 거르지 않음 |
 | page | query | int32 | 아니오 | 1 | 1 이상 | 외부 페이지 번호 |
 | size | query | int32 | 아니오 | 10 | 1~100 | 페이지 크기 |
 
@@ -871,7 +871,7 @@ GET /api/v1/admin/advertisement-contracts?page=1&size=20&source=APPLICATION_FORM
 | page | query | int32 | 아니오 | 1 | 1 이상 | 외부 페이지 번호 |
 | size | query | int32 | 아니오 | 20 | 1~100 | 페이지 크기 |
 | source | query | string(enum)[] | 아니오 | 조건 없음 | APPLICATION_FORM, COMPANY_POSTING, ADMIN | 계약 경로. source=APPLICATION_FORM&source=ADMIN 형태. OR(여러 값은 2026-12-11, LC-3730) |
-| status | query | string(enum)[] | 아니오 | 조건 없음 | 계약 상태 4종 | status=REQUESTED&status=NEGOTIATING 형태. OR |
+| status | query | string(enum)[] | 아니오 | 조건 없음 | 계약 상태 6종 | status=REQUESTED&status=NEGOTIATING 형태. OR |
 | promotionTarget | query | string(enum) | 아니오 | 조건 없음 | JOB, BOOTCAMP | 홍보 유형 |
 | category | query | string(enum) | 아니오 | 조건 없음 | 상품 category 6종 | 신청 categories 포함 여부. 붙인 상품 필터 아님 |
 | companyName | query | string | 아니오 | 조건 없음 | 100자 이하 제안 | 앞뒤 공백 제거, 대소문자 무시 부분 검색 |
@@ -884,15 +884,18 @@ GET /api/v1/admin/advertisement-contracts?page=1&size=20&source=APPLICATION_FORM
 | --- | --- | --- | --- |
 | data.items[].id | int64 | 아니오 | 계약 ID |
 | data.items[].source | string(enum) | 아니오 | 생성 경로 |
-| data.items[].status | string(enum) | 아니오 | 계약 상태 4종 |
+| data.items[].status | string(enum) | 아니오 | 계약 상태 6종 |
 | data.items[].promotionTarget | string(enum) | 아니오 | JOB 또는 BOOTCAMP |
 | data.items[].targetId | int64 | 예 | COMPANY_POSTING의 공고 ID. 폼·어드민 등록이면 null |
 | data.items[].companyName | string | 아니오 | 기업·기관명 |
-| data.items[].recruitmentTitle | string | 아니오 | 신청 또는 등록 당시 공고명 |
+| data.items[].contractName | string | 아니오 | 계약 이름. 화면이 공고명 대신 보인다. 폼·비즈니스 공고 계약은 공고명과 같다(2026-12-14, LC-3740) |
+| data.items[].recruitmentTitle | string | 예 | 신청 또는 등록 당시 공고명. 어드민 계약은 null 일 수 있다(2026-12-14, LC-3740) |
 | data.items[].recruitmentDeadline | string(date) | 예 | 폼은 필수, 비즈니스 상시 공고는 null 가능, 어드민 등록은 null |
 | data.items[].budgetAmount | int32 | 예 | 신청 폼에 적은 예정 예산(원). 적지 않은 폼과 COMPANY_POSTING·ADMIN은 null. 목록 필터는 없음 |
 | data.items[].categories[] | string(enum)[] | 아니오 | 희망 카테고리. COMPANY_POSTING·ADMIN은 빈 배열 |
 | data.items[].paymentAmount | int32 | 예 | 실제 협의 결제액. 미입력은 null |
+| data.items[].paid | boolean | 아니오 | 결제 완료(2026-12-14, LC-3740) |
+| data.items[].paidDate | string(date) | 예 | 결제일. 결제 완료가 아니어도 둘 수 있다(2026-12-14, LC-3740) |
 | data.items[].registeredAt | string(date-time) | 아니오 | createdAt에 대응 |
 | data.items[].updatedAt | string(date-time) | 아니오 | 최종 수정 일시 |
 | data.pageInfo.pageNum | int32 | 아니오 | 1부터 시작하는 요청 페이지 |
@@ -992,7 +995,8 @@ GET /api/v1/admin/advertisement-contracts/{contractId}
 | data.promotionTarget | string(enum) | 아니오 | JOB 또는 BOOTCAMP |
 | data.targetId | int64 | 예 | 폼은 null, COMPANY_POSTING은 공고 ID |
 | data.companyName | string | 아니오 | 기업·기관명 |
-| data.recruitmentTitle | string | 아니오 | 공고명 |
+| data.contractName | string | 아니오 | 계약 이름(2026-12-14, LC-3740) |
+| data.recruitmentTitle | string | 예 | 공고명. 어드민 계약은 null 일 수 있다(2026-12-14, LC-3740) |
 | data.recruitmentUrl | string | 예 | 폼 공고 링크. COMPANY_POSTING은 null |
 | data.recruitmentDeadline | string(date) | 예 | 비즈니스 상시 공고는 null 가능 |
 | data.purpose | string(enum) | 예 | 폼은 필수, COMPANY_POSTING은 null |
@@ -1009,6 +1013,8 @@ GET /api/v1/admin/advertisement-contracts/{contractId}
 | data.creativeMethod | string(enum) | 예 | 폼 소재 방식 |
 | data.formAnswers[] | object[] | 예 | 폼 문항의 답 `{ key, label, value }`, 받은 순서. 답 없이 낸 신청, LC-3607 이전 신청, COMPANY_POSTING은 null. 목록에는 싣지 않는다 |
 | data.paymentAmount | int32 | 예 | 협의 결제액 |
+| data.paid | boolean | 아니오 | 결제 완료(2026-12-14, LC-3740) |
+| data.paidDate | string(date) | 예 | 결제일(2026-12-14, LC-3740) |
 | data.registeredAt | string(date-time) | 아니오 | 생성 일시 |
 | data.updatedAt | string(date-time) | 아니오 | 수정 일시 |
 | data.products[] | object[] | 아니오 | 제거되지 않은 계약 상품. 없으면 [] |
@@ -1080,7 +1086,7 @@ PATCH /api/v1/admin/advertisement-contracts/{contractId}/status
 
 | JSON 경로 | 타입 | 필수 | 길이·범위 | 허용 조건 | null·빈 값 |
 | --- | --- | --- | --- | --- | --- |
-| status | string(enum) | 예 | REQUESTED, NEGOTIATING, APPROVED, REJECTED | APPLICATION_FORM·ADMIN 계약에서만 변경 | 누락·null·빈 문자열 불가 |
+| status | string(enum) | 예 | REQUESTED, NEGOTIATING, APPROVED, IN_PROGRESS, COMPLETED, REJECTED | APPLICATION_FORM·ADMIN 계약은 어느 상태로든, COMPANY_POSTING 계약은 승인·진행 중·완료 사이에서만 변경 | 누락·null·빈 문자열 불가 |
 
 응답 필드:
 
@@ -1091,7 +1097,7 @@ PATCH /api/v1/admin/advertisement-contracts/{contractId}/status
 동작과 경계:
 
 - 폼·어드민 등록 계약은 어느 상태로든 변경 가능하며 같은 상태도 200이다. 단방향 진행 순서를 강제하지 않는다(어드민 등록은 2026-12-11, LC-3730).
-- COMPANY_POSTING은 요청 status가 현재와 같아도 직접 변경할 수 없다. 기존 공고 검수 경로를 사용한다.
+- COMPANY_POSTING은 요청 status가 현재와 같아도 직접 변경할 수 없다. 기존 공고 검수 경로를 사용한다. 다만 지금 상태와 요청 상태가 둘 다 승인·진행 중·완료이면 바꾼다. 진행 중·완료인 계약은 공고가 다시 검수돼도 상태가 바뀌지 않는다(2026-12-14, LC-3740).
 - 승인으로 계약 상품·노출·입금 확인을 자동 생성하거나 노출을 켜지 않는다. 상태 변경 후 계약 목록·상세를 재조회한다.
 - 상태와 금액 변경이 서로 덮어쓰지 않도록 core readForUpdate를 API 서비스 트랜잭션에서 사용한다.
 
@@ -1103,9 +1109,9 @@ PATCH /api/v1/admin/advertisement-contracts/{contractId}/status
 | --- | --- | --- | --- |
 | 입력 누락·타입·enum·길이·범위·형식 오류 | 400 | `BAD_REQUEST` | `잘못된 요청입니다.` 또는 `[필드] 검증 메시지` |
 | 계약이 없음 | 404 | `ADVERTISEMENT_CONTRACT_NOT_FOUND` | 광고 계약을 찾을 수 없습니다. |
-| COMPANY_POSTING 계약의 상태 직접 변경 | 409 | `ADVERTISEMENT_CONTRACT_FOLLOWS_REVIEW` | 비즈니스 공고 계약의 상태는 공고 검수로만 바뀝니다. |
+| COMPANY_POSTING 계약의 상태 직접 변경(승인·진행 중·완료 사이 제외) | 409 | `ADVERTISEMENT_CONTRACT_FOLLOWS_REVIEW` | 비즈니스 공고 계약의 상태는 공고 검수로 바뀝니다. 승인된 뒤에는 승인·진행 중·완료 사이에서만 바꿀 수 있습니다. |
 
-### A-08. 계약 결제 금액 입력·해제
+### A-08. 계약 결제 금액·결제 완료·결제일 입력
 
 ```http
 PATCH /api/v1/admin/advertisement-contracts/{contractId}/payment-amount
@@ -1119,7 +1125,9 @@ PATCH /api/v1/admin/advertisement-contracts/{contractId}/payment-amount
 
 ```json
 {
-  "paymentAmount": 800000
+  "paymentAmount": 800000,
+  "paid": true,
+  "paidDate": "2026-12-09"
 }
 ```
 
@@ -1127,7 +1135,9 @@ PATCH /api/v1/admin/advertisement-contracts/{contractId}/payment-amount
 
 ```json
 {
-  "paymentAmount": null
+  "paymentAmount": null,
+  "paid": false,
+  "paidDate": null
 }
 ```
 
@@ -1151,7 +1161,9 @@ PATCH /api/v1/admin/advertisement-contracts/{contractId}/payment-amount
 
 | JSON 경로 | 타입 | 필수 | 길이·범위 | 허용 조건 | null·빈 값 |
 | --- | --- | --- | --- | --- | --- |
-| paymentAmount | int32 또는 null | 키는 필수 | 0~2147483647 | source 두 경로 모두 변경 가능 | 명시적 null은 금액 해제. 키 누락은 400 |
+| paymentAmount | int32 또는 null | 키는 필수 | 0~2147483647 | 모든 경로 변경 가능 | 명시적 null은 금액 해제. 키 누락은 400 |
+| paid | boolean | 예 | true, false | 모든 경로 변경 가능 | 누락·null·참거짓이 아닌 값은 400(2026-12-14, LC-3740) |
+| paidDate | string(date) 또는 null | 키는 필수 | YYYY-MM-DD | 결제 완료가 아니어도 둘 수 있음 | 명시적 null은 결제일 해제. 키 누락은 400(2026-12-14, LC-3740) |
 
 응답 필드:
 
@@ -1162,7 +1174,7 @@ PATCH /api/v1/admin/advertisement-contracts/{contractId}/payment-amount
 동작과 경계:
 
 - 0은 0원이고 null은 미입력이다. 상품별 소계나 수량·VAT·쿠폰에서 자동 계산하지 않는다.
-- 금액 변경은 결제 실행·입금 확인·계약 상태 변경이 아니다. 기존과 같은 금액도 200이다.
+- 결제 완료·결제일은 운영자가 적는 기록이고 결제 실행·입금 확인·계약 상태 변경이 아니다. 기존과 같은 값도 200이다. 경로와 operationId 는 결제 칸이 생기기 전 그대로다(2026-12-14, LC-3740).
 - 빈 JSON {}를 금액 해제와 혼동하지 않도록 HTTP Request에서 필드 존재를 검증한다. core는 null 해제를 이미 허용한다.
 - 금액과 상태 변경은 잠금 조회를 같은 API 트랜잭션에서 사용한다. 변경 뒤 상세·목록을 재조회한다.
 
@@ -1834,6 +1846,7 @@ POST /api/v1/admin/advertisement-contracts
 ```json
 {
   "companyName": "클래스101",
+  "contractName": "12월 취업 특강 배너",
   "recruitmentTitle": "취업 특강 배너",
   "promotionTarget": "JOB",
   "recruitmentUrl": "https://class101.net/recruit",
@@ -1841,6 +1854,8 @@ POST /api/v1/admin/advertisement-contracts
   "email": "hanul@class101.net",
   "phoneNumber": "010-1234-5678",
   "paymentAmount": 500000,
+  "paid": true,
+  "paidDate": "2026-12-09",
   "products": [
     { "productId": 11, "startDate": "2026-12-14", "endDate": "2026-12-20" }
   ],
@@ -1851,13 +1866,16 @@ POST /api/v1/admin/advertisement-contracts
 | 필드 | 타입 | 필수 | 제약 | 설명 |
 | --- | --- | --- | --- | --- |
 | companyName | string | 예 | 공백 불가, 150자 이하 | 회사명 |
-| recruitmentTitle | string | 예 | 공백 불가, 255자 이하 | 공고명(광고명) |
+| contractName | string | 예 | 공백 불가, 255자 이하 | 계약 이름. 화면이 공고명 대신 보인다(2026-12-14, LC-3740) |
+| recruitmentTitle | string | 아니오 | 255자 이하 | 공고명(광고명). 빈 글자는 null 로 저장한다(2026-12-14 LC-3740부터 선택) |
 | promotionTarget | string(enum) | 아니오 | JOB, BOOTCAMP | 보내지 않으면 JOB |
 | recruitmentUrl | string | 아니오 | 2000자 이하, HTTP(S) 절대 URL | 공고 링크 |
 | managerName | string | 아니오 | 50자 이하 | 고객사 담당자 이름 |
 | email | string | 아니오 | 이메일 형식, 255자 이하 | 고객사 담당자 이메일 |
 | phoneNumber | string | 아니오 | 20자 이하 | 고객사 담당자 연락처 |
-| paymentAmount | int32 | 아니오 | 0 이상 정수 | 결제 금액(원). 광고 리포트용이며 매출은 딜 결제로 센다 |
+| paymentAmount | int32 | 아니오 | 0 이상 정수 | 결제 금액(원). 결제 완료인 계약의 금액이 매출이다(2026-12-14, LC-3740. 그 전에는 딜 결제로 셌다) |
+| paid | boolean | 아니오 | true, false | 결제 완료. 보내지 않으면 false(2026-12-14, LC-3740) |
+| paidDate | string(date) | 아니오 | YYYY-MM-DD | 결제일. 결제 완료가 아니어도 둘 수 있다(2026-12-14, LC-3740) |
 | products[] | object[] | 아니오 | 20개 이하 | 붙일 상품. A-09 본문과 같은 `{ productId, startDate, endDate }` |
 | salesDealId | int64 | 아니오 | 양수 | 만든 계약을 연결할 세일즈 딜 |
 

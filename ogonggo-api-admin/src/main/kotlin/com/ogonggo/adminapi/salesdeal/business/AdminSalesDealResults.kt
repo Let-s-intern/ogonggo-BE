@@ -5,6 +5,7 @@ import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionNames
 import com.ogonggo.adminapi.salesoption.business.AdminSalesOptionRefResult
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContract
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
+import com.ogonggo.core.advertisementcontract.implement.dto.AdvertisementContractProductDto
 import com.ogonggo.core.salesdeal.domain.SalesDeal
 import com.ogonggo.core.saleslead.domain.SalesLead
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
@@ -24,12 +25,9 @@ data class AdminSalesDealResult(
     val salesLead: AdminSalesDealLeadResult,
     val name: String,
     val stageId: String,
-    val periodStartDate: LocalDate?,
-    val periodEndDate: LocalDate?,
     val manager: AdminSalesLeadManagerResult?,
     val memo: String?,
     val legacyId: String?,
-    val payment: AdminSalesDealPaymentResult,
     val customFields: Map<String, Any>,
     val advertisementContract: AdminSalesDealContractResult?,
     val createdAt: LocalDateTime,
@@ -41,41 +39,61 @@ data class AdminSalesDealResult(
             managerNames: Map<Long, String?>,
             optionNames: AdminSalesOptionNames,
             contracts: Map<Long, AdvertisementContract>,
+            contractProducts: Map<Long, List<AdvertisementContractProductDto>>,
         ): AdminSalesDealResult = AdminSalesDealResult(
             id = deal.requiredId(),
             salesLeadId = deal.salesLeadId,
             salesLead = AdminSalesDealLeadResult.from(salesLead, managerNames, optionNames),
             name = deal.name,
             stageId = deal.stageId,
-            periodStartDate = deal.periodStartDate,
-            periodEndDate = deal.periodEndDate,
             manager = deal.managerUserId?.let { AdminSalesLeadManagerResult(it, managerNames[it]) },
             memo = deal.memo,
             legacyId = deal.legacyId,
-            payment = AdminSalesDealPaymentResult(deal.paymentAmount, deal.paid, deal.paidDate),
             customFields = deal.customFields,
-            advertisementContract = deal.advertisementContractId?.let(contracts::get)?.let(AdminSalesDealContractResult::from),
+            advertisementContract = deal.advertisementContractId?.let { contractId ->
+                contracts[contractId]?.let { AdminSalesDealContractResult.from(it, contractProducts[contractId].orEmpty()) }
+            },
             createdAt = deal.createdAt,
         )
     }
 }
 
-/** 딜에 연결한 광고 계약의 요약(2026-12-11, LC-3730). */
+/**
+ * 딜에 연결한 광고 계약의 요약(2026-12-11, LC-3730).
+ * 딜에서 뺀 금액·결제와 캘린더·타임라인이 그리는 광고 상품 노출 기간을 싣는다(2026-12-14, LC-3740).
+ */
 data class AdminSalesDealContractResult(
     val id: Long,
     val companyName: String,
-    val recruitmentTitle: String,
+    val contractName: String,
+    val recruitmentTitle: String?,
     val status: AdvertisementContractStatus,
+    val paymentAmount: Int?,
+    val paid: Boolean,
+    val paidDate: LocalDate?,
+    val products: List<AdminSalesDealContractProductResult>,
 ) {
     companion object {
-        fun from(contract: AdvertisementContract) = AdminSalesDealContractResult(
+        fun from(contract: AdvertisementContract, products: List<AdvertisementContractProductDto>) = AdminSalesDealContractResult(
             id = checkNotNull(contract.id) { "광고 계약 식별자가 없습니다." },
             companyName = contract.companyName,
+            contractName = contract.contractName,
             recruitmentTitle = contract.recruitmentTitle,
             status = contract.status,
+            paymentAmount = contract.paymentAmount,
+            paid = contract.paid,
+            paidDate = contract.paidDate,
+            products = products.map { AdminSalesDealContractProductResult(it.productName, it.startDate, it.endDate) },
         )
     }
 }
+
+/** 계약에 붙인 광고 상품 하나의 이름과 노출 기간. 기간을 정하지 않은 상품은 날짜가 null이다. */
+data class AdminSalesDealContractProductResult(
+    val productName: String,
+    val startDate: LocalDate?,
+    val endDate: LocalDate?,
+)
 
 /** 딜 표의 리드 칸이 읽는 리드·고객사 요약. 단계·카테고리는 세일즈 옵션의 지금 이름이다. */
 data class AdminSalesDealLeadResult(
@@ -107,13 +125,6 @@ data class AdminSalesDealLeadResult(
             )
     }
 }
-
-/** 딜의 결제. 결제 완료인 딜의 금액이 매출이다. */
-data class AdminSalesDealPaymentResult(
-    val amount: Long?,
-    val paid: Boolean,
-    val paidDate: LocalDate?,
-)
 
 data class AdminSalesDealCustomFieldsResult(
     val salesDealId: Long,

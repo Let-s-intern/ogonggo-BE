@@ -24,16 +24,19 @@ import org.hibernate.type.SqlTypes
 import java.time.LocalDate
 
 /**
- * 광고 계약이다. 신청부터 협의, 승인·반려까지 한 행이 상태([status])로 거친다. 신청을 따로 두지 않는다.
+ * 광고 계약이다. 신청부터 협의, 승인, 진행 중, 완료·반려까지 한 행이 상태([status])로 거친다. 신청을 따로 두지 않는다.
  *
  * 세 경로로 생긴다([source]).
  * - 광고 신청 폼: 로그인 없이도 신청할 수 있어 회원 식별자가 없을 수 있다. 폼이 받은 값을 모두 가진다.
  *   사업자 번호는 선택이다. 이 값을 보내기 전에 배포된 신청 화면이 있기 때문이다.
  * - 비즈니스 공고 등록: 기업회원이 공고를 등록하면 그 공고 하나에 계약 하나가 생기고, 공고 검수 상태를 따른다([followReview]).
- * - 어드민 등록: 세일즈가 협의를 마친 뒤 어드민에서 만든다(2026-12-11, LC-3730). 승인으로 시작하고 회사명·공고명만 필수다.
- *   공고 링크·담당자 칸·회원은 선택이고, 신청 폼에서만 받는 값과 공고 식별자는 갖지 않는다.
+ * - 어드민 등록: 세일즈가 협의를 마친 뒤 어드민에서 만든다(2026-12-11, LC-3730). 승인으로 시작하고 회사명·계약 이름만 필수다.
+ *   공고명·공고 링크·담당자 칸·회원은 선택이고(공고명은 2026-12-14, LC-3740부터), 신청 폼에서만 받는 값과 공고 식별자는 갖지 않는다.
  *
- * 신청자가 쓴 값은 남긴 그대로 두고, 운영자는 상태와 결제 금액만 바꾼다. 지우는 기능이 없어 소프트 삭제 칼럼을 두지 않는다.
+ * 계약 이름([contractName])은 화면이 공고명 대신 보이는 이름이다(2026-12-14, LC-3740). 어드민 계약은 운영자가 정하고,
+ * 신청 폼·비즈니스 공고 계약은 공고명을 그대로 쓴다.
+ *
+ * 신청자가 쓴 값은 남긴 그대로 두고, 운영자는 상태와 결제(금액·결제 완료·결제일)만 바꾼다. 지우는 기능이 없어 소프트 삭제 칼럼을 두지 않는다.
  * 실제로 집행하는 상품은 운영자가 계약 상세에서 붙인다([AdvertisementContractProduct]).
  */
 @Entity
@@ -56,7 +59,8 @@ class AdvertisementContract internal constructor(
     promotionTarget: AdvertisementContractPromotionTarget,
     targetId: Long?,
     companyName: String,
-    recruitmentTitle: String,
+    contractName: String,
+    recruitmentTitle: String?,
     recruitmentUrl: String?,
     recruitmentDeadline: LocalDate?,
     purpose: AdvertisementContractPurpose?,
@@ -76,7 +80,12 @@ class AdvertisementContract internal constructor(
 
     init {
         require(userId == null || userId > 0) { "회원 식별자는 양수여야 합니다." }
-        require(companyName.isNotBlank() && recruitmentTitle.isNotBlank()) { "기업명과 공고명은 비울 수 없습니다." }
+        require(companyName.isNotBlank()) { "기업명은 비울 수 없습니다." }
+        require(contractName.isNotBlank() && contractName.length <= MAX_CONTRACT_NAME_LENGTH) {
+            "계약 이름은 1자 이상 ${MAX_CONTRACT_NAME_LENGTH}자 이하여야 합니다."
+        }
+        require(recruitmentTitle == null || recruitmentTitle.isNotBlank()) { "공고명은 비울 수 없습니다. 없으면 null로 둡니다." }
+        require(source == AdvertisementContractSource.ADMIN || recruitmentTitle != null) { "신청 폼·비즈니스 공고 계약은 공고명이 있어야 합니다." }
         require(budgetAmount == null || budgetAmount > 0) { "예정 예산은 1원 이상이어야 합니다." }
         require((scheduleRequest?.length ?: 0) <= MAX_REQUEST_LENGTH && (advertisementRequest?.length ?: 0) <= MAX_REQUEST_LENGTH) {
             "요청사항은 ${MAX_REQUEST_LENGTH}자 이하여야 합니다."
@@ -144,8 +153,11 @@ class AdvertisementContract internal constructor(
     @Column(name = "company_name", nullable = false, length = 150)
     val companyName: String = companyName /* 기업·기관명 */
 
-    @Column(name = "recruitment_title", nullable = false, length = 255)
-    val recruitmentTitle: String = recruitmentTitle /* 공고명. 비즈니스 공고 계약은 등록 시점의 제목 */
+    @Column(name = "contract_name", nullable = false, length = MAX_CONTRACT_NAME_LENGTH)
+    val contractName: String = contractName /* 계약 이름. 어드민 계약은 운영자가 정하고 다른 경로는 공고명이다 */
+
+    @Column(name = "recruitment_title", length = 255)
+    val recruitmentTitle: String? = recruitmentTitle /* 공고명. 비즈니스 공고 계약은 등록 시점의 제목. 어드민 계약은 없을 수 있다 */
 
     @Column(name = "recruitment_url", length = 2000)
     val recruitmentUrl: String? = recruitmentUrl /* 공고·지원 링크 */
@@ -206,12 +218,23 @@ class AdvertisementContract internal constructor(
     var paymentAmount: Int? = null /* 협의로 정한 실제 결제 금액 */
         protected set
 
+    @Column(name = "paid", nullable = false)
+    var paid: Boolean = false /* 결제 완료. 승인·진행 중·완료이고 결제 완료인 계약의 금액이 매출이다 */
+        protected set
+
+    @Column(name = "paid_date")
+    var paidDate: LocalDate? = null /* 결제일. 결제 완료가 아니어도 둘 수 있다 */
+        protected set
+
     /**
      * 신청 폼·어드민 계약의 상태를 운영자가 바꾼다. 영업이 잘못 바꾼 상태를 되돌릴 수 있도록 어느 상태로든 바꾼다.
      * 비즈니스 공고 계약은 공고 검수와 어긋나지 않도록 막는다. 검수 화면에서 승인·반려한다.
+     * 다만 승인된 비즈니스 공고 계약은 승인·진행 중·완료 사이에서만 운영자가 바꾼다(2026-12-14, LC-3740). 검수가 정하지 않는 집행 단계이기 때문이다.
      */
     fun changeStatus(status: AdvertisementContractStatus) {
-        if (source == AdvertisementContractSource.COMPANY_POSTING) {
+        if (source == AdvertisementContractSource.COMPANY_POSTING &&
+            !(this.status in AdvertisementContractStatus.APPROVED_STATUSES && status in AdvertisementContractStatus.APPROVED_STATUSES)
+        ) {
             throw ConflictException(AdvertisementContractErrorCode.ADVERTISEMENT_CONTRACT_FOLLOWS_REVIEW)
         }
         this.status = status
@@ -220,9 +243,11 @@ class AdvertisementContract internal constructor(
     /**
      * 비즈니스 공고 계약의 상태를 공고 검수 상태에 맞춘다.
      * 승인된 공고를 고쳐 다시 검수를 받는 동안에도 신청으로 돌아간다. 그동안 공고가 노출되지 않기 때문이다.
+     * 진행 중·완료인 계약은 검수를 더 따르지 않는다(2026-12-14, LC-3740). 집행하거나 끝낸 계약을 공고 수정으로 승인·신청으로 되돌리지 않는다.
      */
     fun followReview(reviewStatus: ContentReviewStatus) {
         check(source == AdvertisementContractSource.COMPANY_POSTING) { "비즈니스 공고 계약만 검수 상태를 따릅니다." }
+        if (status in AdvertisementContractStatus.EXECUTION_STATUSES) return
         status = AdvertisementContractStatus.of(reviewStatus)
     }
 
@@ -242,10 +267,18 @@ class AdvertisementContract internal constructor(
         this.paymentAmount = paymentAmount
     }
 
+    /** 결제 금액, 결제 완료, 결제일을 함께 바꾼다(2026-12-14, LC-3740). 어드민 계약 상세에서 한 번에 고친다. */
+    fun changePayment(paymentAmount: Int?, paid: Boolean, paidDate: LocalDate?) {
+        changePaymentAmount(paymentAmount)
+        this.paid = paid
+        this.paidDate = paidDate
+    }
+
     companion object {
         const val MAX_REQUEST_LENGTH = 2000
+        const val MAX_CONTRACT_NAME_LENGTH = 255
 
-        /** 광고 신청 폼으로 들어온 계약이다. 신청으로 시작한다. 비회원이면 회원 식별자가 없다. */
+        /** 광고 신청 폼으로 들어온 계약이다. 신청으로 시작한다. 비회원이면 회원 식별자가 없다. 계약 이름은 공고명이다. */
         fun requestByForm(
             userId: Long?,
             promotionTarget: AdvertisementContractPromotionTarget,
@@ -273,6 +306,7 @@ class AdvertisementContract internal constructor(
             promotionTarget = promotionTarget,
             targetId = null,
             companyName = companyName,
+            contractName = recruitmentTitle,
             recruitmentTitle = recruitmentTitle,
             recruitmentUrl = recruitmentUrl,
             recruitmentDeadline = recruitmentDeadline,
@@ -291,7 +325,7 @@ class AdvertisementContract internal constructor(
             formAnswers = formAnswers?.takeIf { it.isNotEmpty() },
         )
 
-        /** 비즈니스로 등록한 공고 하나에 대한 계약이다. 등록 직후 공고는 검수 대기라 신청이다. */
+        /** 비즈니스로 등록한 공고 하나에 대한 계약이다. 등록 직후 공고는 검수 대기라 신청이다. 계약 이름은 등록 때 공고명이다. */
         fun ofCompanyPosting(
             userId: Long,
             promotionTarget: AdvertisementContractPromotionTarget,
@@ -306,6 +340,7 @@ class AdvertisementContract internal constructor(
             promotionTarget = promotionTarget,
             targetId = targetId,
             companyName = companyName,
+            contractName = recruitmentTitle,
             recruitmentTitle = recruitmentTitle,
             recruitmentUrl = null,
             recruitmentDeadline = recruitmentDeadline,
@@ -325,18 +360,21 @@ class AdvertisementContract internal constructor(
 
         /**
          * 세일즈가 협의를 마친 뒤 어드민에서 만드는 계약이다. 협의가 끝난 뒤라 승인으로 시작한다.
-         * 빈 글자로 온 선택 칸은 값이 없는 것으로 둔다.
+         * 빈 글자로 온 선택 칸(공고명 포함)은 값이 없는 것으로 둔다.
          */
         fun createByAdmin(
             userId: Long?,
             promotionTarget: AdvertisementContractPromotionTarget,
             companyName: String,
-            recruitmentTitle: String,
+            contractName: String,
+            recruitmentTitle: String?,
             recruitmentUrl: String?,
             managerName: String?,
             email: String?,
             phoneNumber: String?,
             paymentAmount: Int?,
+            paid: Boolean = false,
+            paidDate: LocalDate? = null,
         ): AdvertisementContract = AdvertisementContract(
             source = AdvertisementContractSource.ADMIN,
             status = AdvertisementContractStatus.APPROVED,
@@ -344,7 +382,8 @@ class AdvertisementContract internal constructor(
             promotionTarget = promotionTarget,
             targetId = null,
             companyName = companyName,
-            recruitmentTitle = recruitmentTitle,
+            contractName = contractName,
+            recruitmentTitle = recruitmentTitle?.takeIf { it.isNotBlank() },
             recruitmentUrl = recruitmentUrl?.takeIf { it.isNotBlank() },
             recruitmentDeadline = null,
             purpose = null,
@@ -359,7 +398,7 @@ class AdvertisementContract internal constructor(
             businessNumber = null,
             invoiceMethod = null,
             creativeMethod = null,
-        ).apply { changePaymentAmount(paymentAmount) }
+        ).apply { changePayment(paymentAmount, paid, paidDate) }
     }
 }
 

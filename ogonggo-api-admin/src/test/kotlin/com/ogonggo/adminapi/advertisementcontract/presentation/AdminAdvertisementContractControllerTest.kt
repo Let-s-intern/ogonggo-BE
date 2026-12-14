@@ -115,14 +115,14 @@ class AdminAdvertisementContractControllerTest @Autowired constructor(
     }
 
     @Test
-    fun `계약을 만들면 홍보 유형 기본값 JOB과 상품·딜을 넘기고 201과 만든 계약 ID를 돌려준다`() {
+    fun `계약을 만들면 홍보 유형 기본값 JOB과 계약 이름·결제·상품·딜을 넘기고 공고명 없이도 201과 만든 계약 ID를 돌려준다`() {
         // given
         val commands = mutableListOf<AdminAdvertisementContractCreateCommand>()
         Mockito.`when`(adminAdvertisementContractService.createContract(Mockito.eq(ADMIN_ID), Mockito.any(AdminAdvertisementContractCreateCommand::class.java) ?: CREATE))
             .thenAnswer { invocation -> CONTRACT_ID.also { commands += invocation.getArgument<AdminAdvertisementContractCreateCommand>(1) } }
         val body = """
-            {"companyName": "클래스101", "recruitmentTitle": "취업 특강 배너", "email": "", "paymentAmount": 500000,
-             "products": [{"productId": 11, $DATES}], "salesDealId": 5}
+            {"companyName": "클래스101", "contractName": "취업 특강 배너", "email": "", "paymentAmount": 500000,
+             "paid": true, "paidDate": "2026-12-01", "products": [{"productId": 11, $DATES}], "salesDealId": 5}
         """.trimIndent()
 
         // when & then
@@ -134,6 +134,8 @@ class AdminAdvertisementContractControllerTest @Autowired constructor(
             CREATE.copy(
                 email = "",
                 paymentAmount = 500_000,
+                paid = true,
+                paidDate = LocalDate.of(2026, 12, 1),
                 products = listOf(AdminAdvertisementContractProductCommand(11, START_DATE, END_DATE)),
                 salesDealId = 5,
             ),
@@ -142,19 +144,24 @@ class AdminAdvertisementContractControllerTest @Autowired constructor(
     }
 
     @Test
-    fun `계약 만들기는 회사명·공고명이 없거나 형식이 틀리면 400이고, 없는 딜은 404, 계약이 붙은 딜은 409다`() {
+    fun `계약 만들기는 회사명·계약 이름이 없거나 형식이 틀리면 400이고, 없는 딜은 404, 계약이 붙은 딜은 409다`() {
         // given
         Mockito.`when`(adminAdvertisementContractService.createContract(ADMIN_ID, CREATE.copy(salesDealId = 404)))
             .thenThrow(EntityNotFoundException(SalesDealErrorCode.SALES_DEAL_NOT_FOUND))
         Mockito.`when`(adminAdvertisementContractService.createContract(ADMIN_ID, CREATE.copy(salesDealId = 409)))
             .thenThrow(ConflictException(SalesDealErrorCode.SALES_DEAL_ADVERTISEMENT_CONTRACT_ALREADY_LINKED))
-        val required = "\"companyName\": \"클래스101\", \"recruitmentTitle\": \"취업 특강 배너\""
+        val required = "\"companyName\": \"클래스101\", \"contractName\": \"취업 특강 배너\""
 
         // when & then
         listOf(
-            """{"recruitmentTitle": "취업 특강 배너"}""",
-            """{"companyName": " ", "recruitmentTitle": "취업 특강 배너"}""",
+            """{"contractName": "취업 특강 배너"}""",
+            """{"companyName": " ", "contractName": "취업 특강 배너"}""",
             """{"companyName": "클래스101"}""",
+            """{"companyName": "클래스101", "recruitmentTitle": "취업 특강 배너"}""",
+            """{"companyName": "클래스101", "contractName": " "}""",
+            """{"companyName": "클래스101", "contractName": "${"가".repeat(256)}"}""",
+            """{$required, "recruitmentTitle": "${"가".repeat(256)}"}""",
+            """{$required, "paidDate": "2026-13-01"}""",
             """{$required, "promotionTarget": "CHANNEL"}""",
             """{$required, "recruitmentUrl": "class101.net"}""",
             """{$required, "email": "not-email"}""",
@@ -179,7 +186,7 @@ class AdminAdvertisementContractControllerTest @Autowired constructor(
 
     @Test
     fun `관리자가 아니면 계약을 만들 수 없다`() {
-        val body = """{"companyName": "클래스101", "recruitmentTitle": "취업 특강 배너"}"""
+        val body = """{"companyName": "클래스101", "contractName": "취업 특강 배너"}"""
         mockMvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body))
             .andExpect(status().isUnauthorized)
         mockMvc.perform(post(PATH).with(user("member")).contentType(MediaType.APPLICATION_JSON).content(body))
@@ -273,6 +280,7 @@ class AdminAdvertisementContractControllerTest @Autowired constructor(
             targetId = null,
             promotionTarget = AdvertisementContractPromotionTarget.JOB,
             companyName = "샘플기업",
+            contractName = "백엔드 인턴 채용",
             recruitmentTitle = "백엔드 인턴 채용",
             recruitmentUrl = "https://example.com/recruit/backend",
             recruitmentDeadline = LocalDate.of(2026, 12, 31),
@@ -293,6 +301,8 @@ class AdminAdvertisementContractControllerTest @Autowired constructor(
                 AdvertisementContractFormAnswer(key = "recruitmentType", label = "모집 형태", value = "인턴"),
             ),
             paymentAmount = null,
+            paid = false,
+            paidDate = null,
             registeredAt = REGISTERED_AT,
             updatedAt = REGISTERED_AT,
             products = listOf(
@@ -347,7 +357,7 @@ class AdminAdvertisementContractControllerTest @Autowired constructor(
     }
 
     @Test
-    fun `어드민 계약 상세는 신청 폼에서만 받는 칸을 null로, 희망 카테고리를 빈 배열로 돌려준다`() {
+    fun `어드민 계약 상세는 계약 이름과 결제를 주고 공고명과 신청 폼에서만 받는 칸을 null로, 희망 카테고리를 빈 배열로 돌려준다`() {
         // given
         val detail = AdminAdvertisementContractDetailResult(
             id = CONTRACT_ID,
@@ -357,7 +367,8 @@ class AdminAdvertisementContractControllerTest @Autowired constructor(
             targetId = null,
             promotionTarget = AdvertisementContractPromotionTarget.JOB,
             companyName = "클래스101",
-            recruitmentTitle = "취업 특강 배너",
+            contractName = "취업 특강 배너",
+            recruitmentTitle = null,
             recruitmentUrl = null,
             recruitmentDeadline = null,
             purpose = null,
@@ -374,6 +385,8 @@ class AdminAdvertisementContractControllerTest @Autowired constructor(
             creativeMethod = null,
             formAnswers = null,
             paymentAmount = 500_000,
+            paid = true,
+            paidDate = LocalDate.of(2026, 12, 1),
             registeredAt = REGISTERED_AT,
             updatedAt = REGISTERED_AT,
             products = emptyList(),
@@ -388,8 +401,11 @@ class AdminAdvertisementContractControllerTest @Autowired constructor(
             .andExpect(jsonPath("$.data.status").value("APPROVED"))
             .andExpect(jsonPath("$.data.categories").isEmpty)
             .andExpect(jsonPath("$.data.paymentAmount").value(500_000))
+            .andExpect(jsonPath("$.data.contractName").value("취업 특강 배너"))
+            .andExpect(jsonPath("$.data.paid").value(true))
+            .andExpect(jsonPath("$.data.paidDate").value("2026-12-01"))
         listOf(
-            "recruitmentUrl", "recruitmentDeadline", "purpose", "budgetAmount", "scheduleRequest", "advertisementRequest", "managerName",
+            "recruitmentTitle", "recruitmentUrl", "recruitmentDeadline", "purpose", "budgetAmount", "scheduleRequest", "advertisementRequest", "managerName",
             "email", "phoneNumber", "businessNumberType", "businessNumber", "invoiceMethod", "creativeMethod", "formAnswers", "targetId",
         ).forEach { field ->
             result.andExpect(jsonPath("$.data.$field").value(org.hamcrest.Matchers.nullValue()))
@@ -490,32 +506,35 @@ class AdminAdvertisementContractControllerTest @Autowired constructor(
     }
 
     @Test
-    fun `결제 금액은 0 또는 null로 저장하고 키 누락과 음수는 거부한다`() {
+    fun `결제는 금액·결제 완료·결제일을 함께 저장하고 금액·결제일은 null로 지우며 키 누락과 형식 오류는 거부한다`() {
         val url = "$PATH/$CONTRACT_ID/payment-amount"
+        fun body(amount: String = "0", paid: String = "true", paidDate: String = "\"2026-12-01\"") =
+            """{"paymentAmount":$amount,"paid":$paid,"paidDate":$paidDate}"""
 
-        mockMvc.perform(
-            admin(patch(url).contentType(MediaType.APPLICATION_JSON).content("""{"paymentAmount":0}""")),
-        )
+        mockMvc.perform(admin(patch(url).contentType(MediaType.APPLICATION_JSON).content(body())))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.nullValue()))
-        mockMvc.perform(
-            admin(patch(url).contentType(MediaType.APPLICATION_JSON).content("""{"paymentAmount":null}""")),
-        ).andExpect(status().isOk)
-        mockMvc.perform(
-            admin(patch(url).contentType(MediaType.APPLICATION_JSON).content("{}")),
-        ).andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("BAD_REQUEST"))
-        mockMvc.perform(
-            admin(patch(url).contentType(MediaType.APPLICATION_JSON).content("""{"paymentAmount":-1}""")),
-        ).andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("BAD_REQUEST"))
-        mockMvc.perform(
-            admin(patch(url).contentType(MediaType.APPLICATION_JSON).content("""{"paymentAmount":1.5}""")),
-        ).andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("BAD_REQUEST"))
-        mockMvc.perform(
-            admin(patch(url).contentType(MediaType.APPLICATION_JSON).content("""{"paymentAmount":2147483648}""")),
-        ).andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+        mockMvc.perform(admin(patch(url).contentType(MediaType.APPLICATION_JSON).content(body(amount = "null", paid = "false", paidDate = "null"))))
+            .andExpect(status().isOk)
+        listOf(
+            "{}",
+            """{"paymentAmount":0}""",
+            """{"paymentAmount":0,"paid":true}""",
+            """{"paymentAmount":0,"paidDate":null}""",
+            body(amount = "-1"),
+            body(amount = "1.5"),
+            body(amount = "2147483648"),
+            body(paid = "null"),
+            body(paid = "\"yes\""),
+            body(paidDate = "\"2026-13-01\""),
+        ).forEach { invalid ->
+            mockMvc.perform(admin(patch(url).contentType(MediaType.APPLICATION_JSON).content(invalid)))
+                .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+        }
 
-        Mockito.verify(adminAdvertisementContractService).changePaymentAmount(CONTRACT_ID, 0)
-        Mockito.verify(adminAdvertisementContractService).changePaymentAmount(CONTRACT_ID, null)
+        Mockito.verify(adminAdvertisementContractService).changePayment(CONTRACT_ID, 0, true, LocalDate.of(2026, 12, 1))
+        Mockito.verify(adminAdvertisementContractService).changePayment(CONTRACT_ID, null, false, null)
         Mockito.verifyNoMoreInteractions(adminAdvertisementContractService)
     }
 
@@ -771,11 +790,14 @@ class AdminAdvertisementContractControllerTest @Autowired constructor(
         promotionTarget = AdvertisementContractPromotionTarget.JOB,
         targetId = null,
         companyName = "샘플기업",
+        contractName = "백엔드 인턴 채용",
         recruitmentTitle = "백엔드 인턴 채용",
         recruitmentDeadline = LocalDate.of(2026, 12, 31),
         budgetAmount = 5_000_000,
         categories = listOf(AdvertisementProductCategory.BANNER),
         paymentAmount = null,
+        paid = false,
+        paidDate = null,
         registeredAt = REGISTERED_AT,
         updatedAt = REGISTERED_AT,
     )
@@ -791,12 +813,15 @@ class AdminAdvertisementContractControllerTest @Autowired constructor(
         val CREATE = AdminAdvertisementContractCreateCommand(
             promotionTarget = AdvertisementContractPromotionTarget.JOB,
             companyName = "클래스101",
-            recruitmentTitle = "취업 특강 배너",
+            contractName = "취업 특강 배너",
+            recruitmentTitle = null,
             recruitmentUrl = null,
             managerName = null,
             email = null,
             phoneNumber = null,
             paymentAmount = null,
+            paid = false,
+            paidDate = null,
             products = emptyList(),
             salesDealId = null,
         )

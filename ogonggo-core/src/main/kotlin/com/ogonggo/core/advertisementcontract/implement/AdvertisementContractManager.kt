@@ -44,8 +44,9 @@ class AdvertisementContractManager internal constructor(
         return contracts.size
     }
 
-    fun changePaymentAmount(contract: AdvertisementContract, paymentAmount: Int?) {
-        contract.changePaymentAmount(paymentAmount)
+    /** 결제 금액, 결제 완료, 결제일을 함께 바꾼다(2026-12-14, LC-3740). */
+    fun changePayment(contract: AdvertisementContract, paymentAmount: Int?, paid: Boolean, paidDate: LocalDate?) {
+        contract.changePayment(paymentAmount, paid, paidDate)
         advertisementContractRepository.save(contract)
     }
 

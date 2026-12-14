@@ -692,7 +692,7 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
         contract(paidMember, AdvertisementContractStatus.APPROVED, paymentAmount = 3_000_000, title = "승인된 유료 광고")
         contract(paidMember, AdvertisementContractStatus.APPROVED, paymentAmount = 2_000_000, title = "두 번째 유료 광고")
         val postingWithPayment = postingContract(paidMember, "결제 금액이 적힌 공고", approved = true)
-        contractManager.changePaymentAmount(contractReader.read(postingWithPayment), 9_000_000)
+        contractManager.changePayment(contractReader.read(postingWithPayment), 9_000_000, paid = false, paidDate = null)
 
         // when
         val postingDetail = service.getSalesLead(postingOnly)
@@ -1065,7 +1065,7 @@ class AdminSalesLeadServicePersistenceTest @Autowired constructor(
             ),
         )
         if (status != AdvertisementContractStatus.REQUESTED) contractManager.changeStatus(contractReader.read(contractId), status)
-        if (paymentAmount != null) contractManager.changePaymentAmount(contractReader.read(contractId), paymentAmount)
+        if (paymentAmount != null) contractManager.changePayment(contractReader.read(contractId), paymentAmount, paid = false, paidDate = null)
         return contractId
     }
 

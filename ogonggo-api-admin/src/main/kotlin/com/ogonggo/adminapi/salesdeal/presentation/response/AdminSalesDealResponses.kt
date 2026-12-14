@@ -1,12 +1,12 @@
 package com.ogonggo.adminapi.salesdeal.presentation.response
 
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealBulkDeleteResult
+import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealContractProductResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealContractResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealCustomFieldsResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealImportResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealLeadResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealListResult
-import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealPaymentResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealResult
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadManagerResponse
 import com.ogonggo.adminapi.salesoption.presentation.response.AdminSalesOptionRefResponse
@@ -40,14 +40,11 @@ data class AdminSalesDealResponse(
     val name: String,
     @Schema(description = "딜 단계 id(GET /sales-deals/options 의 stages[].id)")
     val stageId: String,
-    val periodStartDate: LocalDate?,
-    val periodEndDate: LocalDate?,
     @Schema(description = "딜 담당 관리자")
     val manager: AdminSalesLeadManagerResponse?,
     val memo: String?,
     @Schema(description = "옛 세일즈 대시보드의 딜 id. 옮겨 온 딜만 있습니다.")
     val legacyId: String?,
-    val payment: AdminSalesDealPaymentResponse,
     @Schema(description = CUSTOM_FIELDS_DESCRIPTION)
     val customFields: Map<String, Any>,
     @Schema(description = "연결한 광고 계약의 요약. 연결이 없으면 null입니다.", nullable = true)
@@ -61,12 +58,9 @@ data class AdminSalesDealResponse(
             salesLead = AdminSalesDealLeadResponse.from(result.salesLead),
             name = result.name,
             stageId = result.stageId,
-            periodStartDate = result.periodStartDate,
-            periodEndDate = result.periodEndDate,
             manager = result.manager?.let(AdminSalesLeadManagerResponse::from),
             memo = result.memo,
             legacyId = result.legacyId,
-            payment = AdminSalesDealPaymentResponse.from(result.payment),
             customFields = result.customFields,
             advertisementContract = result.advertisementContract?.let(AdminSalesDealContractResponse::from),
             createdAt = result.createdAt,
@@ -78,13 +72,45 @@ data class AdminSalesDealContractResponse(
     @Schema(description = "광고 계약 식별자(advertisement_contracts.id). 계약 상세 경로에 씁니다.")
     val id: Long,
     val companyName: String,
-    @Schema(description = "공고명(광고명)")
-    val recruitmentTitle: String,
+    @Schema(description = "계약 이름. 화면이 공고명 대신 보입니다.")
+    val contractName: String,
+    @Schema(description = "공고명(광고명). 어드민 계약은 없을 수 있습니다.", nullable = true)
+    val recruitmentTitle: String?,
     val status: AdvertisementContractStatus,
+    @Schema(description = "결제 금액(원). 없으면 null입니다.", nullable = true)
+    val paymentAmount: Int?,
+    @Schema(description = "결제 완료. 결제 완료인 계약의 금액이 매출입니다.")
+    val paid: Boolean,
+    @Schema(description = "결제일. 결제 완료가 아니어도 둘 수 있습니다.", nullable = true)
+    val paidDate: LocalDate?,
+    @Schema(description = "계약에 붙인 광고 상품을 붙인 순서로 줍니다. 계약에서 뺀 상품은 없습니다.")
+    val products: List<AdminSalesDealContractProductResponse>,
 ) {
     companion object {
-        fun from(result: AdminSalesDealContractResult) =
-            AdminSalesDealContractResponse(result.id, result.companyName, result.recruitmentTitle, result.status)
+        fun from(result: AdminSalesDealContractResult) = AdminSalesDealContractResponse(
+            id = result.id,
+            companyName = result.companyName,
+            contractName = result.contractName,
+            recruitmentTitle = result.recruitmentTitle,
+            status = result.status,
+            paymentAmount = result.paymentAmount,
+            paid = result.paid,
+            paidDate = result.paidDate,
+            products = result.products.map(AdminSalesDealContractProductResponse::from),
+        )
+    }
+}
+
+data class AdminSalesDealContractProductResponse(
+    val productName: String,
+    @Schema(description = "노출 시작일. 기간을 정하지 않은 상품은 null입니다.", nullable = true)
+    val startDate: LocalDate?,
+    @Schema(description = "노출 종료일. 기간을 정하지 않은 상품은 null입니다.", nullable = true)
+    val endDate: LocalDate?,
+) {
+    companion object {
+        fun from(result: AdminSalesDealContractProductResult) =
+            AdminSalesDealContractProductResponse(result.productName, result.startDate, result.endDate)
     }
 }
 
@@ -118,18 +144,6 @@ data class AdminSalesDealLeadResponse(
             manager = result.manager?.let(AdminSalesLeadManagerResponse::from),
             customFields = result.customFields,
         )
-    }
-}
-
-data class AdminSalesDealPaymentResponse(
-    @Schema(description = "금액(원). 없으면 null입니다.")
-    val amount: Long?,
-    @Schema(description = "결제 완료. 결제 완료인 딜의 금액이 매출입니다.")
-    val paid: Boolean,
-    val paidDate: LocalDate?,
-) {
-    companion object {
-        fun from(result: AdminSalesDealPaymentResult) = AdminSalesDealPaymentResponse(result.amount, result.paid, result.paidDate)
     }
 }
 
