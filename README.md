@@ -21,7 +21,7 @@ Ogonggo API server is a Kotlin/Spring Boot multi-module project aligned with the
 ogonggo-api-user  ---> ogonggo-core <--- ogonggo-api-admin
 ```
 
-- `ogonggo-core`: user, job, bootcamp, recruitment post, concern (취준고민) and announcement domain boundaries; JPA persistence
+- `ogonggo-core`: user, job, bootcamp, recruitment post, concern (취준고민), announcement, notification, advertisement, sales (영업 리드·딜) and content statistics domain boundaries; JPA persistence
 - `ogonggo-api-user`: public API and LetsCareer login integration
 - `ogonggo-api-admin`: administrator API boundary
 
@@ -148,7 +148,7 @@ The project intentionally follows the current LetsCareer approach and does not i
 
 운영의 두 API는 모두 `spring.jpa.hibernate.ddl-auto=none`으로 띄웁니다. 두 서비스가 하나의 DB를 공유하므로, 어느 한쪽이라도 `update`로 뜨면 병렬 배포 중 동시에 스키마를 바꿀 수 있습니다. 운영 시크릿(`APPLICATION_SECRET_USER`, `APPLICATION_SECRET_ADMIN`)에 `none` 외의 값을 넣지 않습니다.
 
-엔티티를 바꿔 스키마가 달라지면 두 API를 배포하기 전에 운영 DB에 변경을 한 번 적용합니다. 일반 스키마 변경 SQL은 저장하지 않지만, 현재 브랜치의 notification·FCM 초기 배포 SQL은 예외적으로 `docs/schema`에 포함합니다. `none`은 스키마를 검사하지도 않으므로, SQL을 빠뜨리면 기동은 되고 해당 칼럼·테이블을 쓰는 요청에서 오류가 납니다.
+엔티티를 바꿔 스키마가 달라지면 두 API를 배포하기 전에 운영 DB에 변경을 한 번 적용합니다. 운영 DB에 적용할 스키마 변경 SQL은 `docs/schema`에 날짜로 시작하는 파일(예: `2026-12-09-lc-3721-sales-deal.sql`)로 남겨 두었습니다. `none`은 스키마를 검사하지도 않으므로, SQL을 빠뜨리면 기동은 되고 해당 칼럼·테이블을 쓰는 요청에서 오류가 납니다.
 
 로컬과 테스트는 빈 DB에서 시작하므로 `update`나 `create-drop`을 씁니다.
 

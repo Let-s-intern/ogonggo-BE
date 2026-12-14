@@ -2,7 +2,7 @@
 
 - 상태: Accepted
 - 결정일: 2026-08-26
-- 최종 변경일: 2026-11-30
+- 최종 변경일: 2026-12-13
 - 적용 범위: `ogonggo-server`
 - 예상 독자: 오공고 서버를 개발·리뷰하는 모든 팀원
 - 리뷰 상태: 팀 리뷰 필요
@@ -220,7 +220,7 @@ class BootcampReader internal constructor(
 
 "테스트에서 갈아끼우려고"는 근거가 되지 않습니다. Mockito가 final 클래스를 그대로 mock 하므로 인터페이스 없이도 대역을 만들 수 있습니다. 호출 인자를 기록해야 하면 `Answer`로 받습니다. 코틀린에서는 `any()`와 `capture()`가 null을 돌려줘 non-null 파라미터에 넘길 수 없으므로 인자 매처보다 `Answer`가 안전합니다.
 
-현재 인터페이스를 유지하는 것은 구현이 여럿인 `EnumField`와 `ErrorCode`뿐입니다.
+현재 인터페이스를 유지하는 것은 구현이 여럿인 `EnumField`(`HierarchicalEnumField` 포함)·`ErrorCode`, 알림 채널별 구현이 있는 사용자 API의 `NotificationSender`, 등록·수정 요청이 함께 구현하는 `CompanyJobWriteRequest`·`AiJobWriteRequest`입니다. Controller가 구현하는 `*Api` 인터페이스는 [OpenAPI와 API 계약](openapi.md)을 따릅니다. 구현이 하나뿐인 사용자 API의 `AdvertisementInquiryNotifier`·`AdvertisementInquiryMailer`는 아직 규칙과 다른 곳입니다(확인 필요).
 
 ### Implement가 주고받는 타입
 
@@ -266,9 +266,6 @@ API 모듈의 HTTP 계약은 이 규칙을 따르지 않습니다. `presentation
 - 조회를 구현할 때 지연 로딩 예외, N+1 쿼리, DTO 변환 시점을 기능별로 검토합니다.
 
 ## 8. 엔티티 삭제와 JPA 연관관계 규칙
-
-다중 도메인 기능이 대상을 참조하는 저장 모델의 선택지는
-[`bookmark-target-model-review.md`](bookmark-target-model-review.md)에서 ADR 결정 전 검토 원문으로 비교한다.
 
 ### 삭제
 
