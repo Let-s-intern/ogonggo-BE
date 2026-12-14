@@ -37,7 +37,7 @@ import java.time.LocalDate
 
 private const val CONTRACT_NOT_FOUND = "ADVERTISEMENT_CONTRACT_NOT_FOUND: 광고 계약을 찾을 수 없습니다."
 private const val CONTRACT_PRODUCT_NOT_FOUND = "ADVERTISEMENT_CONTRACT_PRODUCT_NOT_FOUND: 계약에 붙인 광고 상품을 찾을 수 없습니다."
-private const val CONTRACT_FOLLOWS_REVIEW = "ADVERTISEMENT_CONTRACT_FOLLOWS_REVIEW: 비즈니스 공고 계약의 상태는 공고 검수로만 바뀝니다."
+private const val CONTRACT_FOLLOWS_REVIEW = "ADVERTISEMENT_CONTRACT_FOLLOWS_REVIEW: 비즈니스 공고 계약의 상태는 공고 검수로 바뀝니다. 승인된 뒤에는 승인·진행 중·완료 사이에서만 바꿀 수 있습니다."
 private const val BUSINESS_ACCOUNT_NOT_ISSUABLE =
     "BUSINESS_ACCOUNT_NOT_ISSUABLE: 비회원이 광고 신청 폼으로 낸 계약에만 비즈니스 계정을 발급할 수 있습니다."
 private const val BUSINESS_ACCOUNT_MEMBER_NOT_ACTIVE =
@@ -166,7 +166,9 @@ interface AdminAdvertisementContractApi {
     @Operation(
         operationId = "updateAdvertisementContractStatus",
         summary = "광고 계약 상태 변경",
-        description = "APPLICATION_FORM·ADMIN 계약의 상태를 변경합니다. COMPANY_POSTING 계약은 기존 공고 검수 경로에서만 상태가 바뀝니다.",
+        description = "APPLICATION_FORM·ADMIN 계약의 상태를 변경합니다. COMPANY_POSTING 계약은 공고 검수 경로에서 상태가 바뀌고, " +
+            "승인(APPROVED)·진행 중(IN_PROGRESS)·완료(COMPLETED)인 계약만 이 세 상태 사이에서 바꿀 수 있습니다. " +
+            "진행 중·완료인 COMPANY_POSTING 계약은 공고를 다시 검수해도 상태가 바뀌지 않습니다.",
     )
     @ApiResponses(
         value = [

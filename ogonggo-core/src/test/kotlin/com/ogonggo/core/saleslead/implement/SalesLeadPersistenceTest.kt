@@ -366,6 +366,25 @@ internal class SalesLeadPersistenceTest @Autowired constructor(
     }
 
     @Test
+    fun `진행 중·완료 계약도 승인 계약이라 누적 거래액에 센다`() {
+        // given
+        val member = companyMember("hanul@class101.net", organizationName = "클래스101")
+        val linked = append("클래스101", email = "hanul@class101.net")
+        link(linked, member)
+        adminContract(member, paymentAmount = 400_000, status = AdvertisementContractStatus.IN_PROGRESS)
+        adminContract(member, paymentAmount = 200_000, status = AdvertisementContractStatus.COMPLETED)
+        adminContract(member, paymentAmount = 100_000, status = AdvertisementContractStatus.REJECTED)
+        flush()
+
+        // when
+        val overview = salesLeadReader.readOverviews(listOf(linked)).single()
+
+        // then
+        assertEquals(emptyList<Long>(), overview.activeDeals.map { it.contractId })
+        assertEquals(600_000L, overview.totalPaymentAmount)
+    }
+
+    @Test
     fun `필터 칩 숫자는 칩 조건을 빼고 구분·검색어 조건만 걸어 센다`() {
         // given
         companyMember("hr@class101.net", organizationName = "클래스101", businessNumber = "1234567890")

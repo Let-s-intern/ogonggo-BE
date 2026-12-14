@@ -24,7 +24,7 @@ import org.hibernate.type.SqlTypes
 import java.time.LocalDate
 
 /**
- * 광고 계약이다. 신청부터 협의, 승인·반려까지 한 행이 상태([status])로 거친다. 신청을 따로 두지 않는다.
+ * 광고 계약이다. 신청부터 협의, 승인, 진행 중, 완료·반려까지 한 행이 상태([status])로 거친다. 신청을 따로 두지 않는다.
  *
  * 세 경로로 생긴다([source]).
  * - 광고 신청 폼: 로그인 없이도 신청할 수 있어 회원 식별자가 없을 수 있다. 폼이 받은 값을 모두 가진다.
@@ -209,9 +209,12 @@ class AdvertisementContract internal constructor(
     /**
      * 신청 폼·어드민 계약의 상태를 운영자가 바꾼다. 영업이 잘못 바꾼 상태를 되돌릴 수 있도록 어느 상태로든 바꾼다.
      * 비즈니스 공고 계약은 공고 검수와 어긋나지 않도록 막는다. 검수 화면에서 승인·반려한다.
+     * 다만 승인된 비즈니스 공고 계약은 승인·진행 중·완료 사이에서만 운영자가 바꾼다(2026-12-14, LC-3740). 검수가 정하지 않는 집행 단계이기 때문이다.
      */
     fun changeStatus(status: AdvertisementContractStatus) {
-        if (source == AdvertisementContractSource.COMPANY_POSTING) {
+        if (source == AdvertisementContractSource.COMPANY_POSTING &&
+            !(this.status in AdvertisementContractStatus.APPROVED_STATUSES && status in AdvertisementContractStatus.APPROVED_STATUSES)
+        ) {
             throw ConflictException(AdvertisementContractErrorCode.ADVERTISEMENT_CONTRACT_FOLLOWS_REVIEW)
         }
         this.status = status
@@ -220,9 +223,11 @@ class AdvertisementContract internal constructor(
     /**
      * 비즈니스 공고 계약의 상태를 공고 검수 상태에 맞춘다.
      * 승인된 공고를 고쳐 다시 검수를 받는 동안에도 신청으로 돌아간다. 그동안 공고가 노출되지 않기 때문이다.
+     * 진행 중·완료인 계약은 검수를 더 따르지 않는다(2026-12-14, LC-3740). 집행하거나 끝낸 계약을 공고 수정으로 승인·신청으로 되돌리지 않는다.
      */
     fun followReview(reviewStatus: ContentReviewStatus) {
         check(source == AdvertisementContractSource.COMPANY_POSTING) { "비즈니스 공고 계약만 검수 상태를 따릅니다." }
+        if (status in AdvertisementContractStatus.EXECUTION_STATUSES) return
         status = AdvertisementContractStatus.of(reviewStatus)
     }
 

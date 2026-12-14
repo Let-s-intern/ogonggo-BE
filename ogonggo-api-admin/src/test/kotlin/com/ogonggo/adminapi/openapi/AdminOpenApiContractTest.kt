@@ -734,7 +734,7 @@ class AdminOpenApiContractTest @Autowired constructor(
         val statuses = list.at("/parameters").first { it.at("/name").asText() == "status" }
         assertEquals("array", statuses.at("/schema/type").asText())
         assertEquals(
-            setOf("REQUESTED", "NEGOTIATING", "APPROVED", "REJECTED"),
+            setOf("REQUESTED", "NEGOTIATING", "APPROVED", "IN_PROGRESS", "COMPLETED", "REJECTED"),
             statuses.at("/schema/items/enum").map { it.asText() }.toSet(),
         )
         assertTrue(list.at("/description").asText().contains("AND"))
@@ -850,7 +850,7 @@ class AdminOpenApiContractTest @Autowired constructor(
         assertTrue(paymentRequest.at("/required").any { it.asText() == "paymentAmount" })
         assertEquals("string", statusRequest.at("/properties/status/type").asText())
         assertEquals(
-            setOf("REQUESTED", "NEGOTIATING", "APPROVED", "REJECTED"),
+            setOf("REQUESTED", "NEGOTIATING", "APPROVED", "IN_PROGRESS", "COMPLETED", "REJECTED"),
             statusRequest.at("/properties/status/enum").map { it.asText() }.toSet(),
         )
         assertEquals("integer", addProductRequest.at("/properties/productId/type").asText())

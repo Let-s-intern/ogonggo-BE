@@ -10,7 +10,7 @@ enum class AdvertisementContractErrorCode(
     ADVERTISEMENT_CONTRACT_NOT_FOUND(HttpStatus.NOT_FOUND, "광고 계약을 찾을 수 없습니다."),
     ADVERTISEMENT_CONTRACT_PRODUCT_NOT_FOUND(HttpStatus.NOT_FOUND, "계약에 붙인 광고 상품을 찾을 수 없습니다."),
     ADVERTISEMENT_CONTRACT_PRODUCT_PERIOD_INVALID(HttpStatus.BAD_REQUEST, "게시 시작일은 종료일보다 늦을 수 없습니다."),
-    ADVERTISEMENT_CONTRACT_FOLLOWS_REVIEW(HttpStatus.CONFLICT, "비즈니스 공고 계약의 상태는 공고 검수로만 바뀝니다."),
+    ADVERTISEMENT_CONTRACT_FOLLOWS_REVIEW(HttpStatus.CONFLICT, "비즈니스 공고 계약의 상태는 공고 검수로 바뀝니다. 승인된 뒤에는 승인·진행 중·완료 사이에서만 바꿀 수 있습니다."),
     ADVERTISEMENT_CONTRACT_TARGET_DUPLICATED(HttpStatus.CONFLICT, "이미 이 계약에 연결한 대상입니다."),
     ADVERTISEMENT_CONTRACT_TARGET_FIXED(HttpStatus.CONFLICT, "비즈니스 공고 계약의 공고는 대상에서 뺄 수 없습니다."),
     REPORT_NOT_AVAILABLE(HttpStatus.CONFLICT, "리포트를 볼 수 없는 상품입니다. 기간이 없거나 오공고 화면에 노출하지 않는 상품입니다."),

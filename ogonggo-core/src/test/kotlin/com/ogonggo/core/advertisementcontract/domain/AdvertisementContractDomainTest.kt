@@ -77,6 +77,59 @@ class AdvertisementContractDomainTest {
     }
 
     @Test
+    fun `승인된 비즈니스 공고 계약은 운영자가 승인·진행 중·완료 사이에서만 바꾼다`() {
+        // given
+        val contract = companyPostingContract().apply { followReview(ContentReviewStatus.APPROVED) }
+
+        // when
+        contract.changeStatus(AdvertisementContractStatus.IN_PROGRESS)
+        contract.changeStatus(AdvertisementContractStatus.COMPLETED)
+        val exception = assertThrows(ConflictException::class.java) {
+            contract.changeStatus(AdvertisementContractStatus.REJECTED)
+        }
+
+        // then
+        assertEquals(AdvertisementContractErrorCode.ADVERTISEMENT_CONTRACT_FOLLOWS_REVIEW, exception.errorCode)
+        assertEquals(AdvertisementContractStatus.COMPLETED, contract.status)
+    }
+
+    @Test
+    fun `진행 중·완료인 비즈니스 공고 계약은 공고를 다시 검수해도 상태가 바뀌지 않는다`() {
+        listOf(AdvertisementContractStatus.IN_PROGRESS, AdvertisementContractStatus.COMPLETED).forEach { executed ->
+            // given
+            val contract = companyPostingContract().apply {
+                followReview(ContentReviewStatus.APPROVED)
+                changeStatus(executed)
+            }
+
+            // when
+            ContentReviewStatus.entries.forEach(contract::followReview)
+
+            // then
+            assertEquals(executed, contract.status)
+        }
+    }
+
+    @Test
+    fun `계약 상태는 신청, 협의 중, 승인, 진행 중, 완료 순이고 반려는 따로 끝에 둔다`() {
+        assertEquals(
+            listOf(
+                AdvertisementContractStatus.REQUESTED,
+                AdvertisementContractStatus.NEGOTIATING,
+                AdvertisementContractStatus.APPROVED,
+                AdvertisementContractStatus.IN_PROGRESS,
+                AdvertisementContractStatus.COMPLETED,
+                AdvertisementContractStatus.REJECTED,
+            ),
+            AdvertisementContractStatus.entries,
+        )
+        assertEquals(
+            setOf(AdvertisementContractStatus.APPROVED, AdvertisementContractStatus.IN_PROGRESS, AdvertisementContractStatus.COMPLETED),
+            AdvertisementContractStatus.APPROVED_STATUSES,
+        )
+    }
+
+    @Test
     fun `신청 폼 계약은 운영자가 어느 상태로든 바꾼다`() {
         val contract = formContract()
 
