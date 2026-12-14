@@ -588,6 +588,25 @@ internal class BootcampImplementPersistenceTest @Autowired constructor(
     )
 
     @Test
+    fun `마감 임박순은 종료 일시가 남은 부트캠프를 가까운 순서로 두고 상시 모집과 마감 부트캠프를 차례로 뒤에 둔다`() {
+        val later = bootcampAppender.append(createCommand().copy(recruitmentEndAt = LocalDateTime.of(2026, 10, 20, 23, 59)))
+        val alwaysOpen = bootcampAppender.append(
+            createCommand().copy(recruitmentType = BootcampRecruitmentType.ALWAYS_OPEN, recruitmentEndAt = null),
+        )
+        val closed = bootcampAppender.append(createCommand().copy(recruitmentEndAt = LocalDateTime.of(2026, 10, 10, 23, 59)))
+        val sooner = bootcampAppender.append(createCommand().copy(recruitmentEndAt = LocalDateTime.of(2026, 9, 20, 23, 59)))
+        // 기본 모집 종료 일시(8월 31일)가 지났지만 자동 마감 전이라 모집 중으로 남은 부트캠프다.
+        val expired = bootcampAppender.append(createCommand())
+        listOf(later, alwaysOpen, closed, sooner, expired).forEach(bootcampManager::startRecruitment)
+        bootcampManager.close(closed, NOW)
+
+        assertEquals(
+            listOf(sooner.id, later.id, alwaysOpen.id, expired.id, closed.id),
+            publicPage(sortType = BootcampSortType.DEADLINE, now = LocalDateTime.of(2026, 9, 15, 12, 0)).bootcamps.map { it.id },
+        )
+    }
+
+    @Test
     fun `조회수순은 조회 수 내림차순이며 같으면 최신순으로 정렬한다`() {
         val now = LocalDateTime.of(2026, 9, 15, 12, 0)
         val quiet = bootcampAppender.append(createCommand())

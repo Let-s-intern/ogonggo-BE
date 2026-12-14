@@ -282,6 +282,31 @@ internal class JobImplementPersistenceTest @Autowired constructor(
         assertEquals(listOf(companyOptedOut, companyExposed, crawled), restored.jobs.map { it.id })
     }
 
+    @Test
+    fun `마감 임박순은 종료 일시가 남은 공고를 가까운 순서로 두고 상시 채용과 마감 공고를 차례로 뒤에 둔다`() {
+        // given
+        val registeredAt = LocalDateTime.of(2026, 9, 29, 10, 0)
+        val later = appendAndPublish(createCommand(recruitmentEndAt = LocalDateTime.of(2026, 10, 20, 23, 59)), registeredAt)
+        val alwaysOpen = appendAndPublish(createCommand(recruitmentType = JobRecruitmentType.ALWAYS_OPEN), registeredAt)
+        val closed = appendAndPublish(createCommand(recruitmentEndAt = LocalDateTime.of(2026, 10, 10, 23, 59)), registeredAt)
+        jobManager.close(jobReader.read(closed), registeredAt)
+        val sooner = appendAndPublish(createCommand(recruitmentEndAt = LocalDateTime.of(2026, 10, 5, 23, 59)), registeredAt)
+        val expired = appendAndPublish(createCommand(recruitmentEndAt = LocalDateTime.of(2026, 9, 30, 23, 59)), registeredAt)
+
+        // when
+        val pages = (0..2).map {
+            readPage(page = it, size = 2, sortType = JobSortType.DEADLINE, now = LocalDateTime.of(2026, 10, 1, 12, 0))
+        }
+
+        // then
+        // 종료 일시가 지났지만 자동 마감 전이라 모집 중으로 남은 공고도 마감 쪽에 둔다.
+        assertEquals(
+            listOf(sooner, later, alwaysOpen, expired, closed),
+            pages.flatMap { page -> page.jobs.map { it.id } },
+        )
+        assertEquals(5L, pages.first().totalElements)
+    }
+
     /** 비즈니스 등록 공고는 검수를 승인해야 게시된다. */
     private fun appendAndApprove(command: JobAppendDto, registeredAt: LocalDateTime): Long {
         val job = jobAppender.append(command, registeredAt)

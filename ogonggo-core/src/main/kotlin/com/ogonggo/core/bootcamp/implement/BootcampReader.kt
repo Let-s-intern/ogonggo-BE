@@ -114,6 +114,7 @@ class BootcampReader internal constructor(
         return bootcampQueryRepository.findManagementPage(
             condition = condition,
             sortType = sortType,
+            now = LocalDateTime.now(clock),
             pageable = PageRequest.of(page, size),
         ).toPageDto()
     }

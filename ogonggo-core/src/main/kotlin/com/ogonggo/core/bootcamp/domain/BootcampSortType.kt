@@ -9,4 +9,5 @@ enum class BootcampSortType(
 ) : EnumField {
     LATEST(1, "최신순"),
     VIEW_COUNT(2, "조회수순"),
+    DEADLINE(3, "마감 임박순"),
 }

@@ -47,7 +47,7 @@ internal class RecruitmentPostQueryRepository(
             .leftJoin(recruitmentPostMetric).on(recruitmentPostMetric.postId.eq(recruitmentPost.id))
             .where(*predicates.toTypedArray())
             .distinct()
-            .orderBy(*sortType.toOrder())
+            .orderBy(RECRUITING_FIRST, *sortType.toOrder())
             .paged(pageable)
             .fetch()
             .map { checkNotNull(it.get(recruitmentPost)) { "조회된 모집글이 없습니다." } }
@@ -213,6 +213,14 @@ internal class RecruitmentPostQueryRepository(
     }
 
     companion object {
+        /**
+         * 공개 목록은 어느 정렬이든 모집 중인 글을 먼저 두고 마감된 글을 뒤에 둔다. 관리자 콘솔 목록에는 적용하지 않는다.
+         * 마감일이 지난 글은 자동 마감 작업이 날짜가 바뀐 뒤 마감하므로 저장된 모집 상태로만 가른다.
+         * 공개 목록은 `distinct`로 읽어 선택하지 않은 식(CASE)으로는 정렬할 수 없으므로 상태 열을 그대로 정렬한다.
+         * 상태는 이름 문자열로 저장되어 내림차순이면 `RECRUITING`이 `CLOSED`보다 앞에 온다. 상태 값을 늘리면 다시 봐야 한다.
+         */
+        private val RECRUITING_FIRST = recruitmentPost.recruitmentStatus.desc()
+
         private val VIEW_COUNT_OR_ZERO = Expressions.numberTemplate(
             Long::class.javaObjectType,
             "coalesce({0}, 0)",
