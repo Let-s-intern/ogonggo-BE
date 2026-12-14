@@ -79,7 +79,7 @@ data class AdminSalesDealContractResponse(
     val id: Long,
     val companyName: String,
     @Schema(description = "공고명(광고명)")
-    val recruitmentTitle: String,
+    val recruitmentTitle: String?,
     val status: AdvertisementContractStatus,
 ) {
     companion object {

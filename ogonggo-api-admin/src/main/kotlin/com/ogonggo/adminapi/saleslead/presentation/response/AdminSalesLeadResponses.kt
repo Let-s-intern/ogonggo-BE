@@ -227,7 +227,7 @@ data class AdminSalesLeadContractResponse(
     @Schema(description = "광고 계약 식별자")
     val contractId: Long,
     @Schema(description = "공고명")
-    val recruitmentTitle: String,
+    val recruitmentTitle: String?,
     val status: AdvertisementContractStatus,
     @Schema(description = "계약이 생긴 경로. APPLICATION_FORM 광고 신청(유료), COMPANY_POSTING 비즈니스 공고 등록입니다.")
     val source: AdvertisementContractSource,

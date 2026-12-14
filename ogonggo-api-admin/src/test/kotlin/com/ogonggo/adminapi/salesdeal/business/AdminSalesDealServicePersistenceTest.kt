@@ -468,6 +468,7 @@ class AdminSalesDealServicePersistenceTest @Autowired constructor(
             userId = null,
             promotionTarget = AdvertisementContractPromotionTarget.JOB,
             companyName = "클래스101",
+            contractName = title,
             recruitmentTitle = title,
             recruitmentUrl = null,
             managerName = null,

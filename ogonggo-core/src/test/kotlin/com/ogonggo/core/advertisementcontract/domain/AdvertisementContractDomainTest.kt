@@ -191,6 +191,7 @@ class AdvertisementContractDomainTest {
                 promotionTarget = AdvertisementContractPromotionTarget.JOB,
                 targetId = 1L,
                 companyName = "뱅크",
+                contractName = "백엔드 개발자",
                 recruitmentTitle = "백엔드 개발자",
                 recruitmentUrl = null,
                 recruitmentDeadline = null,
@@ -274,13 +275,14 @@ class AdvertisementContractDomainTest {
     }
 
     @Test
-    fun `어드민 계약은 회사명과 공고명만으로 승인 상태로 만들고 빈 선택 칸은 값 없음으로 둔다`() {
+    fun `어드민 계약은 회사명과 계약 이름만으로 승인 상태로 만들고 공고명을 포함한 빈 선택 칸은 값 없음으로 둔다`() {
         // when
         val contract = AdvertisementContract.createByAdmin(
             userId = null,
             promotionTarget = AdvertisementContractPromotionTarget.JOB,
             companyName = "렛츠커리어",
-            recruitmentTitle = "12월 배너 광고",
+            contractName = "12월 배너 광고",
+            recruitmentTitle = " ",
             recruitmentUrl = " ",
             managerName = null,
             email = "",
@@ -291,9 +293,13 @@ class AdvertisementContractDomainTest {
         // then
         assertEquals(AdvertisementContractSource.ADMIN, contract.source)
         assertEquals(AdvertisementContractStatus.APPROVED, contract.status)
+        assertEquals("12월 배너 광고", contract.contractName)
+        assertEquals(null, contract.recruitmentTitle)
         assertEquals(null, contract.recruitmentUrl)
         assertEquals(null, contract.email)
         assertEquals(null, contract.paymentAmount)
+        assertEquals(false, contract.paid)
+        assertEquals(null, contract.paidDate)
     }
 
     @Test
@@ -311,10 +317,35 @@ class AdvertisementContractDomainTest {
     }
 
     @Test
-    fun `어드민 계약은 회사명과 공고명을 비울 수 없고 결제 금액은 0 이상이다`() {
+    fun `어드민 계약은 회사명과 계약 이름을 비울 수 없고 계약 이름은 255자 이하, 결제 금액은 0 이상이다`() {
         assertThrows(IllegalArgumentException::class.java) { adminContract(companyName = " ") }
-        assertThrows(IllegalArgumentException::class.java) { adminContract(recruitmentTitle = "") }
+        assertThrows(IllegalArgumentException::class.java) { adminContract(contractName = "") }
+        assertThrows(IllegalArgumentException::class.java) { adminContract(contractName = "가".repeat(256)) }
         assertThrows(IllegalArgumentException::class.java) { adminContract(paymentAmount = -1) }
+        assertEquals(255, adminContract(contractName = "가".repeat(255)).contractName.length)
+    }
+
+    @Test
+    fun `신청 폼과 비즈니스 공고 계약은 공고명을 계약 이름으로 쓰고 공고명이 있어야 한다`() {
+        assertEquals("브랜드 마케팅 인턴 모집", requestByForm(null).contractName)
+        assertEquals("백엔드 개발자", companyPostingContract().contractName)
+        assertThrows(IllegalArgumentException::class.java) { formContract(recruitmentTitle = null) }
+    }
+
+    @Test
+    fun `결제는 금액, 결제 완료, 결제일을 함께 바꾸고 결제 완료가 아니어도 결제일을 둘 수 있다`() {
+        // given
+        val contract = adminContract(paymentAmount = null)
+
+        // when
+        contract.changePayment(paymentAmount = 1_000_000, paid = false, paidDate = LocalDate.of(2026, 12, 1))
+        val unpaid = Triple(contract.paymentAmount, contract.paid, contract.paidDate)
+        contract.changePayment(paymentAmount = 1_000_000, paid = true, paidDate = null)
+
+        // then
+        assertEquals(Triple(1_000_000, false, LocalDate.of(2026, 12, 1)), unpaid)
+        assertEquals(Triple(1_000_000, true, null), Triple(contract.paymentAmount, contract.paid, contract.paidDate))
+        assertThrows(IllegalArgumentException::class.java) { contract.changePayment(-1, paid = true, paidDate = null) }
     }
 
     @Test
@@ -350,13 +381,14 @@ class AdvertisementContractDomainTest {
 
     private fun adminContract(
         companyName: String = "렛츠커리어",
-        recruitmentTitle: String = "12월 배너 광고",
+        contractName: String = "12월 배너 광고",
         paymentAmount: Int? = 3_000_000,
     ) = AdvertisementContract.createByAdmin(
         userId = 7L,
         promotionTarget = AdvertisementContractPromotionTarget.JOB,
         companyName = companyName,
-        recruitmentTitle = recruitmentTitle,
+        contractName = contractName,
+        recruitmentTitle = null,
         recruitmentUrl = "https://example.com/recruit",
         managerName = "김담당",
         email = "marketing@example.com",
@@ -380,6 +412,7 @@ class AdvertisementContractDomainTest {
         promotionTarget = AdvertisementContractPromotionTarget.JOB,
         targetId = targetId,
         companyName = "렛츠커리어",
+        contractName = "12월 배너 광고",
         recruitmentTitle = "12월 배너 광고",
         recruitmentUrl = null,
         recruitmentDeadline = recruitmentDeadline,
@@ -432,6 +465,7 @@ class AdvertisementContractDomainTest {
         budgetAmount: Int? = 1_500_000,
         businessNumberType: CompanyBusinessNumberType? = null,
         businessNumber: String? = null,
+        recruitmentTitle: String? = "브랜드 마케팅 인턴 모집",
     ) =
         AdvertisementContract(
             source = AdvertisementContractSource.APPLICATION_FORM,
@@ -440,7 +474,8 @@ class AdvertisementContractDomainTest {
             promotionTarget = AdvertisementContractPromotionTarget.JOB,
             targetId = null,
             companyName = "렛츠커리어",
-            recruitmentTitle = "브랜드 마케팅 인턴 모집",
+            contractName = "브랜드 마케팅 인턴 모집",
+            recruitmentTitle = recruitmentTitle,
             recruitmentUrl = "https://example.com/recruit",
             recruitmentDeadline = LocalDate.of(2026, 12, 20),
             purpose = AdvertisementContractPurpose.FAST_APPLICANTS,

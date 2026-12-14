@@ -227,7 +227,7 @@ internal class AdvertisementContractPersistenceTest @Autowired constructor(
     }
 
     @Test
-    fun `어드민 계약은 승인 상태로 저장하고 선택 칸과 결제 금액을 다시 읽으며 신청 폼 값은 비워 둔다`() {
+    fun `어드민 계약은 승인 상태로 저장하고 계약 이름, 선택 칸, 결제를 다시 읽으며 공고명과 신청 폼 값은 비워 둔다`() {
         // given
         val contractId = appender.appendForAdmin(adminAppendDto(userId = 7L, paymentAmount = 3_000_000))
         repository.flush()
@@ -241,10 +241,13 @@ internal class AdvertisementContractPersistenceTest @Autowired constructor(
         assertEquals(AdvertisementContractStatus.APPROVED, found.status)
         assertEquals(7L, found.userId)
         assertEquals("렛츠커리어", found.companyName)
-        assertEquals("12월 배너 광고", found.recruitmentTitle)
+        assertEquals("12월 배너 광고", found.contractName)
+        assertEquals(null, found.recruitmentTitle)
         assertEquals("https://example.com/recruit", found.recruitmentUrl)
         assertEquals("김담당", found.managerName)
         assertEquals(3_000_000, found.paymentAmount)
+        assertEquals(true, found.paid)
+        assertEquals(LocalDate.of(2026, 12, 1), found.paidDate)
         assertEquals(null, found.targetId)
         assertEquals(null, found.recruitmentDeadline)
         assertEquals(null, found.purpose)
@@ -261,6 +264,22 @@ internal class AdvertisementContractPersistenceTest @Autowired constructor(
 
         // then
         assertNotEquals(first, second)
+    }
+
+    @Test
+    fun `신청 폼 계약은 공고명을 계약 이름으로 저장하고 결제 완료가 아닌 채로 시작한다`() {
+        // given
+        val contractId = appendForm(setOf(AdvertisementProductCategory.BANNER))
+        repository.flush()
+        entityManager.clear()
+
+        // when
+        val found = reader.read(contractId)
+
+        // then
+        assertEquals(found.recruitmentTitle, found.contractName)
+        assertEquals(false, found.paid)
+        assertEquals(null, found.paidDate)
     }
 
     @Test
@@ -748,6 +767,7 @@ internal class AdvertisementContractPersistenceTest @Autowired constructor(
         promotionTarget = AdvertisementContractPromotionTarget.JOB,
         targetId = null,
         companyName = "렛츠커리어",
+        contractName = "브랜드 마케팅 인턴 모집",
         recruitmentTitle = "브랜드 마케팅 인턴 모집",
         recruitmentUrl = "https://example.com/recruit",
         recruitmentDeadline = LocalDate.of(2026, 12, 20),
@@ -769,12 +789,15 @@ internal class AdvertisementContractPersistenceTest @Autowired constructor(
         userId = userId,
         promotionTarget = AdvertisementContractPromotionTarget.JOB,
         companyName = "렛츠커리어",
-        recruitmentTitle = "12월 배너 광고",
+        contractName = "12월 배너 광고",
+        recruitmentTitle = null,
         recruitmentUrl = "https://example.com/recruit",
         managerName = "김담당",
         email = null,
         phoneNumber = null,
         paymentAmount = paymentAmount,
+        paid = paymentAmount != null,
+        paidDate = paymentAmount?.let { LocalDate.of(2026, 12, 1) },
     )
 
     companion object {

@@ -62,6 +62,7 @@ class AdminAdvertisementContractService(
                 userId = userId,
                 promotionTarget = command.promotionTarget,
                 companyName = command.companyName,
+                contractName = command.recruitmentTitle,
                 recruitmentTitle = command.recruitmentTitle,
                 recruitmentUrl = command.recruitmentUrl,
                 managerName = command.managerName,

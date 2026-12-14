@@ -64,7 +64,7 @@ data class AdminSalesDealResult(
 data class AdminSalesDealContractResult(
     val id: Long,
     val companyName: String,
-    val recruitmentTitle: String,
+    val recruitmentTitle: String?,
     val status: AdvertisementContractStatus,
 ) {
     companion object {

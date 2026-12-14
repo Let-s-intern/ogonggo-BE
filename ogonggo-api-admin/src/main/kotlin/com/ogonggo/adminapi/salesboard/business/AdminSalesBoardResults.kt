@@ -86,7 +86,7 @@ data class AdminSalesBoardScheduledNoteResult(
 
 data class AdminSalesBoardContractResult(
     val contractId: Long,
-    val recruitmentTitle: String,
+    val recruitmentTitle: String?,
     val status: AdvertisementContractStatus,
     val source: AdvertisementContractSource,
     /** 결제 금액, 없으면 예산(원). 둘 다 없으면 null. */
@@ -134,7 +134,7 @@ data class AdminSalesBoardAdvertisementPeriodResult(
     val contractId: Long,
     val contractProductId: Long,
     val productName: String,
-    val recruitmentTitle: String,
+    val recruitmentTitle: String?,
     val contractStatus: AdvertisementContractStatus,
     val startDate: LocalDate,
     val endDate: LocalDate,

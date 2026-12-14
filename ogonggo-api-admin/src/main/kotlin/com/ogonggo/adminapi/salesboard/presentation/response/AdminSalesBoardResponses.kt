@@ -166,7 +166,7 @@ data class AdminSalesBoardScheduledNoteResponse(
 
 data class AdminSalesBoardContractResponse(
     val contractId: Long,
-    val recruitmentTitle: String,
+    val recruitmentTitle: String?,
     val status: AdvertisementContractStatus,
     @Schema(description = "계약이 생긴 경로. APPLICATION_FORM 광고 신청, COMPANY_POSTING 비즈니스 공고 등록입니다.")
     val source: AdvertisementContractSource,
@@ -268,7 +268,7 @@ data class AdminSalesBoardAdvertisementPeriodResponse(
     val contractId: Long,
     val contractProductId: Long,
     val productName: String,
-    val recruitmentTitle: String,
+    val recruitmentTitle: String?,
     val contractStatus: AdvertisementContractStatus,
     val startDate: LocalDate,
     val endDate: LocalDate,

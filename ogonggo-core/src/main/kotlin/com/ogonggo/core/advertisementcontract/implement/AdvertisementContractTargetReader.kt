@@ -59,6 +59,6 @@ class AdvertisementContractTargetReader internal constructor(
         }
     } catch (exception: EntityNotFoundException) {
         // 공고 행이 아예 없으면(다른 환경에서 옮긴 계약 등) 계약에 남은 이름으로 보인다.
-        AdvertisementContractTargetDto(targetType, targetId, contract.recruitmentTitle, contract.companyName, null, null, fixed)
+        AdvertisementContractTargetDto(targetType, targetId, contract.recruitmentTitle ?: contract.contractName, contract.companyName, null, null, fixed)
     }
 }
