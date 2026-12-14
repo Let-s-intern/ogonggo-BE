@@ -25,6 +25,7 @@ import com.ogonggo.core.contentreview.domain.ContentSource
 import com.querydsl.core.types.OrderSpecifier
 import com.querydsl.core.types.Predicate
 import com.querydsl.core.types.dsl.BooleanExpression
+import com.querydsl.core.types.dsl.CaseBuilder
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.core.types.dsl.StringExpression
 import com.querydsl.jpa.JPAExpressions
@@ -63,7 +64,7 @@ internal class JobQueryRepository(
         pageable: Pageable,
     ): Page<Job> {
         val predicates = publishedPredicates(condition)
-        if (!companyFirst) return findPage(predicates, sortType, PUBLISHED_LATEST, pageable)
+        if (!companyFirst) return findPage(predicates, sortType, PUBLISHED_LATEST, now, pageable)
         val prioritized = companyRecruiting(now)
         val prioritizedCount = queryFactory.select(job.count())
             .from(job)
@@ -71,7 +72,7 @@ internal class JobQueryRepository(
             .fetchOne() ?: 0L
 
         val head = if (pageable.offset < prioritizedCount) {
-            sorted(queryFactory.selectFrom(job).where(*predicates, prioritized), sortType, PUBLISHED_LATEST)
+            sorted(queryFactory.selectFrom(job).where(*predicates, prioritized), sortType, PUBLISHED_LATEST, now)
                 .paged(pageable)
                 .fetch()
         } else {
@@ -79,7 +80,7 @@ internal class JobQueryRepository(
         }
         val remaining = pageable.pageSize - head.size
         val tail = if (remaining > 0) {
-            sorted(queryFactory.selectFrom(job).where(*predicates, prioritized.not()), sortType, PUBLISHED_LATEST)
+            sorted(queryFactory.selectFrom(job).where(*predicates, prioritized.not()), sortType, PUBLISHED_LATEST, now)
                 .offset(maxOf(pageable.offset - prioritizedCount, 0L))
                 .limit(remaining.toLong())
                 .fetch()
@@ -201,16 +202,18 @@ internal class JobQueryRepository(
     fun findManagementPage(
         condition: JobManagementSearchCondition,
         sortType: JobSortType,
+        now: LocalDateTime,
         pageable: Pageable,
-    ): Page<Job> = findPage(managementPredicates(condition), sortType, REGISTERED_LATEST, pageable)
+    ): Page<Job> = findPage(managementPredicates(condition), sortType, REGISTERED_LATEST, now, pageable)
 
     private fun findPage(
         predicates: Array<Predicate?>,
         sortType: JobSortType,
         latestOrders: Array<OrderSpecifier<*>>,
+        now: LocalDateTime,
         pageable: Pageable,
     ): Page<Job> {
-        val content = sorted(queryFactory.selectFrom(job).where(*predicates), sortType, latestOrders)
+        val content = sorted(queryFactory.selectFrom(job).where(*predicates), sortType, latestOrders, now)
             .paged(pageable)
             .fetch()
 
@@ -432,17 +435,40 @@ internal class JobQueryRepository(
         query: JPAQuery<Job>,
         sortType: JobSortType,
         latestOrders: Array<OrderSpecifier<*>>,
+        now: LocalDateTime,
     ): JPAQuery<Job> = when (sortType) {
         JobSortType.LATEST -> query.orderBy(*latestOrders)
 
         JobSortType.VIEW_COUNT -> query
             .leftJoin(jobMetric).on(jobMetric.jobId.eq(job.id))
             .orderBy(VIEW_COUNT_OR_ZERO.desc(), job.id.desc())
+
+        JobSortType.DEADLINE -> query.orderBy(*deadlineOrders(now))
+    }
+
+    /**
+     * 마감 임박순은 모집 중이고 종료 일시가 남은 공고를 종료 일시가 가까운 순서로 먼저 두고,
+     * 종료 일시가 없는 상시 채용을 그 뒤에, 마감된 공고를 맨 뒤에 둔다.
+     * 자동 마감 작업은 매시 돌므로 종료 일시가 지났지만 아직 모집 중으로 남은 공고도 [now]로 보고 마감 쪽에 둔다.
+     * 묶음을 정렬식으로 가르므로 인덱스를 타지 못하고 조건에 맞는 공고를 읽어 정렬한다. 조회수순과 같은 비용이다.
+     */
+    private fun deadlineOrders(now: LocalDateTime): Array<OrderSpecifier<*>> {
+        val recruiting = recruiting()
+        val group = CaseBuilder()
+            .`when`(recruiting.and(job.recruitmentEndAt.goe(now))).then(DEADLINE_UPCOMING)
+            .`when`(recruiting.and(job.recruitmentEndAt.isNull)).then(DEADLINE_ALWAYS_OPEN)
+            .otherwise(DEADLINE_CLOSED)
+        return arrayOf(group.asc(), job.recruitmentEndAt.asc(), job.id.desc())
     }
 
     companion object {
         private const val REQUIRED_PATH = "$.required"
         private const val PREFERRED_PATH = "$.preferred"
+
+        /** 마감 임박순의 묶음 순서다. 작은 값이 앞에 온다. */
+        private const val DEADLINE_UPCOMING = 0
+        private const val DEADLINE_ALWAYS_OPEN = 1
+        private const val DEADLINE_CLOSED = 2
 
         /**
          * 공개 목록의 최신순은 크롤러 공고를 앞에 두고 같은 날 등록한 공고를 섞은 정렬 키를 따른다([JobListSortKey]).

@@ -281,6 +281,41 @@ internal class RecruitmentPostReaderPersistenceTest @Autowired constructor(
         }
     }
 
+    @Test
+    fun `공개 목록은 최신순이어도 모집 중인 글을 먼저 두고 마감된 글을 뒤에 둔다`() {
+        val older = postAppender.append(createCommand("먼저 쓴 모집 중", RecruitmentPostType.STUDY))
+        val closed = postAppender.append(createCommand("나중에 쓴 마감", RecruitmentPostType.STUDY))
+        postManager.close(closed, LocalDateTime.of(2026, 9, 11, 0, 0))
+        val newer = postAppender.append(createCommand("가장 최근 모집 중", RecruitmentPostType.STUDY))
+
+        val result = postReader.readPublishedPage(
+            page = 0,
+            size = 10,
+            filter = RecruitmentPostListFilterDto(),
+            sortType = RecruitmentPostSortType.LATEST,
+        )
+
+        assertEquals(listOf(newer.id, older.id, closed.id), result.posts.map { it.id })
+    }
+
+    @Test
+    fun `마감 임박순은 모집 중인 글을 마감일이 가까운 순서로 두고 마감된 글을 뒤에 둔다`() {
+        val later = postAppender.append(createCommand("늦게 마감", RecruitmentPostType.STUDY).copy(recruitmentEndDate = LocalDate.of(2026, 10, 20)))
+        val closed = postAppender.append(createCommand("마감됨", RecruitmentPostType.STUDY).copy(recruitmentEndDate = LocalDate.of(2026, 9, 10)))
+        postManager.close(closed, LocalDateTime.of(2026, 9, 11, 0, 0))
+        val sooner = postAppender.append(createCommand("곧 마감", RecruitmentPostType.STUDY).copy(recruitmentEndDate = LocalDate.of(2026, 10, 5)))
+
+        val result = postReader.readPublishedPage(
+            page = 0,
+            size = 10,
+            filter = RecruitmentPostListFilterDto(),
+            sortType = RecruitmentPostSortType.DEADLINE,
+        )
+
+        // 마감일이 가장 이른 글이라도 마감됐으면 모집 중인 글 뒤에 온다.
+        assertEquals(listOf(sooner.id, later.id, closed.id), result.posts.map { it.id })
+    }
+
     private fun createCommand(
         title: String,
         recruitmentType: RecruitmentPostType,

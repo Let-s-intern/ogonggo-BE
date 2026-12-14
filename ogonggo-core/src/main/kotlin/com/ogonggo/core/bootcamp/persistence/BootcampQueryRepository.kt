@@ -48,6 +48,7 @@ internal class BootcampQueryRepository(
     ): Page<Bootcamp> = findPage(
         publicPredicates(condition, publicStatuses, now),
         sortType,
+        now,
         pageable,
         leadingOrders = if (companyFirst) {
             arrayOf(companyRecruitingFirst(now), bootcamp.enterpriseLinked.desc())
@@ -114,16 +115,18 @@ internal class BootcampQueryRepository(
     fun findManagementPage(
         condition: BootcampManagementSearchCondition,
         sortType: BootcampSortType,
+        now: LocalDateTime,
         pageable: Pageable,
-    ): Page<Bootcamp> = findPage(managementPredicates(condition), sortType, pageable, leadingOrders = emptyArray())
+    ): Page<Bootcamp> = findPage(managementPredicates(condition), sortType, now, pageable, leadingOrders = emptyArray())
 
     private fun findPage(
         predicates: Array<Predicate?>,
         sortType: BootcampSortType,
+        now: LocalDateTime,
         pageable: Pageable,
         leadingOrders: Array<OrderSpecifier<*>>,
     ): Page<Bootcamp> {
-        val content = sorted(queryFactory.selectFrom(bootcamp).where(*predicates), sortType, leadingOrders)
+        val content = sorted(queryFactory.selectFrom(bootcamp).where(*predicates), sortType, leadingOrders, now)
             .paged(pageable)
             .fetch()
 
@@ -204,6 +207,7 @@ internal class BootcampQueryRepository(
         query: JPAQuery<Bootcamp>,
         sortType: BootcampSortType,
         leadingOrders: Array<OrderSpecifier<*>>,
+        now: LocalDateTime,
     ): JPAQuery<Bootcamp> {
         return when (sortType) {
             BootcampSortType.LATEST -> query.orderBy(*leadingOrders, bootcamp.id.desc())
@@ -211,10 +215,31 @@ internal class BootcampQueryRepository(
             BootcampSortType.VIEW_COUNT -> query
                 .leftJoin(bootcampMetric).on(bootcampMetric.bootcampId.eq(bootcamp.id))
                 .orderBy(*leadingOrders, VIEW_COUNT_OR_ZERO.desc(), bootcamp.id.desc())
+
+            BootcampSortType.DEADLINE -> query.orderBy(*leadingOrders, *deadlineOrders(now))
         }
     }
 
+    /**
+     * 마감 임박순은 모집 중이고 종료 일시가 남은 부트캠프를 종료 일시가 가까운 순서로 먼저 두고,
+     * 종료 일시가 없는 상시 모집을 그 뒤에, 마감된 부트캠프를 맨 뒤에 둔다.
+     * 자동 마감 작업은 매시 돌므로 종료 일시가 지났지만 아직 모집 중으로 남은 부트캠프도 [now]로 보고 마감 쪽에 둔다.
+     */
+    private fun deadlineOrders(now: LocalDateTime): Array<OrderSpecifier<*>> {
+        val recruiting = bootcamp.status.eq(BootcampRecruitmentStatus.RECRUITING)
+        val group = CaseBuilder()
+            .`when`(recruiting.and(bootcamp.recruitmentEndAt.goe(now))).then(DEADLINE_UPCOMING)
+            .`when`(recruiting.and(bootcamp.recruitmentEndAt.isNull)).then(DEADLINE_ALWAYS_OPEN)
+            .otherwise(DEADLINE_CLOSED)
+        return arrayOf(group.asc(), bootcamp.recruitmentEndAt.asc(), bootcamp.id.desc())
+    }
+
     companion object {
+        /** 마감 임박순의 묶음 순서다. 작은 값이 앞에 온다. */
+        private const val DEADLINE_UPCOMING = 0
+        private const val DEADLINE_ALWAYS_OPEN = 1
+        private const val DEADLINE_CLOSED = 2
+
         /** 지표 행이 없는 부트캠프를 조회 수 0으로 취급한다. */
         private val VIEW_COUNT_OR_ZERO = Expressions.numberTemplate(
             Long::class.javaObjectType,

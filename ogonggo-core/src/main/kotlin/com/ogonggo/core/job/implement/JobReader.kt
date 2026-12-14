@@ -225,6 +225,7 @@ class JobReader internal constructor(
         val result = jobQueryRepository.findManagementPage(
             condition = condition,
             sortType = sortType,
+            now = LocalDateTime.now(clock),
             pageable = PageRequest.of(page, size),
         )
         return JobPageDto(
