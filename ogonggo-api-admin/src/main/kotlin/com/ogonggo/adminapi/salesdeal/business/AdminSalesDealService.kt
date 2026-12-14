@@ -231,7 +231,10 @@ class AdminSalesDealService(
         )
         val optionNames = AdminSalesOptionNames(salesOptionReader.readAll())
         val contracts = advertisementContractReader.readAllByIds(deals.mapNotNull { it.advertisementContractId })
-        return deals.map { AdminSalesDealResult.from(it, salesLeads.getValue(it.salesLeadId), managerNames, optionNames, contracts) }
+        val contractProducts = advertisementContractReader.readProductsByContractIds(contracts.keys)
+        return deals.map {
+            AdminSalesDealResult.from(it, salesLeads.getValue(it.salesLeadId), managerNames, optionNames, contracts, contractProducts)
+        }
     }
 
     private fun readRules(managerUserIds: Collection<Long>): DealRules = DealRules(

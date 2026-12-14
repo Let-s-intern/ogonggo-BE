@@ -1,5 +1,7 @@
 package com.ogonggo.adminapi.advertisementcontract.business
 
+import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealContractProductResult
+import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealContractResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealCreateCommand
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealService
 import com.ogonggo.adminapi.saleslead.business.AdminSalesLeadService
@@ -84,7 +86,7 @@ class AdminAdvertisementContractServicePersistenceTest @Autowired constructor(
     }
 
     @Test
-    fun `딜을 주면 승인 상태 어드민 계약에 상품을 붙이고 리드의 연결 회원을 넣고 딜에 연결해 메모를 남긴다`() {
+    fun `딜을 주면 승인 상태 어드민 계약에 상품을 붙이고 리드의 연결 회원을 넣고 딜에 연결해 메모를 남기며, 딜은 계약의 결제와 상품 기간을 싣는다`() {
         // given
         val member = companyMember()
         salesLeadService.linkMember(lead, member)
@@ -100,6 +102,20 @@ class AdminAdvertisementContractServicePersistenceTest @Autowired constructor(
         assertEquals(AdvertisementContractPromotionTarget.JOB, contract.promotionTarget)
         assertEquals(listOf(Triple(product, START, END)), contract.products.map { Triple(it.productId, it.startDate, it.endDate) })
         assertEquals(contractId, jdbcTemplate.queryForObject("select advertisement_contract_id from sales_deal where id = ?", Long::class.java, dealId))
+        assertEquals(
+            AdminSalesDealContractResult(
+                id = contractId,
+                companyName = "클래스101",
+                contractName = "취업 특강 배너",
+                recruitmentTitle = null,
+                status = AdvertisementContractStatus.APPROVED,
+                paymentAmount = 500_000,
+                paid = false,
+                paidDate = null,
+                products = listOf(AdminSalesDealContractProductResult("채용공고 홈 상단 배너", START, END)),
+            ),
+            salesDealService.getDeal(dealId).advertisementContract,
+        )
         assertEquals(
             "딜 '취업 특강' 광고 계약: 없음 → #$contractId 클래스101 · 취업 특강 배너",
             salesTimelineNoteReader.readAll(lead).maxBy { checkNotNull(it.id) }.content,

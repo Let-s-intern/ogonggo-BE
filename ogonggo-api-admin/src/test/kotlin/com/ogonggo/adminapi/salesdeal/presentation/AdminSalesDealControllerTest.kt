@@ -7,6 +7,7 @@ import com.ogonggo.adminapi.error.AdminApiExceptionHandler
 import com.ogonggo.adminapi.error.InvalidRequestFieldException
 import com.ogonggo.adminapi.error.InvalidRequestFieldsException
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealBulkDeleteResult
+import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealContractProductResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealContractResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealCreateCommand
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealCustomFieldsResult
@@ -32,6 +33,7 @@ import com.ogonggo.core.salesdeal.domain.SalesDealStage
 import com.ogonggo.core.salesdeal.error.SalesDealErrorCode
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.error.SalesLeadErrorCode
+import java.time.LocalDate
 import java.time.LocalDateTime
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -176,9 +178,22 @@ class AdminSalesDealControllerTest @Autowired constructor(
     }
 
     @Test
-    fun `광고 계약 연결은 계약 id를 넘기고 연결 계약 요약이 담긴 딜을 주며, 해제는 200과 data null 이다`() {
+    fun `광고 계약 연결은 계약 id를 넘기고 결제와 상품 기간까지 담긴 계약 요약을 실은 딜을 주며, 해제는 200과 data null 이다`() {
         // given
-        val contract = AdminSalesDealContractResult(12L, "클래스101", "취업 특강 배너", AdvertisementContractStatus.APPROVED)
+        val contract = AdminSalesDealContractResult(
+            id = 12L,
+            companyName = "클래스101",
+            contractName = "12월 배너",
+            recruitmentTitle = null,
+            status = AdvertisementContractStatus.COMPLETED,
+            paymentAmount = 500_000,
+            paid = true,
+            paidDate = LocalDate.of(2026, 12, 9),
+            products = listOf(
+                AdminSalesDealContractProductResult("채용공고 홈 상단 배너", LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31)),
+                AdminSalesDealContractProductResult("뉴스레터", null, null),
+            ),
+        )
         Mockito.`when`(adminSalesDealService.getDeal(5L)).thenReturn(deal().copy(advertisementContract = contract))
 
         // when & then
@@ -186,8 +201,16 @@ class AdminSalesDealControllerTest @Autowired constructor(
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.advertisementContract.id").value(12))
             .andExpect(jsonPath("$.data.advertisementContract.companyName").value("클래스101"))
-            .andExpect(jsonPath("$.data.advertisementContract.recruitmentTitle").value("취업 특강 배너"))
-            .andExpect(jsonPath("$.data.advertisementContract.status").value("APPROVED"))
+            .andExpect(jsonPath("$.data.advertisementContract.contractName").value("12월 배너"))
+            .andExpect(jsonPath("$.data.advertisementContract.recruitmentTitle").isEmpty)
+            .andExpect(jsonPath("$.data.advertisementContract.status").value("COMPLETED"))
+            .andExpect(jsonPath("$.data.advertisementContract.paymentAmount").value(500_000))
+            .andExpect(jsonPath("$.data.advertisementContract.paid").value(true))
+            .andExpect(jsonPath("$.data.advertisementContract.paidDate").value("2026-12-09"))
+            .andExpect(jsonPath("$.data.advertisementContract.products[0].productName").value("채용공고 홈 상단 배너"))
+            .andExpect(jsonPath("$.data.advertisementContract.products[0].startDate").value("2026-12-01"))
+            .andExpect(jsonPath("$.data.advertisementContract.products[0].endDate").value("2026-12-31"))
+            .andExpect(jsonPath("$.data.advertisementContract.products[1].startDate").isEmpty)
         Mockito.verify(adminSalesDealService).linkAdvertisementContract(ADMIN_ID, 5L, 12L)
         mockMvc.perform(admin(delete("$PATH/5/advertisement-contract")))
             .andExpect(status().isOk)

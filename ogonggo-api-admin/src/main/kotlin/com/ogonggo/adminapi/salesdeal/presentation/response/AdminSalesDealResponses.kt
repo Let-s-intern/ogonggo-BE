@@ -1,6 +1,7 @@
 package com.ogonggo.adminapi.salesdeal.presentation.response
 
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealBulkDeleteResult
+import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealContractProductResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealContractResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealCustomFieldsResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealImportResult
@@ -13,6 +14,7 @@ import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.salesdeal.domain.SalesDealStage
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import io.swagger.v3.oas.annotations.media.Schema
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 private const val CUSTOM_FIELDS_DESCRIPTION =
@@ -70,13 +72,45 @@ data class AdminSalesDealContractResponse(
     @Schema(description = "광고 계약 식별자(advertisement_contracts.id). 계약 상세 경로에 씁니다.")
     val id: Long,
     val companyName: String,
-    @Schema(description = "공고명(광고명)")
+    @Schema(description = "계약 이름. 화면이 공고명 대신 보입니다.")
+    val contractName: String,
+    @Schema(description = "공고명(광고명). 어드민 계약은 없을 수 있습니다.", nullable = true)
     val recruitmentTitle: String?,
     val status: AdvertisementContractStatus,
+    @Schema(description = "결제 금액(원). 없으면 null입니다.", nullable = true)
+    val paymentAmount: Int?,
+    @Schema(description = "결제 완료. 결제 완료인 계약의 금액이 매출입니다.")
+    val paid: Boolean,
+    @Schema(description = "결제일. 결제 완료가 아니어도 둘 수 있습니다.", nullable = true)
+    val paidDate: LocalDate?,
+    @Schema(description = "계약에 붙인 광고 상품을 붙인 순서로 줍니다. 계약에서 뺀 상품은 없습니다.")
+    val products: List<AdminSalesDealContractProductResponse>,
 ) {
     companion object {
-        fun from(result: AdminSalesDealContractResult) =
-            AdminSalesDealContractResponse(result.id, result.companyName, result.recruitmentTitle, result.status)
+        fun from(result: AdminSalesDealContractResult) = AdminSalesDealContractResponse(
+            id = result.id,
+            companyName = result.companyName,
+            contractName = result.contractName,
+            recruitmentTitle = result.recruitmentTitle,
+            status = result.status,
+            paymentAmount = result.paymentAmount,
+            paid = result.paid,
+            paidDate = result.paidDate,
+            products = result.products.map(AdminSalesDealContractProductResponse::from),
+        )
+    }
+}
+
+data class AdminSalesDealContractProductResponse(
+    val productName: String,
+    @Schema(description = "노출 시작일. 기간을 정하지 않은 상품은 null입니다.", nullable = true)
+    val startDate: LocalDate?,
+    @Schema(description = "노출 종료일. 기간을 정하지 않은 상품은 null입니다.", nullable = true)
+    val endDate: LocalDate?,
+) {
+    companion object {
+        fun from(result: AdminSalesDealContractProductResult) =
+            AdminSalesDealContractProductResponse(result.productName, result.startDate, result.endDate)
     }
 }
 

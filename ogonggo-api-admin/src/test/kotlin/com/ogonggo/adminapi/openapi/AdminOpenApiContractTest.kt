@@ -301,8 +301,12 @@ class AdminOpenApiContractTest @Autowired constructor(
             document.at("/components/schemas/CreateAdminSalesDealRequest/properties").fieldNames().asSequence().toSet(),
         )
         assertEquals(
-            setOf("id", "companyName", "recruitmentTitle", "status"),
+            setOf("id", "companyName", "contractName", "recruitmentTitle", "status", "paymentAmount", "paid", "paidDate", "products"),
             document.at("/components/schemas/AdminSalesDealContractResponse/properties").fieldNames().asSequence().toSet(),
+        )
+        assertEquals(
+            setOf("productName", "startDate", "endDate"),
+            document.at("/components/schemas/AdminSalesDealContractProductResponse/properties").fieldNames().asSequence().toSet(),
         )
         assertTrue(document.at("/components/schemas/AdminSalesDealResponse/properties/advertisementContract").isObject)
         val linkContract = document.at("/paths/~1api~1v1~1admin~1sales-deals~1{salesDealId}~1advertisement-contract/put")

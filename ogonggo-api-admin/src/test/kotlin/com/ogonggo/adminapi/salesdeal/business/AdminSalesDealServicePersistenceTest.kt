@@ -389,7 +389,17 @@ class AdminSalesDealServicePersistenceTest @Autowired constructor(
 
         // then
         assertEquals(
-            AdminSalesDealContractResult(contractId, "클래스101", "배너 광고", AdvertisementContractStatus.APPROVED),
+            AdminSalesDealContractResult(
+                id = contractId,
+                companyName = "클래스101",
+                contractName = "배너 광고",
+                recruitmentTitle = "배너 광고",
+                status = AdvertisementContractStatus.APPROVED,
+                paymentAmount = null,
+                paid = false,
+                paidDate = null,
+                products = emptyList(),
+            ),
             service.getDeal(dealId).advertisementContract,
         )
         assertEquals(
