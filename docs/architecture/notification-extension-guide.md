@@ -70,11 +70,14 @@ ogonggo:
       firebase-fcm:
         stale-timeout: 8m
         stale-action: MARK_UNKNOWN
+      slack-webhook:
+        stale-timeout: 8m
+        stale-action: MARK_UNKNOWN
 ```
 
 - stale timeout·행동은 provider마다 따로 설정하며 timeout과 멱등성 창은 양수 Duration이어야 한다. 설정하지 않은 action은 `MARK_UNKNOWN`이다.
 - NHN은 stale 8분이 지난 뒤 최초 처리 시각 기준 10분 멱등성 창 안이고 복구 재시도 1회를 넘지 않은 경우, 기존 deduplication key 그대로 한 번 재시도한다. 첫 시도 시각은 재시도해도 갱신하지 않는다. NHN 멱등성 응답도 end-to-end exactly-once를 뜻하지 않는다.
-- 이메일 SMTP와 FCM은 현재 stale 결과 조회 연동이 없으므로 stale 행을 `UNKNOWN`으로 끝내고 자동 재발송하지 않는다. timeout은 provider가 실패했다는 증거가 아니다. 업무 상태를 오도하지 않도록 stale 자체를 `FAILED`로 기록하지 않는다.
+- 이메일 SMTP, FCM, Slack 웹훅은 현재 stale 결과 조회 연동이 없으므로 stale 행을 `UNKNOWN`으로 끝내고 자동 재발송하지 않는다. timeout은 provider가 실패했다는 증거가 아니다. 업무 상태를 오도하지 않도록 stale 자체를 `FAILED`로 기록하지 않는다.
 - 재시도와 결과 저장은 attempt token을 조건으로 갱신한다. 재시도 뒤 도착한 이전 요청은 새 시도의 상태를 덮지 못하고, 재시도하지 않은 stale `UNKNOWN`은 같은 시도의 늦은 provider 응답으로 정정할 수 있다. 이 token은 이미 시작한 외부 요청을 취소하지는 않는다.
 - 기존 null 기한 `PENDING` 행은 배포 SQL에서 기존 8분 기한을 고정한다. 새 일반 알림은 `dispatch_expires_at`을 null로 두고, 관리자 알림처럼 업무 기한이 있는 경우에만 값을 저장한다.
 
@@ -146,6 +149,12 @@ ogonggo:
 
 - `POST /api/v1/auth/company/password-resets`로 비밀번호를 임시 비밀번호로 바꾸면 사용자 API가 `company_password_reset` EMAIL 기록 하나를 적재한다. 변수는 `managerName`, `email`, `temporaryPassword`다.
 - 요청마다 새 비밀번호라 중복 방지 키에 UUID 회차(`company_password_reset:user:{userId}:{uuid}`)를 넣는다. 발송 기한은 두지 않는다.
+
+### 광고 계약 신청 접수 메일·Slack
+
+- 광고 신청(`POST /api/v1/advertisement-contracts`)을 저장하면 사용자 API가 신청자에게 보낼 `advertisement_contract_received` EMAIL 기록과 영업 채널로 보낼 `advertisement_contract_submitted` SLACK 기록 두 건을 함께 적재한다(`AdvertisementContractNotificationAppender`). 두 기록은 같은 변수(기업명·공고명·담당자·연락처 등)를 쓰고, 중복 방지 키는 `advertisement-contract:{contractId}:email`·`advertisement-contract:{contractId}:slack`이다. 발송 기한은 두지 않는다.
+- 신청을 저장한 뒤 별도 트랜잭션(`REQUIRES_NEW`)에서 적재한다. 적재가 실패해도 신청은 되돌리지 않고 오류 로그만 남긴다.
+- SLACK 기록의 `recipient_address`는 웹훅 주소가 아니라 수신처 이름(`advertisement-inquiry`)이다. `SlackNotificationSender`가 이 이름을 `ogonggo.slack.advertisement-inquiry` 웹훅으로 바꿔 보낸다. 웹훅 미설정은 `FAILED / CHANNEL_NOT_CONFIGURED`, 모르는 수신처·payload 해석 불가·변수 누락은 `FAILED / INVALID_REQUEST`, 미등록 template code는 `FAILED / TEMPLATE_CONFIGURATION`, HTTP 오류 응답은 `FAILED / HTTP_ERROR`, 통신 오류는 `UNKNOWN / TRANSPORT_ERROR`로 기록한다.
 
 ### FCM 설정과 payload
 
@@ -512,12 +521,12 @@ DB 전용 풀은 `NotificationManager.complete`의 결과 저장을 분리한다
 
 정리 적체·실행 누락, 실행 중 잠금 만료 위험, 새 기한 초과는 템플릿만 제공하며 자동 감지는 아직 연결하지 않았다.
 감지기는 `NotificationAlertNotifier.notify`를 통해 전송한다. 알림 테이블·dispatcher를 거치지 않고
-작업자 1개·대기열 최대 8개의 전용 실행기를 사용한다.
+작업자 1개·대기열 최대 10개(경고 유형 수)의 전용 실행기를 사용한다.
 
 ```mermaid
 flowchart LR
     Event[실패·진행 중단 감지] --> Gate[유형·상태별 억제 시각 확인]
-    Gate -->|최초 한 건| Queue[메모리 큐 최대 8개]
+    Gate -->|최초 한 건| Queue[메모리 큐 최대 10개]
     Gate -->|15분 내 중복| Drop[버림]
     Queue --> Worker[전용 작업자 1개]
     Worker --> Slack[Slack]
@@ -557,7 +566,7 @@ flowchart LR
 ogonggo:
   slack:
     company-posting: https://hooks.slack.com/services/...       # 기업회원 공고·부트캠프 등록
-    advertisement-inquiry: https://hooks.slack.com/services/... # 광고 문의 접수
+    advertisement-inquiry: https://hooks.slack.com/services/... # 광고 문의 접수, 광고 계약 신청 접수(SLACK 채널 sender)
     notification-alerts: https://hooks.slack.com/services/...   # 알림 운영 경고(OGONGGO_NOTIFICATION_ALERT_WEBHOOK)
     admin-base-url: https://admin.ogonggo.co.kr                 # 어드민 바로가기 링크 앞부분(기본값)
     connect-timeout: 2s
@@ -604,12 +613,12 @@ ogonggo:
 
 ## 현재 구현상 유의점
 
-- 실제 발송 sender는 `KAKAO`, `EMAIL`과 설정이 활성화된 `FCM`이다. FCM 토큰은 설치별 `user_fcm_tokens`에서 조회하고, 알림 행의 `recipient_address`에 대상 토큰을 넣어 발송한다.
+- 실제 발송 sender는 `KAKAO`, `EMAIL`, `SLACK`과 설정이 활성화된 `FCM`이다. FCM 토큰은 설치별 `user_fcm_tokens`에서 조회하고, 알림 행의 `recipient_address`에 대상 토큰을 넣어 발송한다.
 - 일반 회원 가입(오공고 계정 최초 생성) 이벤트는 가입 알림톡과 가입 환영 메일을 listener별로 따로 적재한다. 한 채널의 생략·적재 실패는 다른 채널에 영향을 주지 않는다. 기업 회원 가입은 이 이벤트를 발행하지 않는다.
 - 스크랩 리마인드 scheduler는 템플릿 승인 전까지 코드 등록이 보류되어 있어 현재 실행되지 않는다.
 - 템플릿 코드는 알림 행의 `template_code`를 사용한다. `nhn.templateCode`는 호환용 설정이다.
 - NHN 멱등성은 provider의 단기 중복 억제일 뿐 애플리케이션 재시도 정책이 아니다. provider 접수 이후 사용자 도착 여부도 현재 추적하지 않는다.
-- 일반 알림은 업무 기한 없이 due `PENDING`으로 대기한다. 어드민 발송은 명시한 24시간 `dispatch_expires_at`을 유지한다. provider 요청을 시작할 때 `PROCESSING`으로 선점하고, 초기 설정은 세 provider 모두 8분 stale timeout을 적용한다. stale 상태는 provider 요청이 실패했다는 증거가 아니다.
+- 일반 알림은 업무 기한 없이 due `PENDING`으로 대기한다. 어드민 발송은 명시한 24시간 `dispatch_expires_at`을 유지한다. provider 요청을 시작할 때 `PROCESSING`으로 선점하고, 초기 설정은 네 provider 모두 8분 stale timeout을 적용한다. stale 상태는 provider 요청이 실패했다는 증거가 아니다.
 - dispatcher 전체 ShedLock은 최대 90초다. DB의 상태 전이는 별도 attempt ID로 fencing하므로 만료된 lock 중복 claim과 새 시도 상태의 덮어쓰기를 막는다. 재시도 없는 stale `UNKNOWN`은 같은 요청의 늦은 결과로 정정할 수 있다. 이미 진행 중인 외부 요청을 취소하거나 NHN 외 provider의 end-to-end exactly-once를 보장하지는 않는다.
 
 ## 기준 코드
@@ -618,7 +627,7 @@ ogonggo:
 - provider stale 복구: [NotificationManager](../../ogonggo-core/src/main/kotlin/com/ogonggo/core/notification/delivery/implement/NotificationManager.kt), [NotificationProcessingProperties](../../ogonggo-core/src/main/kotlin/com/ogonggo/core/notification/delivery/implement/NotificationProcessingProperties.kt), [NotificationProcessingPolicy](../../ogonggo-core/src/main/kotlin/com/ogonggo/core/notification/delivery/implement/NotificationProcessingPolicy.kt)
 - 가입 이벤트: [UserSignUpAlimTalkEventListener](../../ogonggo-api-user/src/main/kotlin/com/ogonggo/userapi/notification/intake/implement/signup/UserSignUpAlimTalkEventListener.kt), [UserSignUpEmailEventListener](../../ogonggo-api-user/src/main/kotlin/com/ogonggo/userapi/notification/intake/implement/signup/UserSignUpEmailEventListener.kt)
 - 예약형 적재: [JobBookmarkReminderEnqueueService](../../ogonggo-api-user/src/main/kotlin/com/ogonggo/userapi/notification/intake/business/JobBookmarkReminderEnqueueService.kt), [JobBookmarkReminderScheduler](../../ogonggo-api-user/src/main/kotlin/com/ogonggo/userapi/notification/intake/implement/reminder/JobBookmarkReminderScheduler.kt)
-- 발송 확장: [NotificationDispatcher](../../ogonggo-api-user/src/main/kotlin/com/ogonggo/userapi/notification/delivery/implement/NotificationDispatcher.kt), [NotificationSender](../../ogonggo-api-user/src/main/kotlin/com/ogonggo/userapi/notification/delivery/implement/NotificationSender.kt), [KakaoNotificationSender](../../ogonggo-api-user/src/main/kotlin/com/ogonggo/userapi/notification/channel/alimtalk/KakaoNotificationSender.kt), [EmailNotificationSender](../../ogonggo-api-user/src/main/kotlin/com/ogonggo/userapi/notification/channel/email/EmailNotificationSender.kt)
+- 발송 확장: [NotificationDispatcher](../../ogonggo-api-user/src/main/kotlin/com/ogonggo/userapi/notification/delivery/implement/NotificationDispatcher.kt), [NotificationSender](../../ogonggo-api-user/src/main/kotlin/com/ogonggo/userapi/notification/delivery/implement/NotificationSender.kt), [KakaoNotificationSender](../../ogonggo-api-user/src/main/kotlin/com/ogonggo/userapi/notification/channel/alimtalk/KakaoNotificationSender.kt), [EmailNotificationSender](../../ogonggo-api-user/src/main/kotlin/com/ogonggo/userapi/notification/channel/email/EmailNotificationSender.kt), [SlackNotificationSender](../../ogonggo-api-user/src/main/kotlin/com/ogonggo/userapi/notification/channel/slack/SlackNotificationSender.kt)
 - FCM 토큰·sender: [FcmTokenController](../../ogonggo-api-user/src/main/kotlin/com/ogonggo/userapi/notification/fcm/presentation/FcmTokenController.kt), [FcmNotificationSender](../../ogonggo-api-user/src/main/kotlin/com/ogonggo/userapi/notification/channel/fcm/FcmNotificationSender.kt)
 - 관리자 발송·공지 노출 푸시: [NotificationBatchCreator](../../ogonggo-api-admin/src/main/kotlin/com/ogonggo/adminapi/notificationbatch/implement/NotificationBatchCreator.kt), [AdminAnnouncementService](../../ogonggo-api-admin/src/main/kotlin/com/ogonggo/adminapi/announcement/business/AdminAnnouncementService.kt)
 - 운영 주기: [스케줄 작업 가이드](scheduling.md), [시간 처리 가이드](time-handling.md)

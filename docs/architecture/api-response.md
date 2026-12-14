@@ -40,7 +40,7 @@
 
 ## 3. 소유 위치
 
-`SuccessResponse`는 HTTP 표현 계약이므로 core가 아니라 각 API 모듈이 소유합니다. 현재 도메인 엔드포인트가 있는 사용자 API에 먼저 두며, 관리자 도메인 컨트롤러를 추가할 때 관리자 API에도 같은 외부 계약을 구현합니다.
+`SuccessResponse`는 HTTP 표현 계약이므로 core가 아니라 각 API 모듈이 소유합니다. 사용자 API(`com.ogonggo.userapi.response`)와 관리자 API(`com.ogonggo.adminapi.response`)가 `SuccessResponse`·`PageResponse`로 같은 외부 계약을 각각 구현합니다.
 
 두 API의 독립 배포와 변경 경계를 유지하기 위해 API 모듈끼리 응답 클래스를 공유하지 않습니다. 작은 DTO 중복을 제거하려는 목적으로 core에 HTTP 타입을 넣거나 별도 `web-common` 모듈을 만들지 않습니다.
 
@@ -77,14 +77,14 @@ Business Service는 Response를 만들지 않고 유스케이스 `Result`를 반
 
 | 목록 | 필터 | 검색어 |
 | --- | --- | --- |
-| `GET /api/v1/jobs` | `employmentType`, `experienceType`, `jobField`, `jobRole`, `region`, `subRegion` | `keyword` — 회사명, 공고 제목, 공고 분석의 자격 요건·우대 사항 |
-| `GET /api/v1/job-bookmarks` | `GET /api/v1/jobs`와 같음 | `GET /api/v1/jobs`와 같음 |
-| `GET /api/v1/bootcamps` | `category` | `keyword` — 운영 회사명 또는 프로그램명 |
-| `GET /api/v1/bootcamp-bookmarks` | `GET /api/v1/bootcamps`와 같음 | `GET /api/v1/bootcamps`와 같음 |
+| `GET /api/v1/jobs` | `employmentType`, `experienceType`, `jobField`, `jobRole`, `region`, `subRegion`, `recruitmentStatus`(보내지 않으면 `RECRUITING`) | `keyword` — 회사명, 공고 제목, 공고 분석의 자격 요건·우대 사항 |
+| `GET /api/v1/job-bookmarks` | `GET /api/v1/jobs`와 같음. 다만 `recruitmentStatus`는 보내지 않으면 거르지 않고, `applicationStatus`를 더 받습니다([REST API 설계의 지원·신청 관리 단계](rest-api-design.md#지원신청-관리-단계)) | `GET /api/v1/jobs`와 같음 |
+| `GET /api/v1/bootcamps` | `category`, `recruitmentStatus`(보내지 않으면 거르지 않음) | `keyword` — 운영 회사명 또는 프로그램명 |
+| `GET /api/v1/bootcamp-bookmarks` | `GET /api/v1/bootcamps`와 같음. `applicationStatus`를 더 받습니다 | `GET /api/v1/bootcamps`와 같음 |
 | `GET /api/v1/announcements` | `category`, `pinned`. `sort`는 받지 않습니다([공지사항](#공지사항) 참고) | `keyword`(제목·요약·본문, 1자 이상 100자 이하) |
 | `GET /api/v1/concerns` | `category`. `sort`는 `LATEST`·`VIEW_COUNT`·`COMMENT_COUNT`([취준고민](#취준고민) 참고) | 없음 |
 
-검색어는 대소문자를 가리지 않는 부분 일치이며 2자 이상 100자 이하입니다. 직군(`jobField`)과 직무(`jobRole`)는 [enum 선택지](#enum-선택지)의 `JobField`·`JobRole` 값을 받으며, `jobField`만 보내면 그 직군의 직무 공고도 함께 걸립니다. 고용 형태(`employmentType`), 경력 유형(`experienceType`), 직무(`jobRole`)는 `jobRole=IT_BACKEND&jobRole=IT_FRONTEND_FULLSTACK`처럼 여러 번 보내 여러 개를 고를 수 있고 그중 하나라도 맞는 공고가 걸리며(고용 형태·경력 유형은 2026-10-10부터), 나머지 필터는 하나씩 고릅니다. 근무 지역은 시·도(`region`)와 시·군·구(`subRegion`) enum이며 [enum 선택지](#enum-선택지)의 `Region`·`SubRegion` 값을 받습니다. `region`만 보내면 그 시·도의 시·군·구 공고도 함께 걸립니다. 북마크 목록은 정렬을 고를 수 없고 최근 북마크 순을 유지합니다. 부트캠프의 `status`는 공개 목록이 다루는 `RECRUITING`과 `CLOSED`만 받고, `DRAFT`처럼 공개 목록에 없는 값을 보내면 빈 목록 대신 400 `BAD_REQUEST`로 응답하며 메시지가 `[status]`로 문제가 된 파라미터를 알립니다. 값 자체가 enum에 없으면 다른 파라미터와 같이 400 `BAD_REQUEST`입니다.
+검색어는 대소문자를 가리지 않는 부분 일치이며 2자 이상 100자 이하입니다. 직군(`jobField`)과 직무(`jobRole`)는 [enum 선택지](#enum-선택지)의 `JobField`·`JobRole` 값을 받으며, `jobField`만 보내면 그 직군의 직무 공고도 함께 걸립니다. 고용 형태(`employmentType`), 경력 유형(`experienceType`), 직무(`jobRole`)는 `jobRole=IT_BACKEND&jobRole=IT_FRONTEND_FULLSTACK`처럼 여러 번 보내 여러 개를 고를 수 있고 그중 하나라도 맞는 공고가 걸리며(고용 형태·경력 유형은 2026-10-10부터), 나머지 필터는 하나씩 고릅니다. 근무 지역은 시·도(`region`)와 시·군·구(`subRegion`) enum이며 [enum 선택지](#enum-선택지)의 `Region`·`SubRegion` 값을 받습니다. `region`만 보내면 그 시·도의 시·군·구 공고도 함께 걸립니다. 북마크 목록의 정렬은 최근 저장순(`sort=RECENTLY_SAVED`) 하나뿐이라 최근 북마크 순을 유지합니다. 모집 상태 `recruitmentStatus`는 `RECRUITING`(모집 중)·`CLOSED`(모집 마감)이며, 채용공고 공개 목록은 보내지 않으면 `RECRUITING`으로 보고 마감 공고를 뺍니다(2026-10-12). 부트캠프의 `recruitmentStatus`는 공개 목록이 다루는 `RECRUITING`과 `CLOSED`만 받고, `DRAFT`처럼 공개 목록에 없는 값을 보내면 빈 목록 대신 400 `BAD_REQUEST`로 응답하며 메시지가 `[recruitmentStatus]`로 문제가 된 파라미터를 알립니다. 값 자체가 enum에 없으면 다른 파라미터와 같이 400 `BAD_REQUEST`입니다.
 
 부트캠프의 `category`는 [enum 선택지](#enum-선택지)의 `BootcampCategory` 값을 받으며 하나만 고를 수 있습니다(2026-09-30, 리뷰 상태: 팀 리뷰 필요). 같은 날 `tuitionType`과 `status` 필터를 없앴습니다. 없앤 파라미터를 보내도 오류 없이 무시합니다.
 
@@ -200,7 +200,7 @@ Controller는 외부 `page`에서 1을 빼 API Service에 전달합니다. core�
 
 ### 부트캠프 북마크
 
-부트캠프도 같은 계약을 사용합니다. 목록과 상세 응답에 `bookmarked`를 포함하고, `GET /api/v1/bootcamp-bookmarks`는 지금 공개된 미삭제 북마크 부트캠프만 최근 북마크 순으로 반환하며, 일반 목록과 같은 선택 필터·검색어를 사용합니다. `status`에 `DRAFT`를 보내면 일반 목록과 같이 400입니다.
+부트캠프도 같은 계약을 사용합니다. 목록과 상세 응답에 `bookmarked`를 포함하고, `GET /api/v1/bootcamp-bookmarks`는 지금 공개된 미삭제 북마크 부트캠프만 최근 북마크 순으로 반환하며, 일반 목록과 같은 선택 필터·검색어를 사용합니다. `recruitmentStatus`에 `DRAFT`를 보내면 일반 목록과 같이 400입니다.
 
 공개 여부는 목록 조회와 같은 조건, 즉 `RECRUITING`·`CLOSED` 상태이면서 공개 기간 안에 있는지로 판단합니다. 북마크해 둔 부트캠프라도 공개가 끝나면 목록에서 빠지며, 이때도 해제는 계속 할 수 있도록 해제는 삭제 여부를 가리지 않고 조회합니다.
 
@@ -249,7 +249,7 @@ Controller는 외부 `page`에서 1을 빼 API Service에 전달합니다. core�
 - 켜짐 여부는 `company_content_priorities`의 식별자 1인 한 행이며 행이 없으면 켜짐입니다. 식별자를 고정해 두 요청이 함께 처음 저장해도 행이 둘 생기지 않습니다. 사용자 API가 목록 요청마다 읽으므로 바꾼 값은 다음 요청부터 보입니다.
 - 사용자 API는 설정을 읽지 못하면(테이블이 없을 때 등) 켜짐으로 보고 오류 로그를 남겨 공개 목록을 계속 보입니다. 관리자 API는 같은 오류를 그대로 500으로 돌려줍니다. 바꾸는 API는 [REST API 설계](rest-api-design.md#기업회원-공고-우선-노출)에 있습니다.
 - 끄면 채용공고는 묶음을 나누지 않고 한 번에 읽고, 부트캠프는 기업 연계 과정만 먼저 둡니다. 기업회원 공고는 정렬 키에서 AI 서버 공고와 같은 층이므로 최신순에서 등록일 기준으로 섞이고, 같은 날 고용24 공고보다는 앞에 둡니다.
-- 기업회원 공고의 등록일은 공고를 만든 날(`created_at`)이며 검수 승인일이 아닙니다. 승인이 며칠 늦은 공고는 끈 상태의 최신순에서 만든 날 자리에 놓입니다. LC-3567(#119)이 사용자 API 공고 응답에 더하는 등록 일시(`registeredAt`)도 `created_at`이라 순서와 표시 날짜가 맞습니다. 승인 일시는 따로 저장하지 않습니다.
+- 정렬 키의 기업회원 공고 등록일은 공고를 만든 날(`created_at`)이며 검수 승인일이 아닙니다. 승인이 며칠 늦은 공고는 끈 상태의 최신순에서 만든 날 자리에 놓입니다. 사용자 API 공고 응답의 등록 일시(`registeredAt`)는 2026-11-05부터 처음 승인한 일시(`jobs.first_approved_at`)라, 이런 공고는 순서와 표시 날짜가 어긋날 수 있습니다([채용공고 상세 내용](#채용공고-상세-내용)의 **확인 필요** 참고).
 
 ### 추천 렛츠커리어 챌린지
 
@@ -441,10 +441,10 @@ CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. �
 | `GET /api/v1/admin/recruitment-posts` | `visibility`, `recruitmentType`(`SIDE_PROJECT`·`STUDY`), `recruitmentStatus` | 제목 |
 | `GET /api/v1/admin/concerns` | `visibility`, `category`(`ConcernCategory`) | 제목 |
 | `GET /api/v1/admin/content-rejections` | `type`(`JOB`·`BOOTCAMP`) | 제목, 회사명, 반려 사유 |
-| `GET /api/v1/admin/announcements` | `visibility`, `pinned` | 제목 |
+| `GET /api/v1/admin/announcements` | `visibility`, `pinned`, `category`(`AnnouncementCategory`) | 제목 |
 | `GET /api/v1/admin/service-feedbacks` | 없음. `sort`도 받지 않습니다([서비스 개선 의견](#서비스-개선-의견) 참고) | 없음 |
-| `GET /api/v1/admin/general-members` | `status`, `joinedFrom`, `joinedTo`, `role`(`USER`·`MENTOR`·`ADMIN`). `sort`는 받지 않습니다([관리자 회원 조회](#관리자-회원-조회) 참고) | 닉네임, 이메일 |
-| `GET /api/v1/admin/company-members` | `status`, `joinedFrom`, `joinedTo`. 세일즈 상세의 회원 찾기용 `managerName`(공백 빼고 같음), `phone`(숫자만 같음), `email`(계정·수신 이메일, 대소문자 무시 같음) | 회사명, 담당자 이름 |
+| `GET /api/v1/admin/general-members` | `status`, `joinedFrom`, `joinedTo`, `role`(`USER`·`MENTOR`·`ADMIN`), `inflowSource`(`UserInflowSource`: `LETSCAREER`·`OGONGGO`). `sort`는 받지 않습니다([관리자 회원 조회](#관리자-회원-조회) 참고) | 이름, 닉네임, 이메일 |
+| `GET /api/v1/admin/company-members` | `status`, `joinedFrom`, `joinedTo`. 세일즈 상세의 회원 찾기용 `managerName`(공백 빼고 같음), `phone`(숫자만 같음), `email`(계정·수신 이메일, 대소문자 무시 같음) | 회사명, 담당자 이름, 로그인 이메일 |
 | `GET /api/v1/admin/advertisement-inquiries` | `inquiryType`, `campaignCode`, `status`(여러 값), `memberType`, `inflowChannel`, `companyNameSource`, `createdFrom`, `createdTo`. `sort`는 받지 않습니다([B2B 광고 문의](#b2b-광고-문의) 참고) | 없음 |
 | `GET /api/v1/admin/sales-leads` | `kind`, `stageOptionId`, `categoryOptionId`, `managerUserId`, `memberStatus`, `joined`, `hasActiveDeal`. `sort`는 받지 않습니다([영업 리드](#영업-리드) 참고) | 회사명, 담당자 이름, 이메일, 추가 연락수단 값, 전화번호(숫자만) |
 
@@ -473,7 +473,7 @@ CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. �
 - 탈퇴·정지 회원도 운영자가 확인해야 하므로 기본 목록에 포함하고 `status`(`ACTIVE`·`SUSPENDED`·`WITHDRAWN`)로 거릅니다.
 - 가입 기간은 `joinedFrom`·`joinedTo`(`YYYY-MM-DD`)로 받고 두 날짜를 모두 포함합니다. 화면의 "최근 7일" 같은 선택지는 클라이언트가 날짜로 바꿔 보냅니다. 시작일이 종료일보다 늦으면 400 `BAD_REQUEST`이며 메시지는 `[joinedFrom]`으로 시작합니다.
 - 정렬은 고를 수 없고 최근 가입 순(`id DESC`)입니다.
-- 목록 항목은 일반 회원은 계정(`userId`, `letsCareerUserId`, `role`, `status`, `joinedAt`, `withdrawnAt`)과 프로필(`name`, `nickname`, `email`, `profileImageUrl`, 학력, 희망 조건)을, 비즈니스 회원은 계정(`userId`, 로그인 `email`, `status`, `joinedAt`, `withdrawnAt`)과 기업 정보(`organizationName`, `managerName`, `managerPhone`, `notificationEmail`, `logoUrl`)를 펼쳐서 줍니다. 프로필·기업 정보 행이 없는 회원은 해당 칸이 `null`입니다. 비즈니스 회원 항목에는 가입 때 받은 기업·담당자 정보(`businessNumberType`부터 `recommender`까지)도 함께 펼칩니다. 가입 때 받은 마케팅 수신 동의 `marketingAgreed`와 동의 일시 `marketingAgreedAt`(동의했을 때의 가입 시각)도 싣습니다. 묻기 전에 가입한 회원은 둘 다 `null`이라 거부(`false`)와 구분됩니다(2026-12-11, LC-3727).
+- 목록 항목은 일반 회원은 계정(`userId`, `letsCareerUserId`, `role`, `status`, `joinedAt`, `withdrawnAt`, 유입 구분 `inflowSource`)과 프로필(`name`, `nickname`, `email`, `profileImageUrl`, 학력, 희망 조건)을, 비즈니스 회원은 계정(`userId`, 로그인 `email`, `status`, `joinedAt`, `withdrawnAt`)과 기업 정보(`organizationName`, `managerName`, `managerPhone`, `notificationEmail`, `logoUrl`)를 펼쳐서 줍니다. 프로필·기업 정보 행이 없는 회원은 해당 칸이 `null`입니다. 비즈니스 회원 항목에는 가입 때 받은 기업·담당자 정보(`businessNumberType`부터 `recommender`까지)도 함께 펼칩니다. 가입 때 받은 마케팅 수신 동의 `marketingAgreed`와 동의 일시 `marketingAgreedAt`(동의했을 때의 가입 시각)도 싣습니다. 묻기 전에 가입한 회원은 둘 다 `null`이라 거부(`false`)와 구분됩니다(2026-12-11, LC-3727).
 - 상세(`GET .../general-members/{userId}`, `GET .../company-members/{userId}`, 2026-10-29, LC-3530)는 목록 항목과 같은 필드를 같은 높이에 펼치고 활동 목록을 더합니다. 활동 목록은 응답이 끝없이 커지지 않도록 각각 최대 50건이며 페이지를 나누지 않습니다.
   - 일반 회원: `bookmarkedJobs`(`id`, `title`, `companyName`, `viewCount`)는 지금 게시 중인 북마크 공고, `bookmarkedBootcamps`(`id`, `title`, `companyName`, `status`)는 지금 공개된 북마크 부트캠프이며 둘 다 최근 저장 순입니다. 회원이 마이페이지에서 보는 북마크와 같습니다. `status`는 관리자 부트캠프 목록과 같은 모집 상태(`BootcampRecruitmentStatus`)입니다. `authoredSideStudies`(`id`, `title`, `kind`, `appliedCount`, `capacity`, `closed`, `viewCount`)는 작성한 사이드·스터디 모집글 중 콘솔 목록에 나오는 것(임시저장·삭제 제외, 숨긴 글 포함)을 최근 작성 순으로 줍니다. `kind`는 모집 구분, `appliedCount`는 연락처를 열어 생긴 지원 이력 수(작성자의 내 모집글 관리와 같은 값), `closed`는 모집 상태가 `CLOSED`인지입니다.
   - 비즈니스 회원: `jobs`(`id`, `title`, `visibility`, `reviewStatus`, `registeredAt`, `viewCount`)는 이 회원이 등록한 공고를 검수 중·숨김을 포함해 최근 등록 순으로 줍니다. 삭제한 공고는 뺍니다.
@@ -488,7 +488,7 @@ CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. �
 - 값과 순서는 기획의 직군·직무 분류를 따릅니다. 직무 이름은 `직군_직무`(예: `IT_BACKEND`)이고, `JobRole`의 `parent`가 속한 직군입니다.
 - 2026-10-12 직군 여섯 개를 다섯 직군으로 합쳐 지금은 직군 19개, 직무 296개입니다. 리뷰 상태: 팀 리뷰 필요.
   - AI·데이터 → IT·개발, 디자인·상품기획·MD → 기획·전략, 회계·세무·재무·고객상담·TM → HR·총무, 미디어·엔터 → 마케팅·광고.
-  - 합친 직군의 직무는 합쳐진 직군 아래로 옮겼습니다. 그래서 `/enums`에서 IT·개발을 고르면 AI·데이터 직무도 함께 나오고, 목록 필터 `jobField=IT_DEVELOPMENT`는 AI·데이터 직무 공고도 고릅니다. 직무 이름(`AI_DATA_ANALYST` 등)은 바꾸지 않아 앞부분이 직군과 다를 수 있습니다.
+  - 합친 직군의 직무는 합쳐진 직군 아래로 옮겼습니다. 그래서 `/enums`에서 IT·개발을 고르면 AI·데이터 직무도 함께 나오고, 목록 필터 `jobField=IT_DEVELOPMENT`는 AI·데이터 직무 공고도 고릅니다. 직무 이름(`AI_DATA_ENGINEER` 등)은 바꾸지 않아 앞부분이 직군과 다를 수 있습니다.
   - 없앤 직군 값(`AI_DATA` 등)을 보내면 400 `BAD_REQUEST`입니다. 운영 DB의 `jobs.job_field`는 배포 전에 합친 직군으로 바꿉니다.
   - 나머지 14개 직군(게임, 법률 등)은 그대로입니다.
 - 2026-10-15 기획의 직무 필터 개선에 따라 지금은 직군 19개, 직무 229개입니다. 리뷰 상태: 팀 리뷰 필요.
@@ -535,7 +535,7 @@ CSV 업로드 `POST /api/v1/admin/sales-leads/csv-import`의 양식입니다. �
 - `parent`는 다른 enum 값에 속하는 값(`HierarchicalEnumField`)의 상위 값 이름이고, 그 밖에는 `null`입니다. 시·군·구(`SubRegion`)의 `parent`는 시·도(`Region`)입니다.
 - 값은 enum의 전체 값입니다. 부트캠프 목록의 `status`처럼 일부 값만 받는 곳의 범위는 해당 API 명세를 따릅니다.
 - 목록은 core의 `EnumOptionReader`가 한 곳에서 관리합니다. core에 업무 enum을 새로 만들면 이 목록에 추가하며, 빠뜨리면 core 테스트가 실패합니다.
-- core가 볼 수 없는 API 전용 enum만 각 API의 `UserEnumService`·`AdminEnumService`가 덧붙입니다(관리자: 관리 목록 정렬·노출. 사용자 API는 지금 전용 enum이 없습니다. 광고 문의 유형·홍보 채널은 2026-10-27 저장하는 값이 되면서 core로 옮겼습니다). 각 API의 presentation에 쓰인 `EnumField` enum이 응답에 없으면 그 API의 테스트가 실패합니다.
+- core가 볼 수 없는 API 전용 enum만 각 API의 `UserEnumService`·`AdminEnumService`가 덧붙입니다(관리자: 관리 목록 정렬·노출, EC2 인스턴스 `Ec2Instance`, 리드 CSV 중복 처리 `AdminSalesLeadCsvDuplicatePolicy`. 사용자 API는 지금 전용 enum이 없습니다. 광고 문의 유형·홍보 채널은 2026-10-27 저장하는 값이 되면서 core로 옮겼습니다). 각 API의 presentation에 쓰인 `EnumField` enum이 응답에 없으면 그 API의 테스트가 실패합니다.
 - 2026-10-06에 enum 이름에 루트 접두어를 붙이면서 키가 바뀌었습니다(예: `RecruitmentType` → `RecruitmentPostType`, `EmploymentType` → `JobEmploymentType`). 프런트 전환 기간에 내려 주던 예전 키는 2026-10-12에 제거했습니다.
 
 #### 목록을 한 곳에서 관리하는 이유

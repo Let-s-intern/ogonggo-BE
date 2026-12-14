@@ -2,7 +2,7 @@
 
 - 상태: Accepted
 - 결정일: 2026-08-27
-- 최종 변경일: 2026-10-15
+- 최종 변경일: 2026-12-13
 - 적용 범위: `ogonggo-api-user`, `ogonggo-core`, `lets-career-server`
 - 예상 독자: 오공고 서버와 클라이언트를 개발·리뷰하는 팀원
 - 리뷰 상태: 팀 리뷰 필요
@@ -42,7 +42,7 @@ FE ──OG-access──> 오공고 (이후 렛츠커리어를 호출하지 않�
 
 로그인 이후 렛츠커리어를 부르는 예외는 두 가지입니다.
 
-1. 렛츠커리어 콘텐츠를 오공고 화면에 보여줄 때(지금은 [추천 챌린지](api-response.md#추천-렛츠커리어-챌린지)). 인증에는 쓰지 않고, 실패하면 빈 값으로 응답해 4번 규칙을 지킵니다.
+1. 렛츠커리어 콘텐츠를 오공고 화면에 보여줄 때(지금은 [추천 챌린지](api-response.md#추천-렛츠커리어-챌린지)). 인증에는 쓰지 않고, 실패하면 빈 값으로 응답해 4번 규칙을 지킵니다. 공고 상세에 추천하는 렛츠커리어 프로그램·자료집·블로그는 사용자 요청마다 부르지 않고, `letsCareerContentSync` 작업이 매시 10분에 목록(`GET /api/v1/internal/catalog`)을 받아 오공고 사본을 맞춥니다.
 2. 일반 회원이 [비밀번호를 바꿀 때](#비밀번호-변경). 비밀번호는 렛츠커리어에만 있으므로 전달할 수밖에 없습니다. 사용자가 직접 요청한 변경이라 실패를 숨기지 않고 503 `LETSCAREER_UNAVAILABLE`로 알리며, 이 요청 하나만 실패하고 다른 요청에는 영향이 없습니다.
 
 ## 2. 왜 이렇게 나누는가
@@ -72,7 +72,7 @@ FE ──OG-access──> 오공고 (이후 렛츠커리어를 호출하지 않�
 
 `readByLetsCareerUserId`가 `null`이면 `UserAppender.append`로 계정을 만들고 `isNewUser: true`로 응답합니다. 클라이언트는 이 값으로 온보딩 화면을 결정합니다.
 
-계정·프로필 저장 트랜잭션 안에서 `UserSignedUpEvent`를 발행합니다. 커밋 후 리스너는 가입 알림 적재 작업을 `notificationEnqueueTaskExecutor`에 넘기며, 해당 작업이 변수를 준비해 `notifications`에 저장합니다. NHN HTTP 호출은 공통 dispatcher가 `notificationDeliveryTaskExecutor`에서 수행합니다. 가입 요청은 NHN 응답을 기다리지 않으며, 롤백·재로그인·토큰 재발급·기업회원 가입에는 알림을 만들지 않습니다.
+계정·프로필 저장 트랜잭션 안에서 `UserSignedUpEvent`를 발행합니다. 커밋 후 가입 알림톡 리스너와 가입 환영 메일 리스너가 각자 적재 작업을 `notificationEnqueueTaskExecutor`에 넘기며, 해당 작업이 변수를 준비해 `notifications`에 저장합니다. NHN·SMTP 호출은 공통 dispatcher가 `notificationDeliveryTaskExecutor`에서 수행합니다. 가입 요청은 NHN 응답을 기다리지 않으며, 롤백·재로그인·토큰 재발급·기업회원 가입에는 알림을 만들지 않습니다.
 
 수신번호는 `010`으로 시작하는 숫자 11자리 또는 `010-1234-5678` 형식만 받고, 하이픈을 제거해 전송합니다. 번호 오류나 필수 정보 누락은 사유 코드만 기록하고 알림을 생략합니다. 적재 예외는 사용자 ID와 오류 유형만 기록하며 개인정보 원문은 남기지 않습니다. 가입일은 한국 시간으로 저장된 `joinedAt`의 날짜를 `yyyy-MM-dd`로 사용합니다.
 
@@ -128,10 +128,19 @@ FE ──OG-access──> 오공고 (이후 렛츠커리어를 호출하지 않�
 | `GET /api/v1/advertisement-products` | 선택 | 광고 신청 화면의 상품을 조회한다 |
 | `GET /api/v1/advertisement-exposures` | 선택 | 현재 보이는 공개 배너를 조회한다 |
 | `GET /api/v1/recommended-challenges` | 선택 | 토큰이 있으면 그 사용자의 렛츠커리어 계정을 추천에 넘기고, 없거나 기업 회원이면 넘기지 않는다 |
+| `GET /api/v1/advertisement-exposures/postings` | 선택 | 광고 공고 카드를 조회한다. 토큰이 있으면 `bookmarked`가 채워진다 |
+| `GET /api/v1/recruitment-posts`, `/api/v1/recruitment-posts/**` | 선택 | 사이드·스터디 모집글 조회. 그 밖의 모집글 경로는 로그인 필수 |
+| `GET /api/v1/concerns`, `/api/v1/concerns/**` | 선택 | 취준고민 조회. 토큰이 있으면 내 글·도움돼요 여부가 채워진다. 그 밖의 취준고민 경로는 로그인 필수 |
+| `GET /api/v1/announcements`, `/api/v1/announcements/{announcementId}` | 선택 | 공지 조회 |
+| `GET /api/v1/enums`, `/api/v1/feature-flags`, `/api/v1/company-names` | 선택 | enum 선택지, 기능 플래그 켜짐 여부, 광고 문의 폼의 회사명 검색 |
+| `POST /api/v1/advertisement-inquiries` | 선택 | 오공고 계정이 없는 기업 담당자가 광고 문의를 남긴다 |
+| `POST /api/v1/service-feedbacks`, `POST /api/v1/events` | 선택 | 개선 의견, 광고 성과 리포트용 콘텐츠 이벤트. 토큰이 있으면 회원을 함께 기록한다 |
+| `GET /api/v1/jobs/similar` | 필수 | 내 희망 직무·산업으로 고르는 사용자별 결과라 채용공고 조회 중 유일하게 로그인을 요구한다 |
 | `POST /api/v1/jobs/{jobId}/source-url-clicks` | 필수 | `source_url_clicks.user_id`가 NOT NULL이다 |
 | `POST /api/v1/bootcamps/{bootcampId}/source-url-clicks` | 필수 | `source_url_clicks.user_id`가 NOT NULL이다 |
 | `/api/v1/job-bookmarks/**`, `/api/v1/bootcamp-bookmarks/**` | 필수 | 북마크는 사용자별 상태다 |
 | `/api/v1/users/me/bootcamps/**` | 필수 | 기업 회원이 자기 부트캠프를 관리한다 |
+| `/api/v1/users/me/jobs/**` | 필수 | 기업 회원이 자기 채용공고를 관리한다 |
 | `GET /api/v1/users/me/advertisement-contracts`, `/api/v1/users/me/advertisement-contracts/{contractId}` | 필수 | 자기 광고 계약(광고 신청 폼 신청과 비즈니스 공고 계약)을 본다. 신청 등록(`POST /api/v1/advertisement-contracts`)은 로그인 없이 열려 있다 |
 | `GET /api/v1/users/me/advertisement-contracts/{contractId}/products/{contractProductId}/report`, `.../report.csv`, `/api/v1/users/me/advertisement-contracts/{contractId}/report-summary`, `/api/v1/users/me/advertisement-reports/active` | 필수 | 기업 회원이 자기 계약의 광고 성과 리포트를 본다. 기업 회원이 아니면 403 `COMPANY_ROLE_REQUIRED`, 남의 계약은 404 |
 | `GET /api/v1/users/me` | 필수 | 자기 역할과 프로필을 읽는다 |
@@ -407,11 +416,14 @@ GET /api/v1/users/me
 | `GET /api/v1/internal/users/{userId}/job-profile` | 최초 가입 시 1회 |
 | `PATCH /api/v1/internal/users/{userId}/password` | 일반 회원의 비밀번호 변경 |
 | `PUT /api/v1/internal/users/{userId}/job-profile` | 오공고에서 고친 학력·희망 조건 전송(아웃박스) |
+| `PUT /api/v1/internal/users/{userId}/nickname` | 오공고에서 고친 닉네임 전송(아웃박스) |
 | `GET /api/v1/internal/challenges/recommend?userId=` | 추천 챌린지 조회마다. `userId`는 선택 |
+| `GET /api/v1/internal/catalog` | `letsCareerContentSync` 작업(매시 10분). 공고 상세 추천용 렛츠커리어 콘텐츠 사본을 맞춘다 |
+| `POST /api/v1/internal/users/marketing-agreements` | 관리자 API의 광고성 푸시 발송 등록. 1,000명씩 마케팅 수신 동의를 묻는다([알림 추가 가이드](notification-extension-guide.md#희망-직무-발송과-광고성-발송)) |
 
 반대로 렛츠커리어가 부르는 오공고 사용자 API의 내부 경로는 `PUT /api/v1/internal/letscareer-users/{letsCareerUserId}/job-profile` 하나입니다(렛츠커리어에서 고친 학력·희망 조건). 같은 내부 API 키로 인증하며 사용자 토큰으로는 부를 수 없습니다.
 
-모두 서버 간 호출 전용이며 브라우저에 노출하지 않습니다. `X-Internal-Api-Key` 헤더가 서버 설정값과 일치할 때만 `INTERNAL` 권한을 부여하고, 그 외에는 인가 단계에서 차단합니다. 키가 설정되지 않으면 모든 요청을 거부합니다.
+모두 서버 간 호출 전용이며 브라우저에 노출하지 않습니다. `X-Internal-Api-Key` 헤더가 서버 설정값과 일치할 때만 `INTERNAL` 권한(오공고 사용자 API에서는 `LetsCareerInternalApiKeyFilter`가 주는 `ROLE_LETSCAREER`)을 부여하고, 그 외에는 인가 단계에서 차단합니다. 키가 설정되지 않으면 모든 요청을 거부합니다.
 
 응답에는 연동에 필요한 최소 정보만 담습니다. 연락처는 마이페이지에 보여줄 휴대폰 번호만, 계정 정보는 가입 경로만 `verify`에 더 담고, 결제와 지원 이력은 포함하지 않습니다.
 
@@ -426,6 +438,7 @@ GET /api/v1/users/me
 | 오공고 | `ogonggo.auth.jwt.refresh-token-validity` | 기본 14일 |
 | 오공고 | `ogonggo.letscareer.base-url` | 렛츠커리어 서버 주소 |
 | 오공고 | `ogonggo.letscareer.internal-api-key` | 렛츠커리어와 같은 값 |
+| 오공고 관리자 | `ogonggo.letscareer.base-url`, `ogonggo.letscareer.internal-api-key` | 광고성 푸시 발송의 마케팅 수신 동의 조회용. 사용자 API와 같은 값. 미설정 시 광고성 발송만 503으로 거부한다 |
 | 오공고 | `ogonggo.letscareer.sso-service-name` | 렛츠커리어 `sso_redirect_whitelist.service_name`에 등록된 오공고 이름. 비우면 [유입 구분](#유입-구분)이 가입 일시 기준으로 넘어간다 |
 | 오공고 | `spring.data.redis.host`, `spring.data.redis.port` | 리프레시 토큰 저장소 |
 
@@ -458,7 +471,7 @@ AI 서버처럼 사람이 아닌 클라이언트는 사용자 로그인 흐름�
 | --- | --- | --- |
 | `https://www.ogonggo.co.kr` | 공통 | 운영 프론트엔드 |
 | `https://ogonggo.co.kr` | 공통 | apex 도메인 직접 접속 |
-| `https://admin.ogonggo.co.kr` | 공통 | 관리자 콘솔 로그인·이미지 업로드(사용자 API), 발송 관리(관리자 API) |
+| `https://admin.ogonggo.co.kr` | 공통 | 관리자 콘솔 로그인·이미지 업로드(사용자 API), 그 밖의 콘솔 기능(관리자 API) |
 | `https://biz.ogonggo.co.kr` | 사용자 API | 기업 회원용 비즈니스 앱. 기업 로그인, 공고등록, 광고 신청. 관리자 API는 부르지 않는다 |
 | `http://localhost:[*]` | 공통 | 로컬 개발 서버. 포트는 사람과 프레임워크마다 달라 전부 연다 |
 | `https://qi9peez04m.execute-api.ap-northeast-2.amazonaws.com` | 사용자 API | API Gateway 주소. 여기서 Swagger UI를 띄워 API를 호출한다 |
@@ -495,7 +508,7 @@ AI 서버처럼 사람이 아닌 클라이언트는 사용자 로그인 흐름�
 
 `ADMIN` 역할은 관리자가 콘솔의 역할 변경 API로 부여하고 회수합니다(2026-10-15). 관리자가 아무도 없을 때의 첫 관리자만 운영자가 DB에서 직접 바꿉니다(`users.role = 'ADMIN'`). 부여 이력과 감사 기록은 남기지 않습니다.
 
-콘솔 운영 도메인 `https://admin.ogonggo.co.kr`은 사용자 API와 관리자 API의 `ALLOWED_ORIGIN_PATTERNS`에 둡니다. 콘솔은 로그인·푸시 이미지 업로드에 사용자 API를, 발송 요청·결과 조회에 관리자 API를 사용합니다.
+콘솔 운영 도메인 `https://admin.ogonggo.co.kr`은 사용자 API와 관리자 API의 `ALLOWED_ORIGIN_PATTERNS`에 둡니다. 콘솔은 로그인·이미지 업로드에 사용자 API를, 그 밖의 콘솔 기능(`/api/v1/admin/**`)에 관리자 API를 사용합니다.
 
 ## 8. 아직 정하지 않은 것
 
@@ -503,7 +516,7 @@ AI 서버처럼 사람이 아닌 클라이언트는 사용자 로그인 흐름�
 | --- | --- | --- |
 | 렛츠커리어 탈퇴·정지의 오공고 전파 | 미정 | 전파하지 않는다. 최대 `OG-refresh` 수명만큼 오공고 세션이 남는다 |
 | 기업 회원 이메일 인증 | 미정 | 인증하지 않는다. 아무 이메일로나 가입할 수 있다 |
-| 기업 회원 비밀번호 재설정 | 미정 | 재설정 경로가 없다 |
+| 기업 회원 비밀번호 재설정 | 임시 비밀번호 발급으로 결정(LC-3600) | [비밀번호 찾기](#기업-회원-비밀번호-찾기)가 임시 비밀번호로 바로 바꾸고 로그인 이메일로 보낸다. 재설정 링크 방식은 없다 |
 | 기업 회원 승인 | 없음으로 결정 | 가입 즉시 기업 기능을 사용한다 |
 | 오공고 단독 탈퇴 | 미정 | 탈퇴 API가 없다. `User.withdraw`는 호출되지 않는다 |
 | 탈퇴 사용자의 재로그인 | 확인 필요 | 403으로 막는다. 현재 도메인은 탈퇴를 되돌릴 수 없다고 선언하고 있다 |

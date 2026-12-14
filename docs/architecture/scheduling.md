@@ -76,5 +76,5 @@ scheduled_jobs (name, cron, enabled)
 ## 4. 검토했지만 선택하지 않은 대안
 
 - **`@Scheduled` + `application.yml`:** 운영 설정이 GitHub 시크릿으로 통째 배포되어 주기를 바꾸려면 배포가 필요하다.
-- **Quartz JDBC JobStore:** 클러스터링과 이력까지 주지만 테이블 11개와 설정 비용이 현재 작업 세 개에 비해 크다.
+- **Quartz JDBC JobStore:** 클러스터링과 이력까지 주지만 테이블 11개와 설정 비용이 결정 당시 작업 세 개에 비해 크다.
 - **관리자 API로 수정:** 운영자가 SQL로 직접 바꾸기로 해 이번에는 두지 않았다. 필요해지면 `scheduled_jobs`를 읽고 쓰는 콘솔 API를 추가한다.

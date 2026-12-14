@@ -2,7 +2,7 @@
 
 - 상태: Accepted
 - 결정일: 2026-08-27
-- 최종 변경일: 2026-10-01
+- 최종 변경일: 2026-12-13
 - 적용 범위: `ogonggo-server`
 - 예상 독자: 오공고 서버와 API 클라이언트를 개발·리뷰하는 팀원
 - 리뷰 상태: 팀 리뷰 필요
@@ -49,7 +49,7 @@ HTTP status + ErrorResponse
 | 도메인 리소스 없음 | 404 | 도메인별 `*_NOT_FOUND` |
 | 매핑되지 않은 API 경로 | 404 | `API_NOT_FOUND` |
 | 지원하지 않는 HTTP 메서드 | 405 | `METHOD_NOT_ALLOWED` |
-| 중복 또는 현재 상태와 충돌 | 409 | 도메인별 코드 또는 `CONFLICT` |
+| 중복 또는 현재 상태와 충돌 | 409 | 도메인별 코드 |
 | 낙관적 락 충돌 | 409 | `OPTIMISTIC_LOCK_CONFLICT` |
 | 예상하지 못한 예외 | 500 | `INTERNAL_SERVER_ERROR` |
 
