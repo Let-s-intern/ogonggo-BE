@@ -62,13 +62,15 @@ class AdminAdvertisementContractService(
                 userId = userId,
                 promotionTarget = command.promotionTarget,
                 companyName = command.companyName,
-                contractName = command.recruitmentTitle,
+                contractName = command.contractName,
                 recruitmentTitle = command.recruitmentTitle,
                 recruitmentUrl = command.recruitmentUrl,
                 managerName = command.managerName,
                 email = command.email,
                 phoneNumber = command.phoneNumber,
                 paymentAmount = command.paymentAmount,
+                paid = command.paid,
+                paidDate = command.paidDate,
             ),
         )
         val contract = advertisementContractReader.readForUpdate(contractId)
@@ -107,10 +109,11 @@ class AdminAdvertisementContractService(
         advertisementContractManager.changeStatus(contract, status)
     }
 
+    /** 결제 금액, 결제 완료, 결제일을 함께 바꾼다(2026-12-14, LC-3740). */
     @Transactional
-    fun changePaymentAmount(contractId: Long, paymentAmount: Int?) {
+    fun changePayment(contractId: Long, paymentAmount: Int?, paid: Boolean, paidDate: LocalDate?) {
         val contract = advertisementContractReader.readForUpdate(contractId)
-        advertisementContractManager.changePaymentAmount(contract, paymentAmount)
+        advertisementContractManager.changePayment(contract, paymentAmount, paid, paidDate)
     }
 
     @Transactional

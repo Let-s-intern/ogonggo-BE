@@ -283,25 +283,29 @@ internal class AdvertisementContractPersistenceTest @Autowired constructor(
     }
 
     @Test
-    fun `협의 금액은 0 이상으로 저장하고 null로 해제한다`() {
+    fun `결제 금액은 0 이상으로 결제 완료·결제일과 함께 저장하고 null로 해제한다`() {
         // given
         val contractId = appendForm(setOf(AdvertisementProductCategory.BANNER))
 
         // when
-        manager.changePaymentAmount(reader.readForUpdate(contractId), 0)
+        manager.changePayment(reader.readForUpdate(contractId), 0, paid = true, paidDate = LocalDate.of(2026, 12, 1))
         repository.flush()
         entityManager.clear()
 
         // then
         assertEquals(0, reader.read(contractId).paymentAmount)
+        assertEquals(true, reader.read(contractId).paid)
+        assertEquals(LocalDate.of(2026, 12, 1), reader.read(contractId).paidDate)
 
         // when
-        manager.changePaymentAmount(reader.readForUpdate(contractId), null)
+        manager.changePayment(reader.readForUpdate(contractId), null, paid = false, paidDate = null)
         repository.flush()
         entityManager.clear()
 
         // then
         assertEquals(null, reader.read(contractId).paymentAmount)
+        assertEquals(false, reader.read(contractId).paid)
+        assertEquals(null, reader.read(contractId).paidDate)
     }
 
     @Test

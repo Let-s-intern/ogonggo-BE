@@ -66,6 +66,7 @@ interface AdminAdvertisementContractApi {
             createdFrom과 createdTo는 생성일 기준이며 양 끝 날짜를 포함합니다. page는 1부터 시작하고 기본 1, size 기본 20·최대 100입니다.
             categories는 신청 희망 카테고리입니다. 연결 상품은 상세 조회에서 확인합니다.
             budgetAmount는 신청 폼에 적은 예정 예산(원)이며, 적지 않은 신청과 COMPANY_POSTING·ADMIN 계약은 null입니다.
+            contractName은 화면이 공고명 대신 보이는 계약 이름이고, recruitmentTitle은 ADMIN 계약에서 null일 수 있습니다.
         """,
     )
     @ApiResponses(
@@ -100,9 +101,10 @@ interface AdminAdvertisementContractApi {
         summary = "광고 계약 만들기",
         description = """
             세일즈가 협의를 마친 계약을 어드민 등록(ADMIN) 경로로 만듭니다. 처음 상태는 APPROVED이고 상태는 상태 변경 API로 바꿉니다.
-            companyName·recruitmentTitle만 필수입니다. promotionTarget을 보내지 않으면 JOB입니다. 선택 칸의 빈 글자는 없는 값으로 저장합니다.
+            companyName·contractName만 필수입니다. recruitmentTitle(공고명)은 선택이고 빈 글자는 없는 값(null)으로 저장합니다.
+            promotionTarget을 보내지 않으면 JOB, paid를 보내지 않으면 false입니다. 선택 칸의 빈 글자는 없는 값으로 저장합니다.
             products는 상품 추가(POST .../products)와 같은 규칙이며 20개까지입니다. 노출 설정은 만들지 않습니다.
-            salesDealId를 주면 만든 계약을 그 딜에 연결하고 그 딜의 리드 타임라인에 딜 변경 메모(`광고 계약: 없음 → #12 회사명 · 공고명`)를 남깁니다.
+            salesDealId를 주면 만든 계약을 그 딜에 연결하고 그 딜의 리드 타임라인에 딜 변경 메모(`광고 계약: 없음 → #12 회사명 · 계약 이름`)를 남깁니다.
             이때 계약의 회원(userId)은 그 딜의 리드에 연결한 오공고 회원이고, 연결이 없으면 비웁니다. 실패하면 아무것도 만들지 않습니다.
             응답 data.id는 만든 계약 식별자입니다.
         """,
@@ -112,7 +114,7 @@ interface AdminAdvertisementContractApi {
             ApiResponse(responseCode = "201", description = "만들기 성공", useReturnTypeSchema = true),
             ApiResponse(
                 responseCode = "400",
-                description = "BAD_REQUEST: 회사명·공고명이 없거나 길이·링크·이메일·금액·상품 형식이 맞지 않습니다. " +
+                description = "BAD_REQUEST: 회사명·계약 이름이 없거나 길이·링크·이메일·금액·결제 완료·결제일·상품 형식이 맞지 않습니다. " +
                     "ADVERTISEMENT_CONTRACT_PRODUCT_PERIOD_INVALID: 게시 시작일은 종료일보다 늦을 수 없습니다.",
                 content = [Content(schema = Schema(implementation = ErrorResponse::class))],
             ),
@@ -199,15 +201,17 @@ interface AdminAdvertisementContractApi {
 
     @Operation(
         operationId = "updateAdvertisementContractPaymentAmount",
-        summary = "계약 협의 금액 입력·해제",
-        description = "결제 실행이나 입금 확인 없이 협의 금액만 저장합니다. paymentAmount 키는 필수이며 null은 금액 해제, 0은 0원입니다.",
+        summary = "계약 결제 금액·결제 완료·결제일 입력",
+        description = "결제 실행이나 입금 확인 없이 운영자가 적은 결제 금액, 결제 완료, 결제일을 함께 저장합니다. " +
+            "paymentAmount, paid, paidDate 키는 모두 필수입니다. paymentAmount null은 금액 해제, 0은 0원이고 paidDate null은 결제일 해제입니다. " +
+            "결제 완료가 아니어도 결제일을 둘 수 있습니다.",
     )
     @ApiResponses(
         value = [
             ApiResponse(responseCode = "200", description = "변경 성공", useReturnTypeSchema = true),
             ApiResponse(
                 responseCode = "400",
-                description = "BAD_REQUEST: paymentAmount 키가 없거나 0 미만 또는 정수 범위 밖입니다.",
+                description = "BAD_REQUEST: paymentAmount·paid·paidDate 키가 없거나, paymentAmount가 0 미만 또는 정수 범위 밖이거나, paid가 불리언이 아니거나 paidDate가 날짜가 아닙니다.",
                 content = [Content(schema = Schema(implementation = ErrorResponse::class))],
             ),
             ApiResponse(

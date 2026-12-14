@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.JsonMappingException
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize
 import com.ogonggo.adminapi.advertisementcontract.business.AdminAdvertisementContractCreateCommand
 import com.ogonggo.adminapi.advertisementcontract.business.AdminAdvertisementContractProductCommand
+import com.ogonggo.core.advertisementcontract.domain.AdvertisementContract
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractPromotionTarget
 import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import io.swagger.v3.oas.annotations.media.Schema
@@ -24,17 +25,20 @@ import java.time.LocalDate
 private const val MAX_CREATE_PRODUCTS = 20
 
 /**
- * 세일즈가 협의를 마친 계약을 어드민에서 만든다(2026-12-11, LC-3730). 회사명·공고명만 필수다.
+ * 세일즈가 협의를 마친 계약을 어드민에서 만든다(2026-12-11, LC-3730). 회사명·계약 이름만 필수다(2026-12-14, LC-3740).
  * 신청 폼에서만 받는 값(모집 마감일, 광고 목적, 예산, 사업자 번호, 계산서·소재 방식, 폼 답변)은 받지 않는다.
  */
 data class CreateAdminAdvertisementContractRequest(
     @field:NotBlank
     @field:Size(max = 150)
     val companyName: String,
-    @field:Schema(description = "공고명(광고명)")
+    @field:Schema(description = "계약 이름. 목록·상세·세일즈 보드·딜의 계약 줄에 공고명 대신 보입니다.")
     @field:NotBlank
+    @field:Size(max = AdvertisementContract.MAX_CONTRACT_NAME_LENGTH)
+    val contractName: String,
+    @field:Schema(description = "공고명. 빈 글자는 없는 값으로 저장합니다.", nullable = true)
     @field:Size(max = 255)
-    val recruitmentTitle: String,
+    val recruitmentTitle: String? = null,
     @field:Schema(description = "홍보 유형. 보내지 않으면 JOB(채용 공고)입니다.", nullable = true)
     val promotionTarget: AdvertisementContractPromotionTarget? = null,
     @field:Schema(description = "공고 링크. HTTP 또는 HTTPS 절대 URL입니다. 빈 글자는 없는 값으로 저장합니다.", nullable = true)
@@ -51,10 +55,14 @@ data class CreateAdminAdvertisementContractRequest(
     @field:Schema(description = "고객사 담당자 연락처. 빈 글자는 없는 값으로 저장합니다.", nullable = true)
     @field:Size(max = 20)
     val phoneNumber: String? = null,
-    @field:Schema(description = "결제 금액(원). 광고 리포트용이며 매출은 딜의 결제로 셉니다.", nullable = true)
+    @field:Schema(description = "결제 금액(원). 승인·진행 중·완료이고 결제 완료인 계약의 금액이 매출입니다.", nullable = true)
     @field:Min(0)
     @field:JsonDeserialize(using = StrictNullableIntDeserializer::class)
     val paymentAmount: Int? = null,
+    @field:Schema(description = "결제 완료. 보내지 않으면 false입니다.", nullable = true)
+    val paid: Boolean? = null,
+    @field:Schema(description = "결제일(yyyy-MM-dd). 결제 완료가 아니어도 둘 수 있습니다.", nullable = true)
+    val paidDate: LocalDate? = null,
     @field:Schema(
         description = "붙일 광고 상품과 게시 기간. 상품 추가(POST .../products)와 같은 규칙입니다. 보내지 않으면 상품 없이 만듭니다.",
         requiredMode = Schema.RequiredMode.NOT_REQUIRED,
@@ -72,12 +80,15 @@ data class CreateAdminAdvertisementContractRequest(
     fun toCommand(): AdminAdvertisementContractCreateCommand = AdminAdvertisementContractCreateCommand(
         promotionTarget = promotionTarget ?: AdvertisementContractPromotionTarget.JOB,
         companyName = companyName,
+        contractName = contractName,
         recruitmentTitle = recruitmentTitle,
         recruitmentUrl = recruitmentUrl,
         managerName = managerName,
         email = email,
         phoneNumber = phoneNumber,
         paymentAmount = paymentAmount,
+        paid = paid ?: false,
+        paidDate = paidDate,
         products = products.map { AdminAdvertisementContractProductCommand(it.productId, it.startDate, it.endDate) },
         salesDealId = salesDealId,
     )
@@ -88,12 +99,20 @@ data class ChangeAdminAdvertisementContractStatusRequest(
     val status: AdvertisementContractStatus,
 )
 
+/** 계약의 결제를 통째로 바꾼다(2026-12-14, LC-3740). 세 키 모두 보내야 하고, 금액·결제일은 null로 지운다. */
 data class ChangeAdminAdvertisementContractPaymentAmountRequest(
     @param:JsonProperty(value = "paymentAmount", required = true)
     @field:Min(0)
     @field:JsonDeserialize(using = StrictNullableIntDeserializer::class)
     @field:Schema(description = "협의한 결제 금액(원). null을 보내면 입력한 금액을 해제합니다.", nullable = true)
     val paymentAmount: Int?,
+    @param:JsonProperty(value = "paid", required = true)
+    @field:JsonDeserialize(using = StrictBooleanDeserializer::class)
+    @field:Schema(description = "결제 완료", requiredMode = Schema.RequiredMode.REQUIRED)
+    val paid: Boolean,
+    @param:JsonProperty(value = "paidDate", required = true)
+    @field:Schema(description = "결제일(yyyy-MM-dd). null을 보내면 지웁니다. 결제 완료가 아니어도 둘 수 있습니다.", nullable = true)
+    val paidDate: LocalDate?,
 )
 
 data class AddAdminAdvertisementContractProductRequest(
@@ -162,6 +181,15 @@ internal class StrictNullableIntDeserializer : JsonDeserializer<Int?>() {
             throw JsonMappingException.from(parser, "paymentAmount는 정수 또는 null이어야 합니다.")
         }
         return parser.intValue
+    }
+}
+
+internal class StrictBooleanDeserializer : JsonDeserializer<Boolean>() {
+    override fun deserialize(parser: JsonParser, context: DeserializationContext): Boolean {
+        if (!parser.currentToken.isBoolean) {
+            throw JsonMappingException.from(parser, "paid는 true 또는 false여야 합니다.")
+        }
+        return parser.booleanValue
     }
 }
 

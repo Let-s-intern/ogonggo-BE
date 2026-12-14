@@ -166,6 +166,9 @@ data class AdminSalesBoardScheduledNoteResponse(
 
 data class AdminSalesBoardContractResponse(
     val contractId: Long,
+    @Schema(description = "계약 이름. 화면이 공고명 대신 보입니다.")
+    val contractName: String,
+    @Schema(description = "공고명. 어드민 계약은 null일 수 있습니다.")
     val recruitmentTitle: String?,
     val status: AdvertisementContractStatus,
     @Schema(description = "계약이 생긴 경로. APPLICATION_FORM 광고 신청, COMPANY_POSTING 비즈니스 공고 등록입니다.")
@@ -186,6 +189,7 @@ data class AdminSalesBoardContractResponse(
     companion object {
         fun from(result: AdminSalesBoardContractResult) = AdminSalesBoardContractResponse(
             contractId = result.contractId,
+            contractName = result.contractName,
             recruitmentTitle = result.recruitmentTitle,
             status = result.status,
             source = result.source,
@@ -268,6 +272,9 @@ data class AdminSalesBoardAdvertisementPeriodResponse(
     val contractId: Long,
     val contractProductId: Long,
     val productName: String,
+    @Schema(description = "계약 이름. 화면이 공고명 대신 보입니다.")
+    val contractName: String,
+    @Schema(description = "공고명. 어드민 계약은 null일 수 있습니다.")
     val recruitmentTitle: String?,
     val contractStatus: AdvertisementContractStatus,
     val startDate: LocalDate,
@@ -279,6 +286,7 @@ data class AdminSalesBoardAdvertisementPeriodResponse(
             contractId = result.contractId,
             contractProductId = result.contractProductId,
             productName = result.productName,
+            contractName = result.contractName,
             recruitmentTitle = result.recruitmentTitle,
             contractStatus = result.contractStatus,
             startDate = result.startDate,

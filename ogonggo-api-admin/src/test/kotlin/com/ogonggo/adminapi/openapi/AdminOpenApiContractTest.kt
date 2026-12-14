@@ -458,16 +458,17 @@ class AdminOpenApiContractTest @Autowired constructor(
     }
 
     @Test
-    fun `리드 계약 응답은 경로·게시 기간·상품 수를 보드 카드 계약과 같은 이름으로 싣는다`() {
+    fun `리드 계약 응답은 경로·계약 이름·게시 기간·상품 수를 보드 카드 계약과 같은 이름으로 싣는다`() {
         val schemas = openApiDocument().at("/components/schemas")
         fun properties(schema: String) = schemas.at("/$schema/properties").fieldNames().asSequence().toSet()
-        val shared = setOf("source", "startDate", "endDate", "productCount")
+        val shared = setOf("source", "contractName", "startDate", "endDate", "productCount")
 
         assertEquals(
             setOf("contractId", "recruitmentTitle", "status", "budgetAmount", "paymentAmount", "registeredAt") + shared,
             properties("AdminSalesLeadContractResponse"),
         )
         assertTrue(properties("AdminSalesBoardContractResponse").containsAll(shared))
+        assertTrue("contractName" in properties("AdminSalesBoardAdvertisementPeriodResponse"))
         assertEquals(
             listOf("APPLICATION_FORM", "COMPANY_POSTING", "ADMIN"),
             schemas.at("/AdminSalesLeadContractResponse/properties/source/enum").map { it.asText() },
@@ -748,8 +749,16 @@ class AdminOpenApiContractTest @Autowired constructor(
             detail.at("/responses/400/content/application~1json/schema/\$ref").asText(),
         )
         assertTrue(detail.at("/responses/404/description").asText().startsWith("ADVERTISEMENT_CONTRACT_NOT_FOUND"))
-        listOf("source", "status", "promotionTarget", "targetId", "companyName", "recruitmentTitle", "recruitmentDeadline", "budgetAmount", "categories", "paymentAmount", "registeredAt", "updatedAt").forEach { field ->
+        listOf("source", "status", "promotionTarget", "targetId", "companyName", "contractName", "recruitmentTitle", "recruitmentDeadline", "budgetAmount", "categories", "paymentAmount", "paid", "paidDate", "registeredAt", "updatedAt").forEach { field ->
             assertTrue(summary.at("/properties/$field").isObject, field)
+        }
+        listOf(summary, detailSchema).forEach { schema ->
+            assertEquals("string", schema.at("/properties/contractName/type").asText())
+            assertTrue(schema.at("/required").any { it.asText() == "contractName" })
+            assertTrue(schema.at("/properties/recruitmentTitle/nullable").asBoolean())
+            assertEquals("boolean", schema.at("/properties/paid/type").asText())
+            assertEquals("date", schema.at("/properties/paidDate/format").asText())
+            assertTrue(schema.at("/properties/paidDate/nullable").asBoolean())
         }
         listOf("userId", "recruitmentUrl", "purpose", "budgetAmount", "scheduleRequest", "managerName", "email", "businessNumberType", "businessNumber", "invoiceMethod", "creativeMethod", "products").forEach { field ->
             assertTrue(detailSchema.at("/properties/$field").isObject, field)
@@ -769,18 +778,22 @@ class AdminOpenApiContractTest @Autowired constructor(
     }
 
     @Test
-    fun `광고 계약 만들기는 회사명·공고명 필수 본문과 상품·딜을 받아 201로 계약 ID를 주고 딜 오류를 명시하며, 목록은 경로를 여러 개 받는다`() {
+    fun `광고 계약 만들기는 회사명·계약 이름 필수 본문과 선택 공고명·결제·상품·딜을 받아 201로 계약 ID를 주고 딜 오류를 명시하며, 목록은 경로를 여러 개 받는다`() {
         val document = openApiDocument()
         val create = document.at("/paths/~1api~1v1~1admin~1advertisement-contracts/post")
         val request = document.at("/components/schemas/CreateAdminAdvertisementContractRequest")
 
         assertEquals("createAdvertisementContract", create.at("/operationId").asText())
         assertTrue(create.at("/responses/201/content/application~1json/schema/\$ref").asText().endsWith("CreateAdminAdvertisementContractResponse"))
-        assertEquals(setOf("companyName", "recruitmentTitle"), request.at("/required").map { it.asText() }.toSet())
+        assertEquals(setOf("companyName", "contractName"), request.at("/required").map { it.asText() }.toSet())
+        assertEquals(255, request.at("/properties/contractName/maxLength").asInt())
+        assertTrue(request.at("/properties/recruitmentTitle/nullable").asBoolean())
+        assertEquals("boolean", request.at("/properties/paid/type").asText())
+        assertEquals("date", request.at("/properties/paidDate/format").asText())
         assertEquals(
             setOf(
-                "companyName", "recruitmentTitle", "promotionTarget", "recruitmentUrl", "managerName", "email", "phoneNumber",
-                "paymentAmount", "products", "salesDealId",
+                "companyName", "contractName", "recruitmentTitle", "promotionTarget", "recruitmentUrl", "managerName", "email", "phoneNumber",
+                "paymentAmount", "paid", "paidDate", "products", "salesDealId",
             ),
             request.at("/properties").fieldNames().asSequence().toSet(),
         )
@@ -800,7 +813,7 @@ class AdminOpenApiContractTest @Autowired constructor(
     }
 
     @Test
-    fun `광고 계약 운영 OpenAPI는 상태 금액 상품 연결·제거의 인증과 오류 응답을 명시한다`() {
+    fun `광고 계약 운영 OpenAPI는 상태 결제 상품 연결·제거의 인증과 오류 응답을 명시한다`() {
         val document = openApiDocument()
         val base = "/paths/~1api~1v1~1admin~1advertisement-contracts~1{contractId}"
         val status = document.at("$base~1status/patch")
@@ -847,7 +860,10 @@ class AdminOpenApiContractTest @Autowired constructor(
         assertEquals("integer", paymentRequest.at("/properties/paymentAmount/type").asText())
         assertEquals(0, paymentRequest.at("/properties/paymentAmount/minimum").asInt())
         assertTrue(paymentRequest.at("/properties/paymentAmount/nullable").asBoolean())
-        assertTrue(paymentRequest.at("/required").any { it.asText() == "paymentAmount" })
+        assertEquals(setOf("paymentAmount", "paid", "paidDate"), paymentRequest.at("/required").map { it.asText() }.toSet())
+        assertEquals("boolean", paymentRequest.at("/properties/paid/type").asText())
+        assertEquals("date", paymentRequest.at("/properties/paidDate/format").asText())
+        assertTrue(paymentRequest.at("/properties/paidDate/nullable").asBoolean())
         assertEquals("string", statusRequest.at("/properties/status/type").asText())
         assertEquals(
             setOf("REQUESTED", "NEGOTIATING", "APPROVED", "IN_PROGRESS", "COMPLETED", "REJECTED"),

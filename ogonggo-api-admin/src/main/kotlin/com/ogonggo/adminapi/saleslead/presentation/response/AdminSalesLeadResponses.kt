@@ -226,7 +226,9 @@ data class AdminSalesLeadManagerResponse(
 data class AdminSalesLeadContractResponse(
     @Schema(description = "광고 계약 식별자")
     val contractId: Long,
-    @Schema(description = "공고명")
+    @Schema(description = "계약 이름. 화면이 공고명 대신 보입니다.")
+    val contractName: String,
+    @Schema(description = "공고명. 어드민 계약은 null일 수 있습니다.")
     val recruitmentTitle: String?,
     val status: AdvertisementContractStatus,
     @Schema(description = "계약이 생긴 경로. APPLICATION_FORM 광고 신청(유료), COMPANY_POSTING 비즈니스 공고 등록입니다.")
@@ -246,6 +248,7 @@ data class AdminSalesLeadContractResponse(
     companion object {
         internal fun from(result: AdminSalesLeadContractResult): AdminSalesLeadContractResponse = AdminSalesLeadContractResponse(
             contractId = result.contractId,
+            contractName = result.contractName,
             recruitmentTitle = result.recruitmentTitle,
             status = result.status,
             source = result.source,

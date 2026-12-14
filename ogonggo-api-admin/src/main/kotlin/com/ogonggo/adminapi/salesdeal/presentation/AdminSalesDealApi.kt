@@ -42,7 +42,7 @@ private const val FIELD_RULES_DESCRIPTION = """
 """
 
 private const val CONTRACT_NOTE_DESCRIPTION = """
-    연결·해제는 바뀐 칸을 적은 딜 변경 메모(`광고 계약: 없음 → #12 회사명 · 공고명`)로 남깁니다. 작성자는 로그인한 관리자입니다.
+    연결·해제는 바뀐 칸을 적은 딜 변경 메모(`광고 계약: 없음 → #12 회사명 · 계약 이름`)로 남깁니다. 작성자는 로그인한 관리자입니다.
 """
 
 @Tag(name = "관리자 세일즈 딜")

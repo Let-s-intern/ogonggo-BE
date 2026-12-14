@@ -117,7 +117,7 @@ class AdminAdvertisementContractController(
         @PathVariable("contractId") contractId: Long,
         @RequestBody request: ChangeAdminAdvertisementContractPaymentAmountRequest,
     ): ResponseEntity<SuccessResponse<Unit>> {
-        adminAdvertisementContractService.changePaymentAmount(contractId, request.paymentAmount)
+        adminAdvertisementContractService.changePayment(contractId, request.paymentAmount, request.paid, request.paidDate)
         return SuccessResponse.ok()
     }
 

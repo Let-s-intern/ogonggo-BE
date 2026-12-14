@@ -144,6 +144,8 @@ data class AdminSalesLeadResult(
 /** 리드·고객사의 광고 계약 하나. 기간과 상품 수는 세일즈 보드 카드 계약과 같은 뜻이다. */
 data class AdminSalesLeadContractResult(
     val contractId: Long,
+    /** 계약 이름. 화면이 공고명 대신 보인다(2026-12-14, LC-3740). */
+    val contractName: String,
     val recruitmentTitle: String?,
     val status: AdvertisementContractStatus,
     /** 계약이 생긴 경로. 광고 신청(유료)과 비즈니스 공고 등록을 가른다. */
@@ -167,6 +169,7 @@ data class AdminSalesLeadContractResult(
             val products = productsByContract[contract.contractId].orEmpty()
             return AdminSalesLeadContractResult(
                 contractId = contract.contractId,
+                contractName = contract.contractName,
                 recruitmentTitle = contract.recruitmentTitle,
                 status = contract.status,
                 source = contract.source,

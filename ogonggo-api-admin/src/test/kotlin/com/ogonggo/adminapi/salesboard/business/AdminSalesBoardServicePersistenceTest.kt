@@ -468,7 +468,7 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
             ),
         )
         if (status != AdvertisementContractStatus.REQUESTED) contractManager.changeStatus(contractReader.read(contractId), status)
-        if (paymentAmount != null) contractManager.changePaymentAmount(contractReader.read(contractId), paymentAmount)
+        if (paymentAmount != null) contractManager.changePayment(contractReader.read(contractId), paymentAmount, paid = false, paidDate = null)
         return contractId
     }
 

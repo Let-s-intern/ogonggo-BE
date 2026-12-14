@@ -130,12 +130,15 @@ class AdminAdvertisementContractServicePersistenceTest @Autowired constructor(
         AdminAdvertisementContractCreateCommand(
             promotionTarget = AdvertisementContractPromotionTarget.JOB,
             companyName = "클래스101",
-            recruitmentTitle = "취업 특강 배너",
+            contractName = "취업 특강 배너",
+            recruitmentTitle = null,
             recruitmentUrl = null,
             managerName = null,
             email = null,
             phoneNumber = null,
             paymentAmount = 500_000,
+            paid = false,
+            paidDate = null,
             products = products,
             salesDealId = salesDealId,
         )

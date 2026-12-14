@@ -135,7 +135,7 @@ class AdminSalesDealService(
     }
 
     /**
-     * 딜에 광고 계약을 연결하고 `광고 계약: 없음 → #12 회사명 · 공고명` 메모를 남긴다(2026-12-11, LC-3730). 같은 계약이면 그대로 성공한다.
+     * 딜에 광고 계약을 연결하고 `광고 계약: 없음 → #12 회사명 · 계약 이름` 메모를 남긴다(2026-12-11, LC-3730). 같은 계약이면 그대로 성공한다.
      * 같은 계약을 두 딜에 동시에 붙이지 못하게 계약 행을 잠근 뒤 연결한다. 없는 계약은 404 `ADVERTISEMENT_CONTRACT_NOT_FOUND`,
      * 지우지 않은 다른 딜에 붙은 계약은 409 `ADVERTISEMENT_CONTRACT_LINKED_TO_OTHER_DEAL`, 다른 계약이 붙은 딜은
      * 409 `SALES_DEAL_ADVERTISEMENT_CONTRACT_ALREADY_LINKED`다.
