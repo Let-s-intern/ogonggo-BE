@@ -6,7 +6,6 @@ import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealCustomFieldsResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealImportResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealLeadResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealListResult
-import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealPaymentResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealResult
 import com.ogonggo.adminapi.saleslead.presentation.response.AdminSalesLeadManagerResponse
 import com.ogonggo.adminapi.salesoption.presentation.response.AdminSalesOptionRefResponse
@@ -14,7 +13,6 @@ import com.ogonggo.core.advertisementcontract.domain.AdvertisementContractStatus
 import com.ogonggo.core.salesdeal.domain.SalesDealStage
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import io.swagger.v3.oas.annotations.media.Schema
-import java.time.LocalDate
 import java.time.LocalDateTime
 
 private const val CUSTOM_FIELDS_DESCRIPTION =
@@ -40,14 +38,11 @@ data class AdminSalesDealResponse(
     val name: String,
     @Schema(description = "딜 단계 id(GET /sales-deals/options 의 stages[].id)")
     val stageId: String,
-    val periodStartDate: LocalDate?,
-    val periodEndDate: LocalDate?,
     @Schema(description = "딜 담당 관리자")
     val manager: AdminSalesLeadManagerResponse?,
     val memo: String?,
     @Schema(description = "옛 세일즈 대시보드의 딜 id. 옮겨 온 딜만 있습니다.")
     val legacyId: String?,
-    val payment: AdminSalesDealPaymentResponse,
     @Schema(description = CUSTOM_FIELDS_DESCRIPTION)
     val customFields: Map<String, Any>,
     @Schema(description = "연결한 광고 계약의 요약. 연결이 없으면 null입니다.", nullable = true)
@@ -61,12 +56,9 @@ data class AdminSalesDealResponse(
             salesLead = AdminSalesDealLeadResponse.from(result.salesLead),
             name = result.name,
             stageId = result.stageId,
-            periodStartDate = result.periodStartDate,
-            periodEndDate = result.periodEndDate,
             manager = result.manager?.let(AdminSalesLeadManagerResponse::from),
             memo = result.memo,
             legacyId = result.legacyId,
-            payment = AdminSalesDealPaymentResponse.from(result.payment),
             customFields = result.customFields,
             advertisementContract = result.advertisementContract?.let(AdminSalesDealContractResponse::from),
             createdAt = result.createdAt,
@@ -118,18 +110,6 @@ data class AdminSalesDealLeadResponse(
             manager = result.manager?.let(AdminSalesLeadManagerResponse::from),
             customFields = result.customFields,
         )
-    }
-}
-
-data class AdminSalesDealPaymentResponse(
-    @Schema(description = "금액(원). 없으면 null입니다.")
-    val amount: Long?,
-    @Schema(description = "결제 완료. 결제 완료인 딜의 금액이 매출입니다.")
-    val paid: Boolean,
-    val paidDate: LocalDate?,
-) {
-    companion object {
-        fun from(result: AdminSalesDealPaymentResult) = AdminSalesDealPaymentResponse(result.amount, result.paid, result.paidDate)
     }
 }
 

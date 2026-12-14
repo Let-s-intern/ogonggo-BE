@@ -37,8 +37,8 @@ private const val DEAL_CHANGE_NOTE_DESCRIPTION = """
     그 딜의 리드 타임라인에 오늘 날짜의 딜 변경 메모(DEAL_CHANGE)를 남깁니다. 작성자는 로그인한 관리자이고, 메모에는 그 딜(salesDealId)과 딜 이름(salesDealName)이 붙습니다.
 """
 private const val FIELD_RULES_DESCRIPTION = """
-    stageId는 딜 단계 선택지(GET /sales-deals/options)의 id여야 하고(아니면 [stageId]), managerUserId는 관리자 회원이어야 하며(아니면 [managerUserId]),
-    기간 종료일은 시작일보다 앞일 수 없습니다([periodEndDate]).
+    stageId는 딜 단계 선택지(GET /sales-deals/options)의 id여야 하고(아니면 [stageId]), managerUserId는 관리자 회원이어야 합니다(아니면 [managerUserId]).
+    금액·결제·기간은 딜에 없고 연결한 광고 계약이 가집니다(2026-12-14, LC-3740).
 """
 
 private const val CONTRACT_NOTE_DESCRIPTION = """
@@ -65,7 +65,7 @@ interface AdminSalesDealApi {
         summary = "딜 만들기",
         description = """
             리드·고객사 행에 딜을 만들고 만든 딜을 반환합니다. salesLeadId와 name이 필수입니다. stageId를 보내지 않으면 맨 앞 단계입니다.
-            payment를 보내지 않으면 금액 없음, 결제 완료 아님입니다. customFields는 딜 표 문서의 속성 정의에 맞아야 합니다([customFields.c_type]).
+            customFields는 딜 표 문서의 속성 정의에 맞아야 합니다([customFields.c_type]).
             $FIELD_RULES_DESCRIPTION
             내용이 `딜 '<이름>' 만듦`인 메모를 남깁니다. $DEAL_CHANGE_NOTE_DESCRIPTION
         """,
@@ -75,7 +75,7 @@ interface AdminSalesDealApi {
             ApiResponse(responseCode = "201", description = "만들기 성공", useReturnTypeSchema = true),
             ApiResponse(
                 responseCode = "400",
-                description = "BAD_REQUEST: 리드·이름이 없거나 길이를 넘었거나 단계·담당자·기간·결제·사용자 속성 값이 맞지 않습니다.",
+                description = "BAD_REQUEST: 리드·이름이 없거나 길이를 넘었거나 단계·담당자·사용자 속성 값이 맞지 않습니다.",
                 content = [Content(schema = Schema(implementation = ErrorResponse::class))],
             ),
             ApiResponse(
@@ -95,7 +95,6 @@ interface AdminSalesDealApi {
         summary = "딜 고치기",
         description = """
             보낸 칸만 바꾸고 바꾼 딜을 반환합니다. null을 보낸 칸은 비웁니다. salesLeadId·name·stageId는 비울 수 없습니다.
-            payment는 보낸 칸끼리 합칩니다(금액만 보내면 결제 완료·결제일은 그대로). payment.paid는 비울 수 없습니다.
             $FIELD_RULES_DESCRIPTION
             바뀐 칸이 있으면 바뀐 칸을 한 줄씩(`단계: 시작 전 → 완료`) 적은 메모를 남기고, 리드를 바꿨으면 옛 리드와 새 리드 둘 다에 남깁니다.
             $DEAL_CHANGE_NOTE_DESCRIPTION
@@ -106,7 +105,7 @@ interface AdminSalesDealApi {
             ApiResponse(responseCode = "200", description = "고치기 성공", useReturnTypeSchema = true),
             ApiResponse(
                 responseCode = "400",
-                description = "BAD_REQUEST: 비울 수 없는 칸을 비웠거나 길이를 넘었거나 단계·담당자·기간·결제 값이 맞지 않습니다.",
+                description = "BAD_REQUEST: 비울 수 없는 칸을 비웠거나 길이를 넘었거나 단계·담당자 값이 맞지 않습니다.",
                 content = [Content(schema = Schema(implementation = ErrorResponse::class))],
             ),
             ApiResponse(

@@ -13,7 +13,6 @@ import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealCustomFieldsResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealImportResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealLeadResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealListResult
-import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealPaymentResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealResult
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealService
 import com.ogonggo.adminapi.salesdeal.business.AdminSalesDealUpdateCommand
@@ -33,7 +32,6 @@ import com.ogonggo.core.salesdeal.domain.SalesDealStage
 import com.ogonggo.core.salesdeal.error.SalesDealErrorCode
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.saleslead.error.SalesLeadErrorCode
-import java.time.LocalDate
 import java.time.LocalDateTime
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -69,7 +67,7 @@ class AdminSalesDealControllerTest @Autowired constructor(
     private lateinit var adminSalesDealService: AdminSalesDealService
 
     @Test
-    fun `목록은 deals 로 딜과 붙은 리드 요약, 결제를 준다`() {
+    fun `목록은 deals 로 딜과 붙은 리드 요약을 주고 금액·결제·기간은 싣지 않는다`() {
         // given
         Mockito.`when`(adminSalesDealService.getDeals()).thenReturn(AdminSalesDealListResult(listOf(deal())))
 
@@ -83,14 +81,14 @@ class AdminSalesDealControllerTest @Autowired constructor(
             .andExpect(jsonPath("$.data.deals[0].salesLead.customFields.c_priority").value("o_high"))
             .andExpect(jsonPath("$.data.deals[0].stageId").value("NOT_STARTED"))
             .andExpect(jsonPath("$.data.deals[0].manager.userId").value(ADMIN_ID))
-            .andExpect(jsonPath("$.data.deals[0].payment.amount").value(500_000))
-            .andExpect(jsonPath("$.data.deals[0].payment.paid").value(false))
-            .andExpect(jsonPath("$.data.deals[0].payment.paidDate").isEmpty)
+            .andExpect(jsonPath("$.data.deals[0].payment").doesNotExist())
+            .andExpect(jsonPath("$.data.deals[0].periodStartDate").doesNotExist())
+            .andExpect(jsonPath("$.data.deals[0].periodEndDate").doesNotExist())
             .andExpect(jsonPath("$.data.deals[0].customFields.c_type").value("o_edu"))
     }
 
     @Test
-    fun `만들기는 이름을 다듬고 결제를 펼쳐 넘기며 201과 다시 읽은 딜을 준다`() {
+    fun `만들기는 이름을 다듬어 넘기고 옛 화면이 보내는 결제·기간은 무시하며 201과 다시 읽은 딜을 준다`() {
         // given
         val commands = mutableListOf<AdminSalesDealCreateCommand>()
         Mockito.`when`(adminSalesDealService.createDeal(Mockito.eq(ADMIN_ID), Mockito.any(AdminSalesDealCreateCommand::class.java) ?: CREATE))
@@ -98,7 +96,7 @@ class AdminSalesDealControllerTest @Autowired constructor(
         Mockito.`when`(adminSalesDealService.getDeal(5L)).thenReturn(deal())
         val body = """
             {"salesLeadId": 3, "name": " 취업 특강 ", "memo": "  ", "payment": {"amount": 500000, "paidDate": "2026-12-09"},
-             "customFields": {"c_type": "o_edu"}}
+             "periodStartDate": "2026-12-01", "customFields": {"c_type": "o_edu"}}
         """.trimIndent()
 
         // when & then
@@ -106,13 +104,13 @@ class AdminSalesDealControllerTest @Autowired constructor(
             .andExpect(status().isCreated)
             .andExpect(jsonPath("$.data.id").value(5))
         assertEquals(
-            CREATE.copy(paymentAmount = 500_000, paidDate = LocalDate.of(2026, 12, 9), customFields = mapOf("c_type" to "o_edu")),
+            CREATE.copy(customFields = mapOf("c_type" to "o_edu")),
             commands.single(),
         )
     }
 
     @Test
-    fun `만들기는 리드와 이름이 없거나 금액이 음수면 400 BAD_REQUEST이고, 리드가 없으면 404다`() {
+    fun `만들기는 리드와 이름이 없으면 400 BAD_REQUEST이고, 리드가 없으면 404다`() {
         // given
         Mockito.`when`(adminSalesDealService.createDeal(Mockito.eq(ADMIN_ID), Mockito.any(AdminSalesDealCreateCommand::class.java) ?: CREATE))
             .thenThrow(EntityNotFoundException(SalesLeadErrorCode.SALES_LEAD_NOT_FOUND))
@@ -121,7 +119,6 @@ class AdminSalesDealControllerTest @Autowired constructor(
         listOf(
             """{"name": "취업 특강"}""" to "[salesLeadId]",
             """{"salesLeadId": 3, "name": "  "}""" to "[name]",
-            """{"salesLeadId": 3, "name": "특강", "payment": {"amount": -1}}""" to "[payment.amount]",
         ).forEach { (body, field) ->
             mockMvc.perform(admin(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body)))
                 .andExpect(status().isBadRequest)
@@ -141,20 +138,20 @@ class AdminSalesDealControllerTest @Autowired constructor(
             .`when`(adminSalesDealService)
             .updateDeal(Mockito.eq(ADMIN_ID), Mockito.eq(5L), Mockito.any(AdminSalesDealUpdateCommand::class.java) ?: AdminSalesDealUpdateCommand())
         Mockito.`when`(adminSalesDealService.getDeal(5L)).thenReturn(deal())
-        val body = """{"stageId": "DONE", "memo": null, "managerUserId": null, "payment": {"amount": 1000}}"""
+        val body = """{"stageId": "DONE", "memo": null, "managerUserId": null, "payment": {"amount": 1000}, "periodEndDate": null}"""
 
         // when & then
         mockMvc.perform(admin(patch("$PATH/5").contentType(MediaType.APPLICATION_JSON).content(body)))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.id").value(5))
         assertEquals(
-            AdminSalesDealUpdateCommand(stageId = "DONE", memo = Sent(null), managerUserId = Sent(null), paymentAmount = Sent(1000L)),
+            AdminSalesDealUpdateCommand(stageId = "DONE", memo = Sent(null), managerUserId = Sent(null)),
             commands.single(),
         )
     }
 
     @Test
-    fun `고치기에서 리드·이름·단계·결제 완료를 비우면 400이고, 없는 딜은 SALES_DEAL_NOT_FOUND 404다`() {
+    fun `고치기에서 리드·이름·단계를 비우면 400이고, 없는 딜은 SALES_DEAL_NOT_FOUND 404다`() {
         // given
         Mockito.doThrow(EntityNotFoundException(SalesDealErrorCode.SALES_DEAL_NOT_FOUND))
             .`when`(adminSalesDealService)
@@ -165,7 +162,6 @@ class AdminSalesDealControllerTest @Autowired constructor(
             """{"salesLeadId": null}""" to "[salesLeadId] 비울 수 없습니다.",
             """{"name": " "}""" to "[name] 비울 수 없습니다.",
             """{"stageId": null}""" to "[stageId] 비울 수 없습니다.",
-            """{"payment": {"paid": null}}""" to "[payment.paid] 참·거짓이어야 합니다.",
         ).forEach { (body, message) ->
             mockMvc.perform(admin(patch("$PATH/5").contentType(MediaType.APPLICATION_JSON).content(body)))
                 .andExpect(status().isBadRequest)
@@ -383,12 +379,9 @@ class AdminSalesDealControllerTest @Autowired constructor(
         ),
         name = "취업 특강",
         stageId = "NOT_STARTED",
-        periodStartDate = null,
-        periodEndDate = null,
         manager = AdminSalesLeadManagerResult(ADMIN_ID, "김매니저"),
         memo = null,
         legacyId = null,
-        payment = AdminSalesDealPaymentResult(500_000, false, null),
         customFields = mapOf("c_type" to "o_edu"),
         advertisementContract = null,
         createdAt = LocalDateTime.of(2026, 12, 9, 10, 0),
@@ -408,14 +401,9 @@ class AdminSalesDealControllerTest @Autowired constructor(
             salesLeadId = 3L,
             name = "취업 특강",
             stageId = null,
-            periodStartDate = null,
-            periodEndDate = null,
             managerUserId = null,
             memo = null,
             legacyId = null,
-            paymentAmount = null,
-            paid = false,
-            paidDate = null,
             customFields = emptyMap(),
         )
     }

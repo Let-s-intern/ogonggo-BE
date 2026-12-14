@@ -6,7 +6,6 @@ import com.ogonggo.core.salesboardtable.domain.SalesBoardTablePropertyType
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
-import java.time.LocalDate
 
 /** 프론트 목(`mocks/admin/salesDeals.ts`)이 남기는 딜 변경 메모와 글자 하나까지 같은지 본다. */
 class SalesDealChangeNoteTest {
@@ -53,7 +52,6 @@ class SalesDealChangeNoteTest {
             state().copy(
                 name = "취업 특강 7월",
                 salesLeadId = 4,
-                periodStartDate = LocalDate.of(2026, 7, 1),
                 managerUserId = 1,
                 memo = "메모",
             ),
@@ -65,25 +63,11 @@ class SalesDealChangeNoteTest {
                 "딜 '취업 특강 7월'",
                 "이름: 취업 특강 → 취업 특강 7월",
                 "리드: 클래스101 김하늘 → 와디즈",
-                "기간 시작일: 없음 → 2026-07-01",
                 "담당자: 없음 → 김매니저",
                 "메모: 없음 → 메모",
             ).joinToString("\n"),
             content,
         )
-    }
-
-    @Test
-    fun `금액은 원 단위 쉼표, 결제 완료는 체크·체크 해제, 결제일은 날짜로 적는다`() {
-        val paid = SalesDealChangeNote.changed(
-            state(),
-            state().copy(paymentAmount = 500_000, paid = true, paidDate = LocalDate.of(2026, 12, 9)),
-            labels,
-        )
-        val unpaid = SalesDealChangeNote.changed(state().copy(paymentAmount = 0, paid = true), state().copy(paymentAmount = null), labels)
-
-        assertEquals("딜 '취업 특강'\n금액: 없음 → 500,000원\n결제 완료: 체크\n결제일: 없음 → 2026-12-09", paid)
-        assertEquals("딜 '취업 특강'\n금액: 0원 → 없음\n결제 완료: 체크 해제", unpaid)
     }
 
     @Test
@@ -166,13 +150,8 @@ class SalesDealChangeNoteTest {
         salesLeadId = 3,
         name = "취업 특강",
         stageId = "NOT_STARTED",
-        periodStartDate = null,
-        periodEndDate = null,
         managerUserId = null,
         memo = null,
-        paymentAmount = null,
-        paid = false,
-        paidDate = null,
         advertisementContractId = null,
         customFields = emptyMap(),
     )

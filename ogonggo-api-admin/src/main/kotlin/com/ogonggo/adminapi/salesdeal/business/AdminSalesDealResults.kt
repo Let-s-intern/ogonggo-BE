@@ -9,7 +9,6 @@ import com.ogonggo.core.salesdeal.domain.SalesDeal
 import com.ogonggo.core.saleslead.domain.SalesLead
 import com.ogonggo.core.saleslead.domain.SalesLeadKind
 import com.ogonggo.core.salesoption.domain.SalesOptionKind
-import java.time.LocalDate
 import java.time.LocalDateTime
 
 /** 딜 목록. 지운 리드·고객사에 붙은 딜은 빠진다. 등록 순이다. */
@@ -24,12 +23,9 @@ data class AdminSalesDealResult(
     val salesLead: AdminSalesDealLeadResult,
     val name: String,
     val stageId: String,
-    val periodStartDate: LocalDate?,
-    val periodEndDate: LocalDate?,
     val manager: AdminSalesLeadManagerResult?,
     val memo: String?,
     val legacyId: String?,
-    val payment: AdminSalesDealPaymentResult,
     val customFields: Map<String, Any>,
     val advertisementContract: AdminSalesDealContractResult?,
     val createdAt: LocalDateTime,
@@ -47,12 +43,9 @@ data class AdminSalesDealResult(
             salesLead = AdminSalesDealLeadResult.from(salesLead, managerNames, optionNames),
             name = deal.name,
             stageId = deal.stageId,
-            periodStartDate = deal.periodStartDate,
-            periodEndDate = deal.periodEndDate,
             manager = deal.managerUserId?.let { AdminSalesLeadManagerResult(it, managerNames[it]) },
             memo = deal.memo,
             legacyId = deal.legacyId,
-            payment = AdminSalesDealPaymentResult(deal.paymentAmount, deal.paid, deal.paidDate),
             customFields = deal.customFields,
             advertisementContract = deal.advertisementContractId?.let(contracts::get)?.let(AdminSalesDealContractResult::from),
             createdAt = deal.createdAt,
@@ -107,13 +100,6 @@ data class AdminSalesDealLeadResult(
             )
     }
 }
-
-/** 딜의 결제. 결제 완료인 딜의 금액이 매출이다. */
-data class AdminSalesDealPaymentResult(
-    val amount: Long?,
-    val paid: Boolean,
-    val paidDate: LocalDate?,
-)
 
 data class AdminSalesDealCustomFieldsResult(
     val salesDealId: Long,

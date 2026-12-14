@@ -1857,7 +1857,7 @@ POST /api/v1/admin/advertisement-contracts
 | managerName | string | 아니오 | 50자 이하 | 고객사 담당자 이름 |
 | email | string | 아니오 | 이메일 형식, 255자 이하 | 고객사 담당자 이메일 |
 | phoneNumber | string | 아니오 | 20자 이하 | 고객사 담당자 연락처 |
-| paymentAmount | int32 | 아니오 | 0 이상 정수 | 결제 금액(원). 광고 리포트용이며 매출은 딜 결제로 센다 |
+| paymentAmount | int32 | 아니오 | 0 이상 정수 | 결제 금액(원). 결제 완료인 계약의 금액이 매출이다(2026-12-14, LC-3740. 그 전에는 딜 결제로 셌다) |
 | products[] | object[] | 아니오 | 20개 이하 | 붙일 상품. A-09 본문과 같은 `{ productId, startDate, endDate }` |
 | salesDealId | int64 | 아니오 | 양수 | 만든 계약을 연결할 세일즈 딜 |
 

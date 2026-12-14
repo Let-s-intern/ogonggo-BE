@@ -149,14 +149,9 @@ class AdminAdvertisementContractServicePersistenceTest @Autowired constructor(
         salesLeadId = lead,
         name = "취업 특강",
         stageId = null,
-        periodStartDate = null,
-        periodEndDate = null,
         managerUserId = null,
         memo = null,
         legacyId = null,
-        paymentAmount = null,
-        paid = false,
-        paidDate = null,
         customFields = emptyMap(),
     )
 

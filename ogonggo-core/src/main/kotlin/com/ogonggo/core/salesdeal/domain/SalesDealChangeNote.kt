@@ -3,21 +3,14 @@ package com.ogonggo.core.salesdeal.domain
 import com.ogonggo.core.salesboardtable.domain.SalesBoardTableProperty
 import com.ogonggo.core.salesboardtable.domain.SalesBoardTablePropertyType
 import java.math.BigDecimal
-import java.time.LocalDate
-import java.util.Locale
 
 /** 딜 변경 메모를 만들 때 견주는 딜의 값이다. 고치기 전과 뒤를 하나씩 만든다. */
 data class SalesDealState(
     val salesLeadId: Long,
     val name: String,
     val stageId: String,
-    val periodStartDate: LocalDate?,
-    val periodEndDate: LocalDate?,
     val managerUserId: Long?,
     val memo: String?,
-    val paymentAmount: Long?,
-    val paid: Boolean,
-    val paidDate: LocalDate?,
     val advertisementContractId: Long?,
     val customFields: Map<String, Any>,
 )
@@ -41,7 +34,7 @@ data class SalesDealChangeLabels(
  *
  * - 만들기는 `딜 '<이름>' 만듦`, 지우기는 `딜 '<이름>' 지움`이다.
  * - 고치기는 바뀐 칸마다 `<칸>: <전> → <뒤>` 한 줄이다. 한 줄이면 `딜 '<이름>' <줄>`, 여럿이면 첫 줄에 `딜 '<이름>'`, 그 아래 줄마다다.
- *   이름은 고친 뒤의 이름이다. 결제 완료는 `결제 완료: 체크`·`결제 완료: 체크 해제`, 금액은 `500,000원`, 빈 값은 `없음`이다.
+ *   이름은 고친 뒤의 이름이다. 빈 값은 `없음`이다. 금액·결제·기간은 2026-12-14(LC-3740)부터 딜에 없어 적지 않는다.
  *   선택 속성은 선택지 이름, 체크박스는 `체크`·`체크 해제`다. 글 값은 앞뒤 공백을 지우고 50자에서 잘라 `…`을 붙인다.
  * - 칸은 적은 글로 견준다. 그래서 50자 뒤만 바뀐 메모처럼 글이 같으면 바뀌지 않은 것으로 본다. 옛 딜 id는 적지 않는다.
  * - 광고 계약 연결·해제는 `광고 계약: 없음 → #12` 한 줄이다(2026-12-11, LC-3730).
@@ -78,14 +71,7 @@ object SalesDealChangeNote {
             line("리드", labels.leadText(before.salesLeadId), labels.leadText(after.salesLeadId))
         }
         line("단계", labels.stageText(before.stageId), labels.stageText(after.stageId))
-        line("기간 시작일", shown(before.periodStartDate?.toString()), shown(after.periodStartDate?.toString()))
-        line("기간 종료일", shown(before.periodEndDate?.toString()), shown(after.periodEndDate?.toString()))
         line("담당자", labels.managerText(before.managerUserId), labels.managerText(after.managerUserId))
-        line("금액", wonText(before.paymentAmount), wonText(after.paymentAmount))
-        if (before.paid != after.paid) {
-            lines += "결제 완료: ${if (after.paid) "체크" else "체크 해제"}"
-        }
-        line("결제일", shown(before.paidDate?.toString()), shown(after.paidDate?.toString()))
         line("메모", shown(before.memo), shown(after.memo))
         line("광고 계약", labels.contractText(before.advertisementContractId), labels.contractText(after.advertisementContractId))
         (before.customFields.keys + after.customFields.keys).forEach { key ->
@@ -111,9 +97,6 @@ object SalesDealChangeNote {
         if (text.isNullOrEmpty()) return EMPTY
         return if (text.length > MAX_VALUE_LENGTH) "${text.take(MAX_VALUE_LENGTH)}…" else text
     }
-
-    private fun wonText(amount: Long?): String =
-        if (amount == null) EMPTY else "${String.format(Locale.KOREA, "%,d", amount)}원"
 
     /** 사용자 속성 값 하나를 글로. 체크박스는 체크·체크 해제, 다중 선택은 선택지 이름을 쉼표로, 선택은 선택지 이름이다. */
     private fun customText(property: SalesBoardTableProperty?, value: Any?): String {

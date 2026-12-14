@@ -21,13 +21,8 @@ private fun SalesDealAppendDto.toSalesDeal(): SalesDeal = SalesDeal(
     salesLeadId = fields.salesLeadId,
     name = fields.name,
     stageId = fields.stageId,
-    periodStartDate = fields.periodStartDate,
-    periodEndDate = fields.periodEndDate,
     managerUserId = fields.managerUserId,
     memo = fields.memo,
     legacyId = fields.legacyId,
-    paymentAmount = fields.paymentAmount,
-    paid = fields.paid,
-    paidDate = fields.paidDate,
     customFields = customFields,
 )

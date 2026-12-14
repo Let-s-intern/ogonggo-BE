@@ -26,7 +26,6 @@ import com.ogonggo.core.salesoption.implement.SalesOptionReader
 import com.ogonggo.core.user.domain.UserRole
 import com.ogonggo.core.user.implement.UserReader
 import java.time.Clock
-import java.time.LocalDate
 import java.time.LocalDateTime
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -83,7 +82,7 @@ class AdminSalesDealService(
     }
 
     /**
-     * 보낸 칸만 바꾸고 결제는 칸끼리 합친다. 바뀐 칸이 있으면 딜 변경 메모를 남기고, 리드를 바꿨으면 옛 리드와 새 리드 둘 다에 남긴다.
+     * 보낸 칸만 바꾼다. 바뀐 칸이 있으면 딜 변경 메모를 남기고, 리드를 바꿨으면 옛 리드와 새 리드 둘 다에 남긴다.
      * 칸 검사 뒤에 바꾼 뒤의 리드(바꾸지 않으면 지금 리드)가 없거나 지웠으면 404 `SALES_LEAD_NOT_FOUND`다.
      */
     @Transactional
@@ -94,21 +93,14 @@ class AdminSalesDealService(
             salesLeadId = command.salesLeadId ?: deal.salesLeadId,
             name = command.name ?: deal.name,
             stageId = command.stageId ?: deal.stageId,
-            periodStartDate = command.periodStartDate.orCurrent(deal.periodStartDate),
-            periodEndDate = command.periodEndDate.orCurrent(deal.periodEndDate),
             managerUserId = command.managerUserId.orCurrent(deal.managerUserId),
             memo = command.memo.orCurrent(deal.memo),
             legacyId = command.legacyId.orCurrent(deal.legacyId),
-            paymentAmount = command.paymentAmount.orCurrent(deal.paymentAmount),
-            paid = command.paid ?: deal.paid,
-            paidDate = command.paidDate.orCurrent(deal.paidDate),
         )
         val rules = readRules(listOfNotNull(command.managerUserId?.value))
         rules.problemsOf(
             stageId = command.stageId,
             managerUserId = command.managerUserId?.value,
-            periodStartDate = fields.periodStartDate,
-            periodEndDate = fields.periodEndDate,
             missingLead = false,
             customFields = emptyMap(),
         ).firstOrNull()?.let { (field, reason) -> throw InvalidRequestFieldException(field, reason) }
@@ -258,24 +250,19 @@ class AdminSalesDealService(
         fun problemsOf(command: AdminSalesDealCreateCommand, missingLead: Boolean = false): List<Pair<String, String>> = problemsOf(
             stageId = command.stageId,
             managerUserId = command.managerUserId,
-            periodStartDate = command.periodStartDate,
-            periodEndDate = command.periodEndDate,
             missingLead = missingLead,
             customFields = command.customFields,
         )
 
-        /** 어긴 칸과 이유를 단계·담당자·기간·리드·사용자 속성 순으로 모두 준다. 넘기지 않은(null) 단계·담당자는 보지 않는다. */
+        /** 어긴 칸과 이유를 단계·담당자·리드·사용자 속성 순으로 모두 준다. 넘기지 않은(null) 단계·담당자는 보지 않는다. */
         fun problemsOf(
             stageId: String?,
             managerUserId: Long?,
-            periodStartDate: LocalDate?,
-            periodEndDate: LocalDate?,
             missingLead: Boolean,
             customFields: Map<String, Any?>,
         ): List<Pair<String, String>> = listOfNotNull(
             stageId?.takeIf { id -> stages.none { it.id == id } }?.let { "stageId" to "${it}는 고를 수 없는 값입니다." },
             managerUserId?.takeIf { it !in adminUserIds }?.let { "managerUserId" to "관리자 회원이 아닙니다." },
-            if (SalesDeal.isPeriodOrdered(periodStartDate, periodEndDate)) null else "periodEndDate" to PERIOD_REVERSED,
             if (missingLead) "salesLeadId" to "없는 리드·고객사입니다." else null,
             customFieldProblemOf(customFields),
         )
@@ -285,14 +272,9 @@ class AdminSalesDealService(
                 salesLeadId = command.salesLeadId,
                 name = command.name,
                 stageId = command.stageId ?: stages.first().id,
-                periodStartDate = command.periodStartDate,
-                periodEndDate = command.periodEndDate,
                 managerUserId = command.managerUserId,
                 memo = command.memo,
                 legacyId = command.legacyId,
-                paymentAmount = command.paymentAmount,
-                paid = command.paid,
-                paidDate = command.paidDate,
             ),
             customFields = command.customFields.mapNotNull { (key, value) -> value?.let { key to it } }.toMap(),
         )
@@ -307,10 +289,6 @@ class AdminSalesDealService(
     }
 
     private class InvalidCustomField(val field: String, val reason: String) : RuntimeException(reason)
-
-    private companion object {
-        const val PERIOD_REVERSED = "기간 종료일은 시작일보다 앞일 수 없습니다."
-    }
 }
 
 private fun <T> Sent<T>?.orCurrent(current: T): T = if (this == null) current else value

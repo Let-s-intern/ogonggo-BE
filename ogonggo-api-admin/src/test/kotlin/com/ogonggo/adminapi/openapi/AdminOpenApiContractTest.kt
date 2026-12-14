@@ -268,7 +268,7 @@ class AdminOpenApiContractTest @Autowired constructor(
     }
 
     @Test
-    fun `세일즈 딜 API는 작업 이름과 딜·결제·리드 요약 항목, 보낸 칸만 받는 고치기 본문과 오류를 명세한다`() {
+    fun `세일즈 딜 API는 작업 이름과 금액·결제·기간이 빠진 딜·리드 요약 항목, 보낸 칸만 받는 고치기 본문과 오류를 명세한다`() {
         val document = openApiDocument()
 
         mapOf(
@@ -290,14 +290,15 @@ class AdminOpenApiContractTest @Autowired constructor(
         }
         assertEquals(
             setOf(
-                "id", "salesLeadId", "salesLead", "name", "stageId", "periodStartDate", "periodEndDate", "manager", "memo",
-                "legacyId", "payment", "customFields", "advertisementContract", "createdAt",
+                "id", "salesLeadId", "salesLead", "name", "stageId", "manager", "memo",
+                "legacyId", "customFields", "advertisementContract", "createdAt",
             ),
             document.at("/components/schemas/AdminSalesDealResponse/properties").fieldNames().asSequence().toSet(),
         )
+        assertTrue(document.at("/components/schemas/AdminSalesDealPaymentResponse").isMissingNode)
         assertEquals(
-            setOf("amount", "paid", "paidDate"),
-            document.at("/components/schemas/AdminSalesDealPaymentResponse/properties").fieldNames().asSequence().toSet(),
+            setOf("salesLeadId", "name", "stageId", "managerUserId", "memo", "legacyId", "customFields"),
+            document.at("/components/schemas/CreateAdminSalesDealRequest/properties").fieldNames().asSequence().toSet(),
         )
         assertEquals(
             setOf("id", "companyName", "recruitmentTitle", "status"),
@@ -321,9 +322,7 @@ class AdminOpenApiContractTest @Autowired constructor(
             document.at("/components/schemas/AdminSalesDealLeadResponse/properties").fieldNames().asSequence().toSet(),
         )
         assertEquals(
-            setOf(
-                "salesLeadId", "name", "stageId", "periodStartDate", "periodEndDate", "managerUserId", "memo", "legacyId", "payment",
-            ),
+            setOf("salesLeadId", "name", "stageId", "managerUserId", "memo", "legacyId"),
             document.at("/components/schemas/UpdateAdminSalesDealRequest/properties").fieldNames().asSequence().toSet(),
         )
         assertTrue(document.at("/paths/~1api~1v1~1admin~1sales-deals/post/responses/201/content/application~1json/schema").isObject)

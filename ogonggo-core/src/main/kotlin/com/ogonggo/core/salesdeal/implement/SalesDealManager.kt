@@ -13,20 +13,15 @@ class SalesDealManager internal constructor(
     private val salesDealRepository: SalesDealJpaRepository,
 ) {
 
-    /** 고정 칸과 결제를 통째로 바꾼다. */
+    /** 고정 칸을 통째로 바꾼다. */
     fun replace(salesDeal: SalesDeal, dto: SalesDealFieldsDto) {
         salesDeal.replace(
             salesLeadId = dto.salesLeadId,
             name = dto.name,
             stageId = dto.stageId,
-            periodStartDate = dto.periodStartDate,
-            periodEndDate = dto.periodEndDate,
             managerUserId = dto.managerUserId,
             memo = dto.memo,
             legacyId = dto.legacyId,
-            paymentAmount = dto.paymentAmount,
-            paid = dto.paid,
-            paidDate = dto.paidDate,
         )
         salesDealRepository.save(salesDeal)
     }

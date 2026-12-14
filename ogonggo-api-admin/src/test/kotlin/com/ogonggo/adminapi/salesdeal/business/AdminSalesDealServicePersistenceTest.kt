@@ -93,12 +93,11 @@ class AdminSalesDealServicePersistenceTest @Autowired constructor(
     @Test
     fun `딜을 만들면 맨 앞 단계로 만들고 그 리드 타임라인에 딜이 붙은 오늘 날짜의 만듦 메모를 남긴다`() {
         // when
-        val dealId = service.createDeal(admin, create(paymentAmount = 500_000, customFields = mapOf("c_type" to "o_edu", "c_gone" to null)))
+        val dealId = service.createDeal(admin, create(customFields = mapOf("c_type" to "o_edu", "c_gone" to null)))
 
         // then
         val deal = service.getDeal(dealId)
         assertEquals("NOT_STARTED", deal.stageId)
-        assertEquals(AdminSalesDealPaymentResult(500_000, false, null), deal.payment)
         assertEquals(mapOf("c_type" to "o_edu"), deal.customFields)
         assertEquals("클래스101" to SalesLeadKind.LEAD, deal.salesLead.companyName to deal.salesLead.kind)
         assertEquals("시작 전", deal.salesLead.stage.name)
@@ -110,17 +109,13 @@ class AdminSalesDealServicePersistenceTest @Autowired constructor(
     }
 
     @Test
-    fun `만들기는 단계·담당자·기간·사용자 속성을 검사해 처음 어긴 칸을 알리고, 칸이 맞으면 없는 리드를 404로 알린다`() {
+    fun `만들기는 단계·담당자·사용자 속성을 검사해 처음 어긴 칸을 알리고, 칸이 맞으면 없는 리드를 404로 알린다`() {
         // given
         val notAdmin = userAppender.append(UserAppendDto(letsCareerUserId = System.nanoTime(), joinedAt = JOINED_AT)).userId
 
         // when & then
         assertEquals("stageId" to "GONE는 고를 수 없는 값입니다.", invalidCreate(create(stageId = "GONE", salesLeadId = 999_999)))
         assertEquals("managerUserId", invalidCreate(create(managerUserId = notAdmin)).first)
-        assertEquals(
-            "periodEndDate" to "기간 종료일은 시작일보다 앞일 수 없습니다.",
-            invalidCreate(create(periodStartDate = LocalDate.of(2026, 7, 2), periodEndDate = LocalDate.of(2026, 7, 1))),
-        )
         assertEquals("customFields.c_type", invalidCreate(create(customFields = mapOf("c_type" to "o_nope"))).first)
         assertEquals("customFields.c_unknown", invalidCreate(create(customFields = mapOf("c_unknown" to "값"))).first)
         val missingLead = assertThrows(EntityNotFoundException::class.java) { service.createDeal(admin, create(salesLeadId = 999_999)) }
@@ -129,25 +124,25 @@ class AdminSalesDealServicePersistenceTest @Autowired constructor(
     }
 
     @Test
-    fun `고치기는 보낸 칸만 바꾸고 결제는 칸끼리 합치며, 바뀐 칸을 한 줄씩 적은 메모를 남긴다`() {
+    fun `고치기는 보낸 칸만 바꾸고, 바뀐 칸을 한 줄씩 적은 메모를 남긴다`() {
         // given
-        val dealId = service.createDeal(admin, create(paymentAmount = 500_000, memo = "첫 메모"))
+        val dealId = service.createDeal(admin, create(memo = "첫 메모", legacyId = "deal-001"))
 
         // when
         service.updateDeal(
             admin,
             dealId,
-            AdminSalesDealUpdateCommand(stageId = "DONE", memo = Sent(null), paid = true, paidDate = Sent(LocalDate.of(2026, 12, 9))),
+            AdminSalesDealUpdateCommand(stageId = "DONE", memo = Sent(null)),
         )
         service.updateDeal(admin, dealId, AdminSalesDealUpdateCommand(stageId = "DONE"))
 
         // then
         val deal = service.getDeal(dealId)
         assertEquals("DONE" to null, deal.stageId to deal.memo)
-        assertEquals(AdminSalesDealPaymentResult(500_000, true, LocalDate.of(2026, 12, 9)), deal.payment)
+        assertEquals("deal-001", deal.legacyId)
         assertEquals(
             listOf(
-                "딜 '취업 특강'\n단계: 시작 전 → 완료\n결제 완료: 체크\n결제일: 없음 → 2026-12-09\n메모: 첫 메모 → 없음",
+                "딜 '취업 특강'\n단계: 시작 전 → 완료\n메모: 첫 메모 → 없음",
                 "딜 '취업 특강' 만듦",
             ),
             notes(classLead).map { it.content },
@@ -176,15 +171,11 @@ class AdminSalesDealServicePersistenceTest @Autowired constructor(
     }
 
     @Test
-    fun `고치기도 단계와 합친 기간을 검사하고, 없는 딜은 404다`() {
+    fun `고치기도 단계를 검사하고, 없는 딜은 404다`() {
         // given
-        val dealId = service.createDeal(admin, create(periodStartDate = LocalDate.of(2026, 7, 1)))
+        val dealId = service.createDeal(admin, create())
 
         // when & then
-        val reversed = assertThrows(InvalidRequestFieldException::class.java) {
-            service.updateDeal(admin, dealId, AdminSalesDealUpdateCommand(periodEndDate = Sent(LocalDate.of(2026, 6, 30))))
-        }
-        assertEquals("periodEndDate", reversed.fieldName)
         val stage = assertThrows(InvalidRequestFieldException::class.java) {
             service.updateDeal(admin, dealId, AdminSalesDealUpdateCommand(stageId = "GONE"))
         }
@@ -326,7 +317,7 @@ class AdminSalesDealServicePersistenceTest @Autowired constructor(
             service.importDeals(
                 listOf(
                     create(name = "맞는 행"),
-                    create(stageId = "GONE", periodStartDate = LocalDate.of(2026, 7, 2), periodEndDate = LocalDate.of(2026, 7, 1)),
+                    create(stageId = "GONE", customFields = mapOf("c_type" to "o_nope")),
                     create(salesLeadId = wadizLead, customFields = mapOf("c_type" to "o_nope")),
                 ),
             )
@@ -334,7 +325,7 @@ class AdminSalesDealServicePersistenceTest @Autowired constructor(
 
         // then
         assertEquals(
-            listOf("rows[1].stageId", "rows[1].periodEndDate", "rows[2].salesLeadId", "rows[2].customFields.c_type"),
+            listOf("rows[1].stageId", "rows[1].customFields.c_type", "rows[2].salesLeadId", "rows[2].customFields.c_type"),
             invalid.errors.map { it.first },
         )
         assertEquals("없는 리드·고객사입니다.", invalid.errors[2].second)
@@ -496,12 +487,9 @@ class AdminSalesDealServicePersistenceTest @Autowired constructor(
         salesLeadId: Long = classLead,
         name: String = "취업 특강",
         stageId: String? = null,
-        periodStartDate: LocalDate? = null,
-        periodEndDate: LocalDate? = null,
         managerUserId: Long? = null,
         memo: String? = null,
         legacyId: String? = null,
-        paymentAmount: Long? = null,
         customFields: Map<String, Any?> = emptyMap(),
     ): AdminSalesDealCreateCommand {
         if (customFields.isNotEmpty()) typeTable()
@@ -509,14 +497,9 @@ class AdminSalesDealServicePersistenceTest @Autowired constructor(
             salesLeadId = salesLeadId,
             name = name,
             stageId = stageId,
-            periodStartDate = periodStartDate,
-            periodEndDate = periodEndDate,
             managerUserId = managerUserId,
             memo = memo,
             legacyId = legacyId,
-            paymentAmount = paymentAmount,
-            paid = false,
-            paidDate = null,
             customFields = customFields,
         )
     }
