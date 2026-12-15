@@ -265,7 +265,7 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
     }
 
     @Test
-    fun `캘린더는 기간 안의 예정·상태변경 메모와 기간과 겹치는 광고 기간을 준다`() {
+    fun `캘린더는 기간 안의 모든 종류 메모와 기간과 겹치는 광고 기간을 준다`() {
         // given
         val admin = adminMember()
         val hanul = salesLeadService.createSalesLead(fields("클래스101", "김하늘", email = "hanul@$domain"), SalesLeadKind.CUSTOMER, null)
@@ -274,7 +274,7 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
         note(hanul, admin, SalesTimelineNoteType.SCHEDULED, today.minusDays(1), "지난 예정")
         note(hanul, admin, SalesTimelineNoteType.SCHEDULED, today.plusDays(3), "미팅")
         note(hanul, admin, SalesTimelineNoteType.SCHEDULED, today.plusDays(30), "기간 밖")
-        note(hanul, admin, SalesTimelineNoteType.RECORD, today.minusDays(2), "기록은 빠짐")
+        note(hanul, admin, SalesTimelineNoteType.RECORD, today.minusDays(2), "통화함")
         salesLeadService.changeStage(hanul, admin, meeting, null)
         val hanulMember = companyMember("hanul@$domain")
         salesLeadService.linkMember(hanul, hanulMember)
@@ -289,10 +289,19 @@ class AdminSalesBoardServicePersistenceTest @Autowired constructor(
         val calendar = service.getCalendar(from, to, AdminSalesBoardSearchCondition())
 
         // then
-        assertEquals(listOf("지난 예정", null, "미팅"), calendar.notes.map { it.content })
-        assertEquals(listOf(true, false, false), calendar.notes.map { it.overdue })
-        assertEquals(SalesTimelineNoteType.STAGE_CHANGE, calendar.notes[1].type)
-        assertEquals("시작 전" to "미팅·제안", calendar.notes[1].fromStage to calendar.notes[1].toStage)
+        assertEquals(listOf("통화함", "지난 예정", null, "미팅"), calendar.notes.map { it.content })
+        assertEquals(
+            listOf(
+                SalesTimelineNoteType.RECORD,
+                SalesTimelineNoteType.SCHEDULED,
+                SalesTimelineNoteType.STAGE_CHANGE,
+                SalesTimelineNoteType.SCHEDULED,
+            ),
+            calendar.notes.map { it.type },
+        )
+        // 지난 날짜여도 기록은 기한 지남이 아니다. 기한은 예정에만 있다.
+        assertEquals(listOf(false, true, false, false), calendar.notes.map { it.overdue })
+        assertEquals("시작 전" to "미팅·제안", calendar.notes[2].fromStage to calendar.notes[2].toStage)
         val ref = AdminSalesBoardCardRefResult(hanul, SalesLeadKind.CUSTOMER, "클래스101", "김하늘", AdminSalesOptionRefResult(meeting, "미팅·제안"))
         assertTrue(calendar.notes.all { it.card == ref })
         assertEquals(

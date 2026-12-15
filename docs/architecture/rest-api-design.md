@@ -341,7 +341,7 @@ DELETE /api/v1/admin/sales-leads/{salesLeadId}/timeline-notes/{noteId}   삭제
 ```text
 GET    /api/v1/admin/sales-board/cards                                  칸반·목록 카드(필터·@ 검색 포함)
 PATCH  /api/v1/admin/sales-board/cards/{salesLeadId}/stage              카드 옮기기
-GET    /api/v1/admin/sales-board/calendar?from=&to=                     캘린더(예정·상태변경 메모, 광고 기간)
+GET    /api/v1/admin/sales-board/calendar?from=&to=                     캘린더(모든 종류 메모, 광고 기간)
 GET    /api/v1/admin/sales-board/table                                  목록 표 문서(사용자 속성 정의·뷰 설정)
 PUT    /api/v1/admin/sales-board/table                                  목록 표 문서 통째로 저장
 ```
