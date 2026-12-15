@@ -177,6 +177,8 @@ class CompanyAuthControllerTest @Autowired constructor(
             """"homepageUrl":"not a url"""" to "homepageUrl",
             """"managerPhone":"010 1234"""" to "managerPhone",
             """"address":" """" to "address",
+            """"notificationEmail":"not-an-email"""" to "notificationEmail",
+            """"notificationEmail":" """" to "notificationEmail",
         ).forEach { (fields, field) ->
             mockMvc.perform(
                 post("/api/v1/auth/company/signup")
@@ -241,7 +243,7 @@ class CompanyAuthControllerTest @Autowired constructor(
                 """"companyType":"STARTUP","employeeCountRange":"RANGE_1000_PLUS","industry":"IT·정보통신",""" +
                 """"address":"서울특별시 마포구 양화로 1","homepageUrl":"https://www.letscareer.co.kr",""" +
                 """"managerTitle":"인사팀 매니저","managerDuty":"HR","managerPhone":"010-1234-5678",""" +
-                """"recommender":"홍길동"""",
+                """"notificationEmail":"hr@example.com","recommender":"홍길동"""",
         )
         private val FULL_SIGN_UP_COMMAND = SIGN_UP_COMMAND.copy(
             businessNumberType = CompanyBusinessNumberType.CORPORATE_REGISTRATION,
@@ -254,6 +256,7 @@ class CompanyAuthControllerTest @Autowired constructor(
             managerTitle = "인사팀 매니저",
             managerDuty = CompanyManagerDuty.HR,
             managerPhone = "010-1234-5678",
+            notificationEmail = "hr@example.com",
             recommender = "홍길동",
         )
         private val SIGN_IN_COMMAND = CompanySignInCommand(

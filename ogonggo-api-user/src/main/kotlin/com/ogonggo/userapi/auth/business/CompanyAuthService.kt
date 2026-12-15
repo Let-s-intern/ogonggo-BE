@@ -59,6 +59,7 @@ class CompanyAuthService(
                 organizationName = command.organizationName,
                 managerName = command.managerName,
                 managerPhone = command.managerPhone,
+                notificationEmail = command.notificationEmail,
                 businessNumberType = command.businessNumberType,
                 businessNumber = command.businessNumber,
                 companyType = command.companyType,
@@ -118,6 +119,8 @@ data class CompanySignUpCommand(
     val managerTitle: String? = null,
     val managerDuty: CompanyManagerDuty? = null,
     val managerPhone: String? = null,
+    /** 알림 이메일. 이 값을 받기 전에 배포된 가입 화면은 보내지 않아 null이다. */
+    val notificationEmail: String? = null,
     val recommender: String? = null,
     /** 마케팅 수신 동의. 이 값을 받기 전에 배포된 가입 화면은 보내지 않아 null이다. */
     val marketingAgreed: Boolean? = null,

@@ -79,6 +79,7 @@ class CompanyAuthServiceTest {
                 organizationName = "렛츠커리어",
                 managerName = "김담당",
                 managerPhone = "010-1234-5678",
+                notificationEmail = "hr@example.com",
                 businessNumberType = CompanyBusinessNumberType.BUSINESS_REGISTRATION,
                 businessNumber = "1234567890",
                 companyType = CompanyType.SMALL,
@@ -237,6 +238,7 @@ class CompanyAuthServiceTest {
             managerTitle = "인사팀 매니저",
             managerDuty = CompanyManagerDuty.HR,
             managerPhone = "010-1234-5678",
+            notificationEmail = "hr@example.com",
             recommender = "홍길동",
         )
         private val JWT_PROPERTIES = JwtProperties(

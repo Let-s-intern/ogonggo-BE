@@ -77,6 +77,14 @@ data class CompanySignUpRequest(
     @Schema(description = "담당자 연락처. 숫자와 하이픈(-)만 받는다.", example = "010-1234-5678")
     val managerPhone: String? = null,
 
+    @field:Size(max = 320)
+    @field:Email
+    @Schema(
+        description = "알림 이메일(선택). 로그인 이메일과 따로 받는 정보 수신용 이메일이다. 보내지 않으면 비워 둔다.",
+        example = "hr@example.com",
+    )
+    val notificationEmail: String? = null,
+
     @field:Size(max = 100)
     @Schema(description = "추천인", example = "홍길동")
     val recommender: String? = null,
@@ -102,6 +110,7 @@ data class CompanySignUpRequest(
         managerTitle = validOptionalText("managerTitle", managerTitle),
         managerDuty = managerDuty,
         managerPhone = managerPhone,
+        notificationEmail = validOptionalText("notificationEmail", notificationEmail),
         recommender = validOptionalText("recommender", recommender),
         marketingAgreed = marketingAgreed,
     )
