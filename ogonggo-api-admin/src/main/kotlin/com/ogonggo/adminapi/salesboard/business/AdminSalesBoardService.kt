@@ -112,7 +112,7 @@ class AdminSalesBoardService(
         val optionNames = readOptionNames()
         val notes = cards.flatMap { card ->
             card.notes
-                .filter { it.noteType in CALENDAR_NOTE_TYPES && !it.noteDate.isBefore(from) && !it.noteDate.isAfter(to) }
+                .filter { !it.noteDate.isBefore(from) && !it.noteDate.isAfter(to) }
                 .map { note ->
                     AdminSalesBoardCalendarNoteResult(
                         id = note.requiredId(),
@@ -248,6 +248,5 @@ class AdminSalesBoardService(
 
     private companion object {
         const val MAX_CALENDAR_DAYS = 62L
-        val CALENDAR_NOTE_TYPES = setOf(SalesTimelineNoteType.SCHEDULED, SalesTimelineNoteType.STAGE_CHANGE)
     }
 }
