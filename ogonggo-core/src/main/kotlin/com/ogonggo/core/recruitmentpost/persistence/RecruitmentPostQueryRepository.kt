@@ -42,12 +42,12 @@ internal class RecruitmentPostQueryRepository(
         val pageable = PageRequest.of(page, size)
         val predicates = publishedPredicates(filter).filterNotNull()
         val content = queryFactory
-            .select(recruitmentPost, VIEW_COUNT_OR_ZERO, COMMENT_COUNT_OR_ZERO)
+            .select(recruitmentPost, VIEW_COUNT_OR_ZERO, COMMENT_COUNT_OR_ZERO, RECRUITING_RANK)
             .from(recruitmentPost)
             .leftJoin(recruitmentPostMetric).on(recruitmentPostMetric.postId.eq(recruitmentPost.id))
             .where(*predicates.toTypedArray())
             .distinct()
-            .orderBy(RECRUITING_FIRST, *sortType.toOrder())
+            .orderBy(RECRUITING_RANK.asc(), *sortType.toOrder())
             .paged(pageable)
             .fetch()
             .map { checkNotNull(it.get(recruitmentPost)) { "조회된 모집글이 없습니다." } }
@@ -216,10 +216,16 @@ internal class RecruitmentPostQueryRepository(
         /**
          * 공개 목록은 어느 정렬이든 모집 중인 글을 먼저 두고 마감된 글을 뒤에 둔다. 관리자 콘솔 목록에는 적용하지 않는다.
          * 마감일이 지난 글은 자동 마감 작업이 날짜가 바뀐 뒤 마감하므로 저장된 모집 상태로만 가른다.
-         * 공개 목록은 `distinct`로 읽어 선택하지 않은 식(CASE)으로는 정렬할 수 없으므로 상태 열을 그대로 정렬한다.
-         * 상태는 이름 문자열로 저장되어 내림차순이면 `RECRUITING`이 `CLOSED`보다 앞에 온다. 상태 값을 늘리면 다시 봐야 한다.
+         * 상태 열을 그대로 정렬하지 않는다. 운영 열은 MySQL `ENUM('RECRUITING','CLOSED')`이라 이름이 아니라 선언 순서로
+         * 정렬되어 H2(문자열 열)와 순서가 거꾸로였다(LC-3750). 공개 목록은 `distinct`로 읽어 선택하지 않은 식으로는
+         * 정렬할 수 없으므로 이 식을 선택 목록에도 넣는다. 선택 목록과 정렬의 식이 글자까지 같아야 하므로 바인딩 값 없이
+         * 상수로만 쓴다(`CaseBuilder`는 값마다 따로 바인딩해 H2가 다른 식으로 본다).
          */
-        private val RECRUITING_FIRST = recruitmentPost.recruitmentStatus.desc()
+        private val RECRUITING_RANK = Expressions.numberTemplate(
+            Int::class.javaObjectType,
+            "case when {0} = ${RecruitmentPostRecruitmentStatus::class.qualifiedName}.${RecruitmentPostRecruitmentStatus.RECRUITING.name} then 0 else 1 end",
+            recruitmentPost.recruitmentStatus,
+        )
 
         private val VIEW_COUNT_OR_ZERO = Expressions.numberTemplate(
             Long::class.javaObjectType,
