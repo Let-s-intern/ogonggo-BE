@@ -52,6 +52,8 @@ data class CompanyProfileAppendDto(
     val organizationName: String,
     val managerName: String,
     val managerPhone: String? = null,
+    /** 가입 때 받은 알림 이메일. 보내지 않은 이전 가입 화면이면 null이다. */
+    val notificationEmail: String? = null,
     val businessNumberType: CompanyBusinessNumberType? = null,
     val businessNumber: String? = null,
     val companyType: CompanyType? = null,

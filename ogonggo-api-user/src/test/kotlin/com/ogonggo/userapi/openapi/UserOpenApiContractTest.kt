@@ -961,7 +961,8 @@ class UserOpenApiContractTest @Autowired constructor(
         assertEquals(setOf("email", "password", "organizationName", "managerName"), companySignUpRequired)
         listOf(
             "businessNumberType", "businessNumber", "companyType", "employeeCountRange", "industry", "address",
-            "homepageUrl", "managerTitle", "managerDuty", "managerPhone", "recommender", "marketingAgreed",
+            "homepageUrl", "managerTitle", "managerDuty", "managerPhone", "notificationEmail", "recommender",
+            "marketingAgreed",
         ).forEach { field -> assertTrue(companySignUpRequest.at("/properties/$field").isObject, field) }
         assertEquals(13, companySignUpRequest.at("/properties/businessNumber/maxLength").asInt())
         // 마케팅 수신 동의는 선택 항목이라 보내지 않아도 가입한다.

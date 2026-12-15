@@ -21,6 +21,7 @@ class CompanyProfileAppender internal constructor(
                     organizationName = command.organizationName,
                     managerName = command.managerName,
                     managerPhone = command.managerPhone,
+                    notificationEmail = command.notificationEmail,
                     businessNumberType = command.businessNumberType,
                     businessNumber = command.businessNumber,
                     companyType = command.companyType,
